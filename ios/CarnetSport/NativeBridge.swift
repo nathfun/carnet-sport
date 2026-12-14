@@ -1,0 +1,186 @@
+import UIKit
+import WebKit
+import HealthKit
+
+/// Fait le lien entre l'app web (native.js) et l'iPhone : notifications, Live Activity, montre.
+final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    static let shared = NativeBridge()
+
+    static let appURL = URL(string: "https://nathfun.github.io/carnet-sport/")!
+    static let boundHosts: Set<String> = ["nathfun.github.io", "carnet-sport-sync.nathanbouvier45.workers.dev", "www.strava.com", "strava.com"]
+
+    let webView: WKWebView
+    private(set) var state = WorkoutState.idle
+    private var pending: [(id: String, action: String)] = []
+    private var pageReady = false
+    private let health = HKHealthStore()
+
+    override init() {
+        let cfg = WKWebViewConfiguration()
+        cfg.limitsNavigationsToAppBoundDomains = true   // indispensable pour le service worker (hors ligne)
+        cfg.allowsInlineMediaPlayback = true
+        cfg.mediaTypesRequiringUserActionForPlayback = []
+        cfg.websiteDataStore = .default()
+        let ucc = WKUserContentController()
+        ucc.addUserScript(WKUserScript(source: "window.CARNET_APP = { platform: 'ios', native: 1 };",
+                                       injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.userContentController = ucc
+        webView = WKWebView(frame: .zero, configuration: cfg)
+        super.init()
+        ucc.add(self, name: "carnet")
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.isOpaque = false
+        webView.backgroundColor = .black
+        webView.scrollView.backgroundColor = .black
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.allowsBackForwardNavigationGestures = false
+        #if DEBUG
+        if #available(iOS 16.4, *) { webView.isInspectable = true }   // Safari → Développement → ton iPhone
+        #endif
+        webView.load(URLRequest(url: Self.appURL))
+    }
+
+    // MARK: messages venant de native.js
+
+    func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        switch type {
+        case "ready":
+            pageReady = true
+            flush()
+        case "state":
+            guard let raw = body["state"],
+                  let data = try? JSONSerialization.data(withJSONObject: raw),
+                  let s = WorkoutState.decode(data) else { return }
+            apply(s)
+        case "reminders":
+            let items = (body["items"] as? [[String: Any]]) ?? []
+            Notifier.setReminders(items)
+        case "ack":
+            if let id = body["id"] as? String { pending.removeAll { $0.id == id } }
+        case "test":
+            Notifier.test()
+        default: break
+        }
+    }
+
+    private func apply(_ s: WorkoutState) {
+        let old = state
+        state = s
+        if s.restEnd != old.restEnd || s.restMsg != old.restMsg {
+            if let end = s.restEndDate, end.timeIntervalSinceNow > 3 { Notifier.scheduleRest(at: end, body: s.restMsg ?? "C'est reparti !") }
+            else { Notifier.cancelRest() }
+        }
+        LiveSession.shared.update(s)
+        PhoneWatchLink.shared.send(s)
+        if s.active && !old.active { launchWatchApp() }
+        if !s.active { Notifier.cancelRest() }
+    }
+
+    /// Ouvre l'app Carnet sur la montre au début d'une séance.
+    private func launchWatchApp() {
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        let c = HKWorkoutConfiguration()
+        c.activityType = .traditionalStrengthTraining
+        c.locationType = .indoor
+        health.startWatchApp(with: c) { _, _ in }
+    }
+
+    // MARK: actions venant de la montre ou de la Live Activity
+
+    func perform(action: String) {
+        let id = UUID().uuidString
+        pending.append((id, action))
+        // on applique tout de suite pour la montre / la Live Activity, l'app web confirmera
+        var s = state; s.applyLocally(action); apply(s)
+        run(id: id, action: action)
+    }
+
+    func flush() {
+        guard pageReady else { return }
+        for p in pending { run(id: p.id, action: p.action) }
+    }
+
+    private func run(id: String, action: String) {
+        guard pageReady else { return }
+        // un peu de temps en arrière-plan pour que l'app web traite l'action (iPhone verrouillé)
+        let app = UIApplication.shared, box = TaskBox()
+        box.id = app.beginBackgroundTask { app.endBackgroundTask(box.id) }
+        webView.evaluateJavaScript("window.CARNET_NATIVE && CARNET_NATIVE.action('\(id)','\(action)')") { _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { app.endBackgroundTask(box.id) }
+        }
+    }
+
+    // MARK: navigation (liens externes → Safari, téléchargements → feuille de partage)
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.shouldPerformDownload { decisionHandler(.download); return }
+        guard let url = navigationAction.request.url else { decisionHandler(.allow); return }
+        let scheme = url.scheme ?? ""
+        if ["blob", "data", "about"].contains(scheme) { decisionHandler(.allow); return }
+        if let f = navigationAction.targetFrame, !f.isMainFrame { decisionHandler(.allow); return }   // vidéos intégrées
+        if let host = url.host, Self.boundHosts.contains(host) {
+            if navigationAction.targetFrame == nil { webView.load(navigationAction.request); decisionHandler(.cancel); return }
+            decisionHandler(.allow); return
+        }
+        UIApplication.shared.open(url)   // Maps, Spotify, YouTube, sites externes…
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(navigationResponse.canShowMIMEType ? .allow : .download)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+
+    private var downloadURL: URL?
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping @MainActor @Sendable (URL?) -> Void) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(suggestedFilename)
+        try? FileManager.default.removeItem(at: url)
+        downloadURL = url
+        completionHandler(url)
+    }
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let url = downloadURL else { return }
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController {
+            vc.popoverPresentationController?.sourceView = root.view
+            root.present(vc, animated: true)
+        }
+    }
+
+    // Recharge si le processus web a été tué par iOS (mémoire)
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { pageReady = false; webView.reload() }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { pageReady = false }
+
+    // window.open / confirm / alert
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url { UIApplication.shared.open(url) }
+        return nil
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Annuler", style: .cancel) { _ in completionHandler(false) })
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        present(a, or: { completionHandler(false) })
+    }
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor @Sendable () -> Void) {
+        let a = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        present(a, or: completionHandler)
+    }
+    private func present(_ vc: UIViewController, or fallback: () -> Void) {
+        guard let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { fallback(); return }
+        root.present(vc, animated: true)
+    }
+}
+
+private final class TaskBox { var id: UIBackgroundTaskIdentifier = .invalid }

@@ -30,6 +30,7 @@ async function setMsg(m) { try { const c = await caches.open('carnet-push'); awa
 /* suivi du repos (appelé chaque seconde par le chrono du mode salle) */
 let lastSig = '', scheduled = false, cancelledEnd = false;
 function watch(D) {
+  if (window.NATIVE && window.NATIVE.on) { window.NATIVE.sync(); return; }
   if (!enabled() || !SY().on()) return;
   const r = D && D.rest, sig = r ? r.since + ':' + r.target : '';
   if (sig !== lastSig) {
@@ -49,6 +50,7 @@ function watch(D) {
 }
 
 function html() {
+  if (window.NATIVE && window.NATIVE.on) return window.NATIVE.html();
   if (!SY().on()) return '';
   const on = enabled();
   return `<div class="sec">Fin de repos hors de l'app</div>

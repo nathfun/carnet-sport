@@ -1,0 +1,55 @@
+import SwiftUI
+import UserNotifications
+
+@main
+struct CarnetSportApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            WebContainer()
+                .ignoresSafeArea()
+                .background(Color.black)
+        }
+        .onChange(of: phase) { _, p in
+            if p == .active { NativeBridge.shared.flush() }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        Notifier.requestPermission()
+        PhoneWatchLink.shared.activate()
+        _ = NativeBridge.shared   // crée la vue web tout de suite (utile si la montre réveille l'app)
+        return true
+    }
+
+    // App à l'écran : la fin de repos sonne déjà dans l'app, pas besoin de bannière.
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        notification.request.identifier == Notifier.restId ? [] : [.banner, .sound]
+    }
+}
+
+/// La vue web qui affiche l'app (la même que sur nathfun.github.io/carnet-sport).
+struct WebContainer: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView()
+        host.backgroundColor = .black
+        let web = NativeBridge.shared.webView
+        web.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(web)
+        NSLayoutConstraint.activate([
+            web.topAnchor.constraint(equalTo: host.topAnchor),
+            web.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            web.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            web.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+        ])
+        return host
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}

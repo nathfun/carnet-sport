@@ -1,0 +1,123 @@
+# Projet Xcode de Carnet sport, généré par XcodeGen (dans ce dossier : `xcodegen`).
+# Si Xcode dit que l'identifiant « com.nathfun… » est déjà pris, remplace com.nathfun partout dans ce fichier.
+name: CarnetSport
+options:
+  bundleIdPrefix: com.nathfun
+  deploymentTarget:
+    iOS: "17.0"
+    watchOS: "10.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Mets ici l'identifiant de ton équipe (Xcode → Settings → Accounts → ton compte → Team ID),
+    # comme ça tu n'as pas à le rechoisir pour chaque cible à chaque `xcodegen`.
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  CarnetSport:
+    type: application
+    platform: iOS
+    sources:
+      - CarnetSport
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport
+        PRODUCT_NAME: Carnet
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: CarnetSport/Info.plist
+      properties:
+        CFBundleDisplayName: Carnet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIStatusBarStyle: UIStatusBarStyleDefault
+        ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
+        NSCameraUsageDescription: Pour prendre en photo tes machines et ton évolution.
+        NSPhotoLibraryUsageDescription: Pour ajouter des photos et des GIF à tes exercices.
+        NSHealthShareUsageDescription: Pour lancer l'app de ta montre au début d'une séance.
+        NSHealthUpdateUsageDescription: Pour lancer l'app de ta montre au début d'une séance.
+        # Domaines où l'app web tourne : obligatoire pour que le mode hors ligne (service worker) marche dans l'app.
+        WKAppBoundDomains:
+          - nathfun.github.io
+          - carnet-sport-sync.nathanbouvier45.workers.dev
+          - www.strava.com
+          - strava.com
+    entitlements:
+      path: CarnetSport/CarnetSport.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+    dependencies:
+      - target: CarnetWidget
+      - target: CarnetWatch
+        embed: true
+        codeSign: true
+        copy:
+          destination: productsDirectory
+          subpath: $(CONTENTS_FOLDER_PATH)/Watch
+      - sdk: HealthKit.framework
+      - sdk: WatchConnectivity.framework
+
+  CarnetWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - CarnetWidget
+      - path: Shared/RestAttributes.swift
+      - path: Shared/CarnetIntent.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport.widget
+        PRODUCT_NAME: CarnetWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXT
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: CarnetWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Carnet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+
+  CarnetWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - CarnetWatch
+      - path: Shared/WorkoutState.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport.watchkitapp
+        PRODUCT_NAME: Carnet
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SKIP_INSTALL: YES
+    info:
+      path: CarnetWatch/Info.plist
+      properties:
+        CFBundleDisplayName: Carnet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.nathfun.carnetsport
+        WKBackgroundModes: [workout-processing]
+        NSHealthShareUsageDescription: Pour afficher ton cardio pendant la séance.
+        NSHealthUpdateUsageDescription: Pour enregistrer ta séance de muscu dans l'app Forme.
+    entitlements:
+      path: CarnetWatch/CarnetWatch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []

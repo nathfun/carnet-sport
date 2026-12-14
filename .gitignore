@@ -1,0 +1,6 @@
+ios/*.xcodeproj/
+ios/**/Info.plist
+ios/**/*.entitlements
+ios/build/
+xcuserdata/
+.DS_Store
