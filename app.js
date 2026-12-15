@@ -95,7 +95,7 @@ function records(before = Infinity) {
 let REC = records(); const refreshRec = () => { REC = records(); };
 const lastSets = id => { for (let i = S.log.length - 1; i >= 0; i--) { const e = (S.log[i].ex || []).find(x => x.id === id && x.sets.length); if (e) return e.sets; } return null; };
 const bestKg = (id, before = Infinity) => { let b = 0; for (const s of S.log) if (s.start < before) for (const e of s.ex || []) if (e.id === id) for (const x of e.sets) b = Math.max(b, num(x.kg)); return b; };
-const setsTxt = sets => sets.filter(x => x.t !== 'e').map(x => `${num(x.kg)} kg × ${x.r || '?'}${x.t === 'd' ? ' (dégressive)' : x.t === 'f' ? ' (échec)' : ''}`).join(' · ');
+const setsTxt = sets => sets.filter(x => x.t !== 'e').map(x => `${num(x.kg)} kg × ${x.r || '?'}${dropsTxt(x)}${x.t === 'd' ? ' (dégressive)' : x.t === 'f' ? ' (échec)' : ''}`).join(' · ');
 const lastDone = sid => { for (let i = S.log.length - 1; i >= 0; i--) if (S.log[i].sid === sid) return S.log[i].start; return 0; };
 const suggested = () => [...S.program].sort((a, b) => lastDone(a.id) - lastDone(b.id))[0];
 const weekCounts = () => { const m = new Map(); for (const s of S.log) { if ((s.kind === 'run' || s.kind === 'bike') && window.PROFILE.has('gym')) continue; const k = monday(s.start); m.set(k, (m.get(k) || 0) + 1); } return m; };
@@ -109,6 +109,15 @@ function streak() {
 const tonnage = () => S.log.reduce((a, s) => a + (s.vol || 0), 0);
 const prCount = () => S.log.reduce((a, s) => a + (s.prs || []).length, 0);
 const setTag = t => ({ e: 'E', d: 'D', f: 'F' }[t] || '');
+/* série dégressive : paliers supplémentaires (ex. 40 × 12 → 30 × 8 → 20 × 5) */
+const dropKg = kg => { const v = num(kg); return v > 0 ? String(Math.max(0, Math.round(v * 0.75 / 2.5) * 2.5)) : ''; };
+const dropsTxt = s => (s.d || s.drops || []).filter(p => num(p.kg) || p.r).map(p => ` → ${num(p.kg)} × ${p.r || '?'}`).join('');
+const dropsVol = s => (s.d || s.drops || []).reduce((a, p) => a + num(p.kg) * (parseInt(p.r) || 0), 0);
+const dropsHtml = (x, j) => `<div class="gdrops"><div class="gd-h">Dégressive : après la 1ʳᵉ charge, enchaîne sans repos</div>${(x.drops || []).map((p, k) => `<div class="gdrop"><span class="gd-a">↘</span>
+  <div class="gin"><input inputmode="decimal" aria-label="Charge palier ${k + 2}" value="${esc(p.kg)}" placeholder="—" data-f="dkg" data-j="${j}" data-k="${k}"><small>kg</small></div>
+  <div class="gin"><input inputmode="numeric" aria-label="Répétitions palier ${k + 2}" value="${esc(p.r)}" placeholder="max" data-f="dr" data-j="${j}" data-k="${k}"><small>rép.</small></div>
+  <button class="gdel" data-act="deldrop" data-j="${j}" data-k="${k}" aria-label="Retirer ce palier">✕</button></div>`).join('')}
+  <button class="gadd gd-add" data-act="adddrop" data-j="${j}">+ Palier</button></div>`;
 const BADGES = window.BADGES2;
 function checkBadges() { const fresh = []; S.best = Math.max(S.best || 0, streak().n); for (const b of BADGES) if (!S.badges[b.id] && b.ok()) { S.badges[b.id] = Date.now(); fresh.push(b); } return fresh; }
 const badgeHtml = (b, on) => window.medal(b, on);
@@ -214,7 +223,7 @@ function vWorkout() {
       <div class="gin"><input inputmode="numeric" aria-label="Répétitions série ${j + 1}" value="${esc(x.r)}" placeholder="${esc(x.t === 'e' && x.hint ? x.hint : String(e.reps).split(/[-–]/).pop())}" data-f="r" data-j="${j}"><small>rép.</small></div>
       <button class="gt t-${x.t || 'n'}" data-act="stype" data-j="${j}" aria-label="Type de série">${setTag(x.t) || 'ϟ'}</button>
       <button class="gck" data-act="ck" data-j="${j}" aria-label="Valider la série ${j + 1}">${x.pr ? 'PR' : '✓'}</button>
-      <button class="gdel" data-act="delset" data-j="${j}" aria-label="Supprimer la série">✕</button></div>`).join('')}
+      <button class="gdel" data-act="delset" data-j="${j}" aria-label="Supprimer la série">✕</button></div>${x.t === 'd' ? dropsHtml(x, j) : ''}`).join('')}
       <button class="gadd" data-act="addset">+ Ajouter une série</button></div>
     <div class="gtech"><div class="between"><b>ϟ Technique</b><small>facultatif</small></div>
       <div class="pills">${(techOpen ? TECH : TECH.slice(0, 4)).map(t => `<button class="${tech.includes(t) ? 'sel' : ''}" data-act="tech" data-v="${t}">${t}</button>`).join('')}${techOpen ? '' : `<button data-act="techmore">+ ${TECH.length - 4} autres</button>`}</div>
@@ -283,7 +292,7 @@ function vProgress() {
 function drawChart() {
   const svg = $('#chart'); if (!svg) return; const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
   const pts = S.log.filter(s => (s.ex || []).some(e => e.id === chartId)).map(s => { const sets = s.ex.find(e => e.id === chartId).sets.filter(x => x.t !== 'e');
-    const v = metric === 'e1' ? Math.max(0, ...sets.map(x => orm(num(x.kg), x.r))) : metric === 'vol' ? sets.reduce((a, x) => a + num(x.kg) * (x.r || 0), 0) : Math.max(0, ...sets.map(x => num(x.kg))); return { t: s.start, v: Math.round(v * 10) / 10 }; });
+    const v = metric === 'e1' ? Math.max(0, ...sets.map(x => orm(num(x.kg), x.r))) : metric === 'vol' ? sets.reduce((a, x) => a + num(x.kg) * (x.r || 0) + dropsVol(x), 0) : Math.max(0, ...sets.map(x => num(x.kg))); return { t: s.start, v: Math.round(v * 10) / 10 }; });
   const note = $('#chartNote');
   if (pts.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="currentColor" opacity=".55" font-size="15">${pts.length ? 'Encore une séance pour voir la courbe' : 'Pas encore de données'}</text>`; note.textContent = ''; return; }
   const mn = Math.min(...pts.map(p => p.v)), mx = Math.max(...pts.map(p => p.v)), px = 34, py = 26;
@@ -407,10 +416,10 @@ document.addEventListener('touchend', e => { if (sx === null) return; const dx =
 const nextTodo = D => { for (let k = 1; k <= D.ex.length; k++) { const i = (D.cur + k) % D.ex.length; if (D.ex[i].state === 'todo') return i; } return -1; };
 function finish() {
   const D = S.draft; if (!D) return;
-  const ex = D.ex.map(e => ({ id: e.id, n: e.n, sets: e.sets.filter(s => s.ok).map(s => ({ kg: num(s.kg), r: parseInt(s.r) || 0, ...(s.t ? { t: s.t } : {}) })) })).filter(e => e.sets.length);
+  const ex = D.ex.map(e => ({ id: e.id, n: e.n, sets: e.sets.filter(s => s.ok).map(s => ({ kg: num(s.kg), r: parseInt(s.r) || 0, ...(s.t ? { t: s.t } : {}), ...(s.t === 'd' && (s.drops || []).some(p => num(p.kg) || parseInt(p.r)) ? { d: s.drops.filter(p => num(p.kg) || parseInt(p.r)).map(p => ({ kg: num(p.kg), r: parseInt(p.r) || 0 })) } : {}) })) })).filter(e => e.sets.length);
   const prs = ex.filter(e => { const R = REC.get(e.id); const m = Math.max(0, ...e.sets.filter(s => s.t !== 'e').map(s => s.kg)); return R && m > R.kg; }).map(e => e.n);
   const est = D.ex.reduce((a, e) => a + e.sets.filter(x => x.ok).length * (45 + e.rest), 0) * 1000;
-  const entry = { id: D.id, sid: D.sid, name: D.name, start: D.start, end: D.back ? D.start + Math.max(15 * 60e3, est) : Date.now(), tech: D.ex.filter(e => (e.tech || []).length).map(e => ({ id: e.id, t: e.tech })), note: (D.note || '').trim(), ex, prs, vol: ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'e').reduce((b, s) => b + s.kg * s.r, 0), 0) };
+  const entry = { id: D.id, sid: D.sid, name: D.name, start: D.start, end: D.back ? D.start + Math.max(15 * 60e3, est) : Date.now(), tech: D.ex.filter(e => (e.tech || []).length).map(e => ({ id: e.id, t: e.tech })), note: (D.note || '').trim(), ex, prs, vol: ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'e').reduce((b, s) => b + s.kg * s.r + dropsVol(s), 0), 0) };
   const before = streak().n;
   S.log.push(entry); S.draft = null; refreshRec();
   const chal = window.challengeCheck ? window.challengeCheck() : null; const fresh = checkBadges(); save(); releaseWake();
@@ -559,7 +568,7 @@ function settingsInner() {
   ${window.SYNC ? window.SYNC.html() : ''}
   ${window.PUSH ? window.PUSH.html() : ''}
   <div class="sec">Aide</div><button class="wide" data-act="goto" data-v="guide">📖 Revoir le guide de l'app</button>
-  <div class="sec">Version</div><p class="tiny">Version 34 de l'app. Avec du réseau, l'app se met à jour toute seule à l'ouverture.</p><button class="wide" data-act="upd">Rechercher une mise à jour</button>
+  <div class="sec">Version</div><p class="tiny">Version 35 de l'app. Avec du réseau, l'app se met à jour toute seule à l'ouverture.</p><button class="wide" data-act="upd">Rechercher une mise à jour</button>
   <div class="sec">Sauvegarde</div>
   <p class="tiny">Copie de secours manuelle, utile si la synchro n'est pas activée. Pour passer tes séances, guides, photos et vidéos d'un appareil à l'autre : Exporter ici, envoie le fichier (AirDrop, iCloud Drive), puis Importer sur l'autre. Ce qui existe déjà n'est pas dupliqué.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:8px 0"><input type="checkbox" id="expmedia" checked style="width:22px;min-height:22px"> Inclure mes photos et vidéos</label>
@@ -610,7 +619,11 @@ document.addEventListener('click', async ev => {
         else D.rest = { since: Date.now(), target: s.t === 'e' ? Math.min(60, cur.rest) : cur.rest };
       }
       save(); render(); break; }
-    case 'stype': { const s = cur.sets[+b.dataset.j], o = ['', 'e', 'd', 'f']; s.t = o[(o.indexOf(s.t || '') + 1) % 4]; save(); render(); break; }
+    case 'stype': { const s = cur.sets[+b.dataset.j], o = ['', 'e', 'd', 'f']; s.t = o[(o.indexOf(s.t || '') + 1) % 4];
+      if (s.t === 'd' && !(s.drops || []).length) { const k1 = dropKg(s.kg); s.drops = [{ kg: k1, r: '' }, { kg: dropKg(k1), r: '' }]; }
+      if (s.t !== 'd') delete s.drops; save(); render(); break; }
+    case 'adddrop': { const s = cur.sets[+b.dataset.j]; s.drops = s.drops || []; const last = s.drops.at(-1); s.drops.push({ kg: dropKg(last ? last.kg : s.kg), r: '' }); save(); render(); break; }
+    case 'deldrop': { const s = cur.sets[+b.dataset.j]; (s.drops || []).splice(+b.dataset.k, 1); save(); render(); break; }
     case 'superset': { const n = D.ex[D.cur + 1]; if (!n) break; if (cur.ss && n.ss === cur.ss) { const g = cur.ss; for (const x of D.ex) if (x.ss === g) delete x.ss; } else { const g = cur.ss || uid(); cur.ss = g; n.ss = g; } save(); render(); break; }
     case 'calgoal': S.cal.goal = b.dataset.k; save(); render(); break;
     case 'psub': progSub = b.dataset.k; render(); break;
@@ -674,6 +687,7 @@ document.addEventListener('change', ev => { const t = ev.target; if (!t.dataset 
 document.addEventListener('input', ev => {
   const t = ev.target, D = S.draft;
   if (t.dataset.f === 'kg' || t.dataset.f === 'r') { const c = D.ex[D.cur]; c.sets[+t.dataset.j][t.dataset.f] = t.value; save(); }
+  else if ((t.dataset.f === 'dkg' || t.dataset.f === 'dr') && D) { const s = D.ex[D.cur].sets[+t.dataset.j], p = s && (s.drops || [])[+t.dataset.k]; if (p) { p[t.dataset.f === 'dkg' ? 'kg' : 'r'] = t.value; save(); } }
   else if (t.dataset.f === 'note' && D) { D.note = t.value; save(); }
   else if (t.dataset.guide) { const v = t.value; if (v.trim()) S.guides[t.dataset.guide] = v; else delete S.guides[t.dataset.guide]; save(); }
   else if (t.dataset.cal) { const v = num(t.value); if (v > 0 || (t.dataset.cal !== 'w' && t.dataset.cal !== 'h' && t.dataset.cal !== 'age' && t.value.trim() === '0')) { S.cal[t.dataset.cal] = v; save(); clearTimeout(calT); calT = setTimeout(() => { const pos = t.dataset.cal; render(); const el = document.querySelector(`[data-cal="${pos}"]`); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) { } } }, 700); } }

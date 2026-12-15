@@ -28,7 +28,7 @@ const gymLog = () => C().S().log.filter(l => l.kind !== 'run' && l.kind !== 'bik
 const exHist = id => gymLog().filter(s => (s.ex || []).some(e => e.id === id)).map(s => {
   const e = s.ex.find(x => x.id === id), w = (e.sets || []).filter(x => x.t !== 'e' && num(x.kg) >= 0);
   const best = w.reduce((b, x) => (num(x.kg) > b.kg || (num(x.kg) === b.kg && (+x.r || 0) > b.r)) ? { kg: num(x.kg), r: +x.r || 0 } : b, { kg: 0, r: 0 });
-  return { s, e, best, vol: w.reduce((a, x) => a + num(x.kg) * (+x.r || 0), 0), e1: Math.round(best.kg * (1 + best.r / 30) * 10) / 10 };
+  return { s, e, best, vol: w.reduce((a, x) => a + num(x.kg) * (+x.r || 0) + (x.d || []).reduce((b, p) => b + num(p.kg) * (+p.r || 0), 0), 0), e1: Math.round(best.kg * (1 + best.r / 30) * 10) / 10 };
 });
 function askClaude(prompt) {
   try { navigator.clipboard.writeText(prompt); } catch (e) { }
@@ -201,11 +201,11 @@ function anaGym(l) {
   const S = C().S(), before = gymLog().filter(x => x.start < l.start);
   const prevSame = before.filter(x => x.sid && x.sid === l.sid).at(-1);
   const rows = (l.ex || []).map(e => {
-    const w = (e.sets || []).filter(x => x.t !== 'e'), vol = w.reduce((a, x) => a + num(x.kg) * (+x.r || 0), 0);
+    const w = (e.sets || []).filter(x => x.t !== 'e'), vol = w.reduce((a, x) => a + num(x.kg) * (+x.r || 0) + (x.d || []).reduce((b, p) => b + num(p.kg) * (+p.r || 0), 0), 0);
     const best = w.reduce((b, x) => (num(x.kg) > b.kg || (num(x.kg) === b.kg && (+x.r || 0) > b.r)) ? { kg: num(x.kg), r: +x.r || 0 } : b, { kg: 0, r: 0 });
     const pv = before.filter(x => (x.ex || []).some(y => y.id === e.id)).at(-1), pe = pv && pv.ex.find(y => y.id === e.id);
     const pw = pe ? (pe.sets || []).filter(x => x.t !== 'e') : [], pbest = pw.reduce((b, x) => (num(x.kg) > b.kg || (num(x.kg) === b.kg && (+x.r || 0) > b.r)) ? { kg: num(x.kg), r: +x.r || 0 } : b, { kg: 0, r: 0 });
-    const pvol = pw.reduce((a, x) => a + num(x.kg) * (+x.r || 0), 0);
+    const pvol = pw.reduce((a, x) => a + num(x.kg) * (+x.r || 0) + (x.d || []).reduce((b, p) => b + num(p.kg) * (+p.r || 0), 0), 0);
     const e1 = best.kg * (1 + best.r / 30), pe1 = pbest.kg * (1 + pbest.r / 30), d = pe ? e1 - pe1 : null;
     return { e, w, vol, best, pbest, pvol, pv, d, m: meta(e.id).m || 'Autres', pr: (l.prs || []).includes(e.n) };
   });
