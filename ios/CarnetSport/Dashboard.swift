@@ -31,6 +31,19 @@ struct Dashboard: Codable {
     var models:[Template]?
     var journal:Journal?
     var training:Training?
+    struct Item:Codable {
+        let name:String
+        var detail,icon,route,token,style,value,minus,plus,muscle,exercise:String?
+        var selected,disabled:Bool?
+        struct Choice:Codable {let name,value:String}
+        var choices:[Choice]?
+        var points:[Double]?
+    }
+    struct Block:Codable {let name:String;let rows:[Item];var keywords:String?}
+    struct Page:Codable {let title,key,back:String;let search:Bool;let blocks:[Block];var message:String?}
+    struct Login:Codable {let error:String;let busy,local:Bool}
+    var login:Login?
+    var page:Page?
     var previous: String?
 }
 
@@ -70,7 +83,7 @@ private extension View { func panel() -> some View { modifier(Panel()) } }
 struct PhoneRoot: View {
     @ObservedObject var model = PhoneUI.shared
     @AppStorage("finishStyle") private var theme = 0
-    @AppStorage("nativeBoard") private var board=false
+    @AppStorage("nativeBoard") private var board=true
     @AppStorage("compactWorkout") private var compact=false
     @State private var choosing = false
 
@@ -82,10 +95,12 @@ struct PhoneRoot: View {
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
-            if let d = model.dashboard, d.view == "home" || (d.view=="program" && d.models != nil) || (d.view=="progress" && d.journal != nil) || (d.view == "workout" && model.session.current != nil && (compact || board || model.session.indoor)) {
+            if let d = model.dashboard, d.view == "home" || d.login != nil || d.page != nil || (d.view=="program" && d.models != nil) || (d.view=="progress" && d.journal != nil) || (d.view == "workout" && model.session.current != nil && (compact || board || model.session.indoor)) {
                 ZStack {
                     backdrop.ignoresSafeArea()
                     if d.view == "home" { home(d) }
+                    else if let login=d.login {AccountLogin(status:login)}
+                    else if let page=d.page {StudioPage(page:page,accent:accent,active:model.session.active).id(page.key)}
                     else if let plans=d.models {LibraryScreen(plans:plans,planned:d.planned,active:model.session.active,accent:accent)}
                     else if let journal=d.journal {JournalScreen(journal:journal,accent:accent,active:model.session.active)}
                     else { TrainingScreen(s:model.session,d:d,accent:accent,board:board && !compact) }
@@ -596,6 +611,7 @@ private struct SeriesBoard:View {
     }
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
+            MusclePicture(groups:info.muscle,exercise:exercise.id).frame(height:104).frame(maxWidth:.infinity)
             Text("\(info.muscle) · \(exercise.sets.count) × \(exercise.reps) · repos \(Int(exercise.rest)) s")
                 .font(.subheadline).foregroundStyle(.secondary)
             if info.deload {Text("Semaine de décharge").foregroundStyle(accent)}
@@ -605,7 +621,7 @@ private struct SeriesBoard:View {
             ForEach(exercise.sets.indices,id:\.self) { j in
                 let row=exercise.sets[j]
                 SeriesLine(state:state,index:index,j:j,row:row,exercise:exercise.n,accent:accent,drops:info.drops.indices.contains(j) ? info.drops[j] : [])
-                    .id("\(index)-\(j)-\(row.ok)-\(row.kg)-\(row.r)-\(row.t)")
+                    .id("\(state.workoutID ?? "")-\(index)-\(exercise.n)-\(j)-\(row.ok)-\(row.ok ? row.kg : "")-\(row.ok ? row.r : "")-\(row.t)")
             }
             HStack {
                 Button("+ Série"){send("addset")}
@@ -654,11 +670,11 @@ private struct SeriesLine:View {
                 Button("Retirer la série",role:.destructive){removing=true}
             } label:{Text("\(j+1)"+row.t.uppercased()).frame(minWidth:32,minHeight:44)}
             HStack(spacing:2){
-                TextField("—",text:$kg).keyboardType(.decimalPad).accessibilityLabel("Charge série \(j+1)")
+                TextField("—",text:Binding(get:{kg},set:{kg=$0; if !row.ok {send("draftField")}})).keyboardType(.decimalPad).accessibilityLabel("Charge série \(j+1)")
                 Text("kg").font(.caption2)
             }.padding(9).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
             HStack(spacing:2){
-                TextField("—",text:$reps).keyboardType(.numberPad).accessibilityLabel("Répétitions série \(j+1)")
+                TextField("—",text:Binding(get:{reps},set:{reps=$0; if !row.ok {send("draftField")}})).keyboardType(.numberPad).accessibilityLabel("Répétitions série \(j+1)")
                 Text("rép.").font(.caption2)
             }.padding(9).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
             Button { send(row.ok ? "edit":"validate") } label:{
@@ -962,5 +978,210 @@ private struct ExerciseBrowser:View {
                 } catch {failed=true}
             }
         }
+    }
+}
+
+private struct StudioPage:View {
+    let page:Dashboard.Page
+    let accent:Color
+    let active:Bool
+    @State private var query=""
+    private var phone:PhoneUI { .shared }
+    private func tap(_ token:String){phone.command("pageTap",token)}
+    private func run(_ row:Dashboard.Item){
+        if let route=row.route {
+            if route.hasPrefix("start:"){phone.command("start",String(route.dropFirst(6)))}
+            else if route=="preferences" {phone.openSettings=true}
+            else {phone.command("settings",route)}
+        } else if let token=row.token {tap(token)}
+    }
+    private var visible:[Int]{
+        page.blocks.indices.filter{query.isEmpty || (page.blocks[$0].keywords ?? "").localizedStandardContains(query)}
+    }
+    var body:some View {
+        ScrollView {
+            LazyVStack(alignment:.leading,spacing:16){
+                HStack {
+                    if !page.back.isEmpty {
+                        Button {if page.back=="close"{phone.command("closeForm")}else{phone.command("view",page.back)}} label:{
+                            Label(["close":"Annuler","me":"Moi","tools":"Outils","progress":"Progrès","program":"Séances"][page.back] ?? "Retour",systemImage:"chevron.left")
+                        }
+                    }
+                    Spacer()
+                    Button("Vue complète"){phone.command("classic")}
+                }.font(.subheadline.bold()).frame(minHeight:40)
+                Text(page.title).font(.largeTitle.bold()).fixedSize(horizontal:false,vertical:true)
+                if let message=page.message,!message.isEmpty {Text(message).foregroundStyle(accent)}
+                if active && page.back != "close" {Button("Reprendre ma séance"){phone.command("view","workout")}.buttonStyle(.bordered)}
+                if page.key=="monthly" || page.key=="planningMonth" {Text("Les points signalent les jours d’entraînement.").font(.caption).foregroundStyle(.secondary)}
+                if page.search {
+                    TextField("Séance, exercice ou date",text:$query).textFieldStyle(.roundedBorder)
+                    Text("\(visible.count) résultat(s)").font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(visible,id:\.self){ i in
+                    section(page.blocks[i])
+                }
+            }.padding(.horizontal,16).padding(.bottom,94)
+        }.scrollDismissesKeyboard(.interactively)
+    }
+    private func section(_ block:Dashboard.Block)->some View {
+        VStack(alignment:.leading,spacing:10) {
+            if !block.name.isEmpty {Text(block.name).font(.headline).foregroundStyle(.secondary)}
+            VStack(alignment:.leading,spacing:0) {
+                if block.rows.first?.style=="day" {
+                    LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:3),count:7),spacing:5){
+                        ForEach(0..<7,id:\.self){i in Text(["L","M","M","J","V","S","D"][i]).font(.caption.bold()).foregroundStyle(.secondary)}
+                        ForEach(block.rows.indices,id:\.self){j in
+                            let day=block.rows[j]
+                            Button {run(day)} label:{
+                                VStack(spacing:3){
+                                    Text(day.name).font(.subheadline.monospacedDigit())
+                                    Circle().fill(day.icon=="circle.fill" ? accent:Color.clear).frame(width:5,height:5)
+                                }.frame(maxWidth:.infinity,minHeight:39)
+                                    .background(day.selected==true ? accent.opacity(0.25):Color.clear,in:RoundedRectangle(cornerRadius:10))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                } else {
+                ForEach(block.rows.indices,id:\.self){ j in
+                    if j>0 {Divider().padding(.vertical,4)}
+                    line(block.rows[j])
+                }
+                }
+            }.panel()
+        }
+    }
+    @ViewBuilder private func line(_ row:Dashboard.Item)->some View {
+        if row.style=="step",let minus=row.minus,let plus=row.plus {
+            HStack {
+                Button {tap(minus)} label:{Image(systemName:"minus").frame(width:44,height:44)}.accessibilityLabel("Diminuer "+row.name)
+                Spacer()
+                VStack { Text(row.name).font(.caption).foregroundStyle(.secondary)
+                    Text(row.detail ?? "").font(.title2.bold()).monospacedDigit() }
+                Spacer()
+                Button {tap(plus)} label:{Image(systemName:"plus").frame(width:44,height:44)}.accessibilityLabel("Augmenter "+row.name)
+            }
+        } else if row.style=="timer" {
+            VStack {
+                Text(row.name).font(.system(size:52,weight:.bold,design:.rounded)).foregroundStyle(accent).monospacedDigit()
+                Text(row.detail ?? "").font(.subheadline)
+            }.frame(maxWidth:.infinity)
+        } else if let choices=row.choices,let token=row.token {
+            Picker(row.name,selection:Binding(get:{row.value ?? ""},set:{phone.command("pageInput",token,extra:["text":$0])})){
+                ForEach(choices.indices,id:\.self){i in Text(choices[i].name).tag(choices[i].value)}
+            }
+        } else if let token=row.token,row.style=="date" || row.style=="datetime-local" {
+            LocalDateField(token:token,label:row.name,initial:row.value ?? "",time:row.style=="datetime-local")
+        } else if row.style=="input",let token=row.token {
+            StudioTextField(token:token,label:row.name,initial:row.value ?? "").id(token)
+        } else if row.route != nil || row.token != nil {
+            Button {run(row)} label:{
+                HStack(spacing:12) {
+                    if let image=row.icon,!image.isEmpty {Image(systemName:image).foregroundStyle(accent).frame(width:26)}
+                    caption(row)
+                    Spacer(minLength:4)
+                    Image(systemName:row.selected==true ? "checkmark.circle.fill":"chevron.right")
+                        .foregroundStyle(row.selected==true ? accent:Color.secondary).font(.footnote)
+                }.frame(minHeight:44).contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(row.style=="danger" ? Color.red:row.selected==true ? accent:.white).disabled(row.disabled==true)
+        } else {
+            if let id=row.exercise {MusclePicture(groups:row.muscle ?? "",exercise:id).frame(height:175).frame(maxWidth:.infinity)}
+            HStack {
+                if let icon=row.icon,!icon.isEmpty { Image(systemName:icon).foregroundStyle(accent) }
+                caption(row)
+            }.padding(.vertical,5)
+            if let points=row.points,points.count>1 {
+                Chart(points.indices,id:\.self){ i in
+                    LineMark(x:.value("Relevé",i),y:.value(row.name,points[i])).foregroundStyle(accent)
+                }.chartXAxis(.hidden).chartYScale(domain:.automatic(includesZero:false)).frame(height:140)
+            }
+        }
+    }
+    private func caption(_ row:Dashboard.Item)->some View {
+        VStack(alignment:.leading,spacing:5){
+            Text(row.name).font(.headline)
+            if let detail=row.detail,!detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+        }.fixedSize(horizontal:false,vertical:true)
+    }
+}
+
+private struct StudioTextField:View {
+    let token,label,initial:String
+    @State private var value=""
+    @FocusState private var focus:Bool
+    var body:some View {
+        VStack(alignment:.leading){
+            Text(label).font(.subheadline.bold())
+            TextField(label,text:$value,axis:.vertical).focused($focus).lineLimit(2...8).textFieldStyle(.roundedBorder)
+                .onChange(of:value){_,v in if focus {PhoneUI.shared.command("pageInput",token,extra:["text":v])}}
+                .onAppear{value=initial}
+                .onChange(of:initial){_,v in if !focus {value=v}}
+        }
+    }
+}
+
+private struct AccountLogin:View {
+    let status:Dashboard.Login
+    @State private var username=""
+    @State private var password=""
+    @State private var failure=false
+    @State private var sending=false
+    private func submit(){
+        guard !sending && !status.busy else{return}
+        sending=true
+        failure=false
+        Task { @MainActor in
+            defer {sending=false}
+            do {
+                let script="""
+                const login=document.querySelector('[data-au=login]');
+                if (!login || login.disabled) return false;
+                document.getElementById('au-u').value=username;
+                document.getElementById('au-p').value=password;
+                login.click();
+                return true;
+                """
+                let ok=try await NativeBridge.shared.webView.callAsyncJavaScript(script,arguments:["username":username,"password":password],in:nil,contentWorld:.page)
+                failure=ok as? Bool != true
+                password=""
+            } catch { failure=true }
+        }
+    }
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:22){
+                Label("Carnet",systemImage:"flame.fill").font(.title2.bold()).foregroundStyle(studioColor)
+                Text("Connexion").font(.largeTitle.bold())
+                VStack(alignment:.leading,spacing:16){
+                    TextField("Pseudo",text:$username).textContentType(.username).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    Divider()
+                    SecureField("Mot de passe",text:$password).textContentType(.password).onSubmit{submit()}
+                }.panel()
+                if !status.error.isEmpty {Text(status.error).foregroundStyle(.red)}
+                if failure {Text("Connexion indisponible. Réessaie dans la vue complète.")}
+                Button {submit()} label:{
+                    Text(status.busy || sending ? "Connexion…":"Me connecter").font(.headline).frame(maxWidth:.infinity).padding(.vertical,8)
+                }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(.black)
+                    .disabled(status.busy || sending || username.isEmpty || password.isEmpty)
+                Button("Inscription et aide à la connexion"){PhoneUI.shared.command("loginView","classic")}.disabled(status.busy)
+                if status.local {Button("Continuer sans compte"){PhoneUI.shared.command("loginView","local")}.disabled(status.busy)}
+            }.padding(20)
+        }
+    }
+}
+
+private struct LocalDateField:View {
+    let token,label,initial:String
+    let time:Bool
+    private var formatter:DateFormatter {
+        let f=DateFormatter()
+        f.locale=Locale(identifier:"en_US_POSIX")
+        f.dateFormat=time ? (initial.count>16 ? "yyyy-MM-dd'T'HH:mm:ss":"yyyy-MM-dd'T'HH:mm"):"yyyy-MM-dd"
+        return f
+    }
+    var body:some View {
+        DatePicker(label,selection:Binding(get:{formatter.date(from:initial) ?? Date()},set:{
+            PhoneUI.shared.command("pageInput",token,extra:["text":formatter.string(from:$0)])
+        }),displayedComponents:time ? [.date,.hourAndMinute]:[.date])
     }
 }

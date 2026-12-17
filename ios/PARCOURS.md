@@ -13,7 +13,7 @@ Carnet Test contient les fichiers de l’interface dans l’application. Les cin
 | Accueil | Lancer ou reprendre la séance, choisir un autre modèle, consulter la semaine et les derniers entraînements. |
 | Réglages en haut à droite | Configurer les jours et l’heure, choisir l’objectif nutrition et l’ambiance, ouvrir les connexions Apple. |
 | Séances | Mes modèles en premier. Depuis chaque fiche, modifier, planifier ou lancer une séance. Calendrier et Exercices restent accessibles. |
-| Mode salle | Tableau complet par défaut. Modifier directement les charges et les répétitions. Balayer pour changer d’exercice. Fin ouvre un choix entre enregistrer, reprendre plus tard, abandonner ou continuer. Le mode simplifié reste disponible dans les réglages iPhone. |
+| Mode salle | Tableau SwiftUI par défaut si aucune préférence enregistrée. Modifier directement les charges et les répétitions. Balayer pour changer d’exercice. Fin ouvre un choix entre enregistrer, reprendre plus tard, abandonner ou continuer. Le mode simplifié reste disponible dans les réglages iPhone. |
 | Progrès | Journal, Performances et Corps. Historique donne accès à toutes les séances avec recherche, modification et suppression confirmée. |
 | Outils | Les six outils sont classés dans Entraînement, Alimentation et Accompagnement. |
 | Moi | Profil, progrès, apparence et réglages du compte. |
@@ -47,7 +47,7 @@ Dans **Progrès → Historique**, recherche une date, un nom ou un exercice. Tou
 ## Nouveaux écrans SwiftUI
 
 - Dans Séances, rechercher un modèle ou un muscle, ouvrir Modifier, déplier un exercice, modifier son repos et utiliser le bouton d’édition pour déplacer ou retirer des exercices. OK enregistre le brouillon. Annuler le laisse de côté. Le bouton de duplication crée une copie avec les modifications. Les illustrations, médias et options avancées restent dans la liste illustrée.
-- Dans les réglages de l’accueil, désactiver Mode salle simplifié puis activer Tableau SwiftUI en essai. La coche valide la ligne, le bouton d’enregistrement corrige une série validée. Les valeurs en cours de saisie sont locales jusqu’à validation. Le numéro de série ouvre le menu du type, de l’annulation ou de la suppression. Les médias et l’aide aux charges utilisent encore le mode complet. Pour retrouver le tableau natif, réduire la séance et la reprendre.
+- Dans les réglages de l’accueil, désactiver Mode salle simplifié puis vérifier que Tableau SwiftUI est actif. La coche valide la ligne, le bouton d’enregistrement corrige une série validée. Saisir une charge et changer d’exercice sans valider. Au retour, vérifier la charge dans le brouillon et l’absence de repos automatique. Le numéro de série ouvre le menu du type, de l’annulation ou de la suppression. Les médias et l’aide aux charges utilisent encore le mode complet. Pour retrouver le tableau natif, réduire la séance et la reprendre.
 - Dans Progrès, choisir 4, 8 ou 12 semaines calendaires, semaine actuelle incluse. Le total des séances inclut les sorties. Le lien Historique permet les corrections et suppressions. Journal détaillé ouvre les autres analyses.
 - Le bilan affiche le travail enregistré des 72 dernières heures par groupe musculaire principal. Les délais proviennent du journal et ne mesurent pas la récupération physiologique. Les propositions de hausse sont locales. Elles sont suspendues après une séance difficile ou épuisante, en décharge ou avec des séries de travail incomplètes, spéciales ou à charges différentes. Aucun appel à un service d’IA.
 
@@ -56,3 +56,7 @@ Dans **Progrès → Historique**, recherche une date, un nom ou un exercice. Tou
 Mes modèles affiche les muscles sollicités de face et de dos. Dans Modifier, le résumé des muscles et des séries suit le brouillon. Une miniature de la première image locale disponible remplace la silhouette de l’exercice. Les GIF sont fixes dans la grille. Les médias originaux restent accessibles dans la fiche complète.
 
 Dans Séances → Exercices, filtrer par silhouette, matériel ou texte et toucher une carte pour ouvrir la fiche. Vue complète donne accès à la bibliothèque historique. Dans l’éditeur, Ajouter un exercice utilise la même grille, chaque appui ajoute une occurrence au brouillon. Revenir au modèle pour enregistrer ou annuler.
+
+## Parcours secondaires
+
+Tester le calendrier à la semaine et au mois, un créneau, une fiche d’exercice, le profil et les six outils. Dans Progrès, ajouter une mesure puis corriger une séance fictive via Historique. Vérifier la confirmation de suppression et le choix de fin de séance sur appareil. La commande Vue complète conserve l’accès aux pages web, notamment aux médias, aux cartes GPS et aux formulaires avancés.

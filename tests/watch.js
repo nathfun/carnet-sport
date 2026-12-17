@@ -36,7 +36,11 @@
   send({op:'start',value:'demo'});
   assert(s.draft?.cur===0,'Démarrage natif');
   const msg={op:'validate',id:s.draft.id,index:0,row:0,name:'Presse',kg:'84.5',reps:'7'};
+  send({...msg,op:'draftField',kg:'70.5'});
+  assert(s.draft.ex[0].sets[0].kg==='70.5' && !s.draft.ex[0].sets[0].ok,'Saisie sans validation');
   send(msg); send(msg);
+  send({...msg,op:'draftField',kg:'90'});
+  assert(s.draft.ex[0].sets[0].kg==='84.5','Protection de la série validée');
   assert(s.draft.ex[0].sets.filter(x=>x.ok).length===1,'Double appui');
   const rest=s.draft.rest.since;
   send({...msg,op:'edit',kg:'85'});
@@ -159,6 +163,51 @@
   assert(document.querySelector('.model-stack'),'Retour aux modèles');
   const screen5=()=>mockPackets.filter(p=>p.type==='screen').at(-1).screen;
   assert(screen5().models[0].count===s.program[0].ex.length,'Modèles SwiftUI');
+  const page=()=>screen5().page;
+  const tap=token=>send({op:'pageTap',value:token});
+  send({op:'view',value:'tools'});
+  const rows6=()=>page().blocks.flatMap(b=>b.rows);
+  const input6=(row,text)=>send({op:'pageInput',value:row.token,text});
+  const tools=page().blocks.flatMap(b=>b.rows);
+  assert(tools.length===6,'Six outils natifs');
+  for(const tool of tools){
+    tap(tool.token);
+    assert(page()?.key.startsWith('tool '),'Outil SwiftUI '+tool.name+' '+page()?.key);
+    assert(page().blocks.length>0,'Contenu '+tool.name);
+    if(page().key==='tool t-cm'){
+      const old=s.tools.cm.w;
+      tap(rows6().find(r=>r.plus).plus);
+      assert(s.tools.cm.w===old+2.5,'Stepper SwiftUI');
+    }
+    send({op:'view',value:'tools'});
+  }
+  send({op:'view',value:'me'});
+  assert(page()?.title==='Moi','Profil SwiftUI');
+  send({op:'calendar',value:''});
+  assert(page()?.key==='week','Planification SwiftUI');
+  tap(rows6().find(r=>r.icon==='plus.circle').token);
+  assert(page()?.back==='close' && rows6().some(r=>r.style==='picker'),'Créneau SwiftUI');
+  send({op:'closeForm'});
+  send({op:'view',value:'progress'});send({op:'section',value:'body'});
+  tap(rows6().find(r=>r.name==='Nouvelle mesure').token);
+  assert(page()?.back==='close','Mesure SwiftUI');
+  input6(rows6().find(r=>r.token.includes(':mw')),'72,5');
+  tap(rows6().find(r=>r.name==='Enregistrer').token);
+  assert(s.body.weights.some(w=>w.kg===72.5),'Poids SwiftUI');
+  send({op:'view',value:'progress'});send({op:'section',value:'history'});
+  if(s.log.length){
+    tap(rows6().find(r=>r.name==='Modifier').token);
+    assert(page()?.back==='close','Correction SwiftUI');
+    input6(rows6().find(r=>r.token.includes('historyName')),'Brouillon');
+    send({op:'closeForm'});
+    assert(!s.log.some(l=>l.name==='Brouillon'),'Annulation SwiftUI');
+  }
+  for(const [tab,k] of [['history','history'],['month','report'],['cal','monthly'],['body','body'],['chiffres','performance']]){
+    send({op:'view',value:'progress'});
+    send({op:'section',value:tab});
+    assert(page()?.key===k,'Progrès SwiftUI '+tab+' '+page()?.key);
+  }
+  send({op:'view',value:'program'});
   const editor=CARNET_NATIVE.templateEditor;
   const original=JSON.stringify(s.program);
   const proposal=JSON.parse(editor(''));
@@ -186,6 +235,7 @@
   s.log.pop();
   send({op:'view',value:'program'});
   DESK.openEx(s.program[0].ex[0].id);
+  assert(page()?.key.startsWith('exercise'),'Fiche SwiftUI');
   const jump=document.querySelector('#exerciseJump');
   assert(jump?.options.length===7 && [...jump.options].slice(1).every(opt=>document.getElementById('s-'+opt.value)),'Sommaire exercice');
   send({op:'settings'});

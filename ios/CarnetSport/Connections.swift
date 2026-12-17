@@ -24,7 +24,7 @@ struct Connections: View {
     let backdrop: LinearGradient
     @Environment(\.dismiss) var dismiss
     @ObservedObject var model = PhoneUI.shared
-    @AppStorage("nativeBoard") var board=false
+    @AppStorage("nativeBoard") var board=true
     @AppStorage("compactWorkout") var compact=false
     @AppStorage("healthGPS") var gps=false
     @AppStorage("healthAuto") var automatic=false
@@ -43,7 +43,7 @@ struct Connections: View {
                     Button { routine=true } label: { Label("Configurer ma semaine",systemImage:"calendar") }
                     Button { dismiss(); model.command("settings") } label: { Label("Profil sportif, repos et objectifs",systemImage:"figure.strengthtraining.traditional") }
                     Toggle("Mode salle simplifié",isOn:$compact)
-                    if !compact { Toggle("Tableau SwiftUI en essai",isOn:$board) }
+                    if !compact { Toggle("Tableau SwiftUI",isOn:$board) }
                 } header: { Text("Entraînement") } footer: {
                     Text(compact ? "Une série à la fois. Désactive cette option pour retrouver le tableau complet." : board ? "Valide chaque ligne pour enregistrer les valeurs. Les médias ouvrent le mode complet." : "Tableau complet, démonstrations, historique, techniques et supersets.").font(.footnote).foregroundStyle(.secondary)
                 }

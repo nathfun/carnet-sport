@@ -103,7 +103,7 @@ function cols(vals, labels, o = {}) {
   const pc = v => Math.max(3, Math.min(100, o.invert ? (hi - v) / (hi - lo) * 100 : v / hi * 100));
   const hl = o.hl ?? n - 1, fmt = o.fmt || (v => fr(v));
   return `<div class="cols" style="--n:${n}"><div class="cols-a">${o.goal != null ? `<div class="cols-g" style="bottom:${pc(o.goal)}%"><span>${esc(o.goalLbl || fmt(o.goal))}</span></div>` : ''}
-    ${vals.map((v, i) => `<div class="col ${i === hl ? 'hl' : ''}" title="${esc(labels[i])} : ${v == null || !v ? '—' : esc(fmt(v))}"><span>${v == null || !v ? '' : fmt(v)}</span><i style="height:${v == null || !v ? 0 : pc(v)}%;--c:${o.color || 'var(--acc)'}"></i></div>`).join('')}</div>
+    ${vals.map((v, i) => `<div data-val="${v==null?0:Number(v)}" class="col ${i === hl ? 'hl' : ''}" title="${esc(labels[i])} : ${v == null || !v ? '—' : esc(fmt(v))}"><span>${v == null || !v ? '' : fmt(v)}</span><i style="height:${v == null || !v ? 0 : pc(v)}%;--c:${o.color || 'var(--acc)'}"></i></div>`).join('')}</div>
     <div class="cols-l">${labels.map((l, i) => `<small class="${i === hl ? 'hl' : ''}">${esc(l)}</small>`).join('')}</div></div>`;
 }
 const weeksBack = n => Array.from({ length: n }, (_, i) => monday(Date.now()) - (n - 1 - i) * 7 * 864e5);
