@@ -438,16 +438,17 @@ function finish() {
   const prs = ex.filter(e => { const R = REC.get(e.id); const m = Math.max(0, ...e.sets.filter(s => s.t !== 'e').map(s => s.kg)); return R && m > R.kg; }).map(e => e.n);
   const est = D.ex.reduce((a, e) => a + e.sets.filter(x => x.ok).length * (45 + e.rest), 0) * 1000;
   const entry = { id: D.id, sid: D.sid, name: D.name, start: D.start, end: D.back ? D.start + Math.max(15 * 60e3, est) : Date.now(), tech: D.ex.filter(e => (e.tech || []).length).map(e => ({ id: e.id, t: e.tech })), note: (D.note || '').trim(), ex, prs, vol: ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'e').reduce((b, s) => b + s.kg * s.r + dropsVol(s), 0), 0) };
+  if(D.ex.some(e=>e.sets.some(s=>s.deload))) entry.deload=true;
   if(!D.back) entry.watchLayout=D.ex.map(e=>({id:e.id,n:e.n,types:e.sets.map(s=>s.t||'')}));
   if (D.watchEnd) entry.end = D.watchEnd;
   if (D.activeKcal) entry.activeKcal = D.activeKcal;
   if (D.pulse) entry.pulse = D.pulse;
   const previous = S.log.filter(l=>l.sid && l.sid===entry.sid && l.start<entry.start).at(-1);
-  const advice = () => (S.program.find(p=>p.id===entry.sid)?.ex||[]).filter(e=>entry.ex.some(x=>x.id===e.id)).map(e=>({n:e.n,hint:window.PROG?.suggest(e)?.msg})).filter(x=>x.hint).slice(0,2);
   const change = previous ? Math.round(entry.vol-previous.vol) : 0;
   const before = streak().n;
   S.log.push(entry); S.draft = null; refreshRec();
-  const coach=advice();
+  const coach=window.PROG?.review(entry)||[];
+  const recovery=window.PROG?.recovery()||[];
   const chal = window.challengeCheck ? window.challengeCheck() : null; const fresh = checkBadges(); save(); releaseWake();
   const st = streak();
   go('home');
@@ -456,7 +457,8 @@ function finish() {
   const o = document.createElement('div'); o.className = 'endscreen'; o.innerHTML = `<div class="es-in">
     <div class="es-emoji">💪</div><h2>Séance terminée</h2><p class="mute">${esc(entry.name)}</p>
     <div class="es-stats"><div><b class="num" data-to="${mins}">0</b><small>minute${mins > 1 ? 's' : ''}</small></div><div><b class="num" data-to="${sets}">0</b><small>série${sets > 1 ? 's' : ''}</small></div><div><b class="num" data-to="${Math.round(entry.vol)}">0</b><small>kg soulevés</small></div></div>
-    ${coach.length?`<div class="es-coach"><b>Pour ta prochaine séance</b>${coach.map(x=>`<p>${esc(x.n)} · ${esc(x.hint)}</p>`).join('')}</div>`:''}
+    ${coach.length?`<div class="es-coach" data-review><b>Bilan et prochaine séance</b>${coach.map(x=>`<p>${esc(x.n)} · ${esc(x.hint)}</p>`).join('')}</div>`:''}
+    ${recovery.length?`<div class="es-coach"><b>Muscles sollicités sur 72 h</b><p>${recovery.map(x=>esc(x.name)+' · '+x.sets+' sér.').join(' / ')}</p><small>Ce total inclut cette séance. Ajuste la prochaine selon tes sensations.</small></div>`:''}
     ${previous?`<p>${change>0?'+':''}${change} kg par rapport à la dernière séance de ce programme</p>`:''}
     <button class="es-sec" data-jr="storyof" data-v="${esc(entry.id)}">Créer une story</button>
     ${window.NATIVE?.cardio?.(entry) || ""}
@@ -472,7 +474,10 @@ function finish() {
   requestAnimationFrame(() => { o.classList.add('show'); for (const el of o.querySelectorAll('[data-to]')) { const to = +el.dataset.to, t0 = performance.now(); const stp = n => { const k = Math.min(1, (n - t0) / 900), e2 = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e2).toLocaleString('fr-FR'); if (k < 1) requestAnimationFrame(stp); }; requestAnimationFrame(stp); } });
   o.addEventListener('click', ev => {
     const mb = ev.target.closest('[data-es-meal]'); if (mb) { window.NUTRI.ate(+mb.dataset.esMeal); mb.textContent = 'Noté ✓'; mb.disabled = true; return; }
-    const f = ev.target.closest('[data-feel]'); if (f) { entry.feel = f.dataset.feel; save(); for (const x of o.querySelectorAll('[data-feel]')) x.classList.toggle('sel', x === f); return; }
+    const f = ev.target.closest('[data-feel]'); if (f) { entry.feel = f.dataset.feel; save();
+      const review=o.querySelector('[data-review]');
+      if(review)review.innerHTML='<b>Bilan et prochaine séance</b>'+window.PROG.review(entry).map(x=>`<p>${esc(x.n)} · ${esc(x.hint)}</p>`).join('');
+       for (const x of o.querySelectorAll('[data-feel]')) x.classList.toggle('sel', x === f); return; }
     const a = ev.target.closest('[data-es]'); if (!a) return; o.classList.remove('show'); setTimeout(() => o.remove(), 300); if (a.dataset.es === 'journal') go('progress'); if (chal) setTimeout(() => window.showChallenge(chal), 350);
   });
 }

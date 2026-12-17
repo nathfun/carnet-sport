@@ -72,7 +72,21 @@ function dashboard() {
   const previous=history?.map(x=>(x.kg?Number(x.kg)+' kg × ':'')+x.r).join('   ·   ');
   const rootTab = ['home','program','progress','tools','me'].includes(view);
   const tab = document.documentElement.classList.contains("swift-tabs") && rootTab && document.getElementById('sheet')?.hidden && !document.querySelector('.endscreen') ? view : undefined;
-  return {tab,previous,view:classic || !document.getElementById("sheet")?.hidden || document.querySelector('.endscreen') || d?.back || (view==='workout' && !d?.ex.length) ? 'classic' : view,
+  const models=tab==='program' && document.querySelector('.model-stack') ? S.program.map(p=>({
+    id:String(p.id),name:p.name||'Sans titre',count:p.ex.length,sets:p.ex.reduce((n,e)=>n+(+e.sets||0),0),
+    minutes:Math.round(p.ex.reduce((n,e)=>n+(+e.sets||0)*(45+(+e.rest||60)),0)/60),
+    muscles:[...new Set(p.ex.map(e=>c.metaOf(e.id)?.m).filter(Boolean))].join(' · ')
+  })) : undefined;
+  const journal=tab==='progress' && document.querySelector('.weekcard') ? {
+    entries:[...S.log].sort((a,b)=>b.start-a.start).map(l=>({id:String(l.id),name:l.name||'Séance',at:+l.start,volume:Math.round(l.vol||0),km:+l.km||0})),
+    recovery:window.PROG.recovery(),review:window.PROG.review([...S.log].filter(l=>l.kind!=='run'&&l.kind!=='bike').sort((a,b)=>b.start-a.start)[0])
+  } : undefined;
+  const training=current && view==='workout' ? {hint:current.prog||current.stag||'',note:d.note||'',tech:current.tech||[],
+    techniques:[...document.querySelectorAll('[data-act=tech]')].map(b=>b.dataset.v),paired:!!current.ss,
+    drops:current.sets.map(row=>(row.drops||[]).map(x=>({kg:String(x.kg??''),r:String(x.r??'')}))),
+    guide:String(S.guides?.[current.id]||c.metaOf(current.id)?.tip||''),
+    deload:current.sets.some(x=>x.deload),muscle:c.metaOf(current.id)?.m||''} : undefined;
+  return {models,journal,training,tab,previous,view:classic || !document.getElementById("sheet")?.hidden || document.querySelector('.endscreen') || d?.back || (view==='workout' && !d?.ex.length) ? 'classic' : view,
     week:window.weekCountNow?.()||0,goal:+S.set.goal||1,flame:c.streak?.().n||0,
     volume:Math.round(S.log.filter(l=>l.start>=+start).reduce((a,l)=>a+(+l.vol||0),0)),
     agenda,recent,planned:agenda.find(x=>x.today)?.sid||'',bpm:d?.pulse?.at(-1)?.[0]>Date.now()-30000?d.pulse.at(-1)[1]:0,
@@ -111,6 +125,19 @@ function command(m) {
     });
     c.save(); c.render(); sync(); return;
   }
+  if(m.op==='section'){
+    const el=[...document.querySelectorAll('#app [data-pl=sub],#app [data-jr=tab]')].find(x=>x.dataset.v===m.value);
+    el?.click(); sync();return;
+  }
+  if(m.op==='model'){
+    if(!document.querySelector('.model-stack'))return;
+    if(m.action==='schedule' && S.program.some(p=>String(p.id)===m.value)) c.planNew(m.value);
+    else if(m.action==='open' && S.program.some(p=>String(p.id)===m.value)) {window.VIEWS.modelsOpen(m.value);c.render();}
+    else if(m.action==='new')document.querySelector('[data-md=new]')?.click();
+    else if(m.action==='generate')document.querySelector('[data-gn=start]')?.click();
+
+    sync();return;
+  }
   if (m.op==='calendar') {
     classic=false; window.VIEWS.calendarAt(m.at,m.value); c.go('program');
     if(m.value) requestAnimationFrame(()=>document.getElementById('sdet')?.scrollIntoView());
@@ -132,6 +159,7 @@ function command(m) {
   }
   else if (d && d.id===m.id && d.cur===m.index) {
     const cur=d.ex[d.cur], row=cur.sets[m.row];
+    if(['validate','edit'].includes(m.op) && (!(Number(m.kg)>=0 && Number(m.kg)<=5000) || !Number.isInteger(+m.reps) || +m.reps<1 || +m.reps>9999))return;
     if(m.op==='validate' && row && !row.ok && cur.n===m.name) {
       row.kg=m.kg; row.r=m.reps;
       press({act:'ck',j:String(m.row)});
@@ -145,7 +173,16 @@ function command(m) {
       row.pr=!!(best && row.t!=='e' && Number(row.kg)>best.kg);
       c.save(); c.render(); post('feedback',{record:row.pr});
     }
-    else if (['gprev','gnext','plus15','stoprest','addset','skip'].includes(m.op)) press({act:m.op});
+    else if(m.op==='drops' && row?.t==='d' && cur.n===m.name && Array.isArray(m.drops) &&
+      m.drops.every(x=>Number(x.kg)>=0 && Number(x.kg)<=5000 && Number.isInteger(+x.r) && +x.r>=0 && +x.r<=9999)){
+      row.drops=m.drops.map(x=>({kg:String(x.kg),r:String(x.r)}));c.save();c.render();
+    }
+    else if(m.op==='note'){d.note=m.value;c.save();const field=document.querySelector('[data-f=note]');if(field)field.value=m.value;}
+    else if(m.op==='tech' && [...document.querySelectorAll('[data-act=tech]')].some(b=>b.dataset.v===m.value)) press({act:'tech',v:m.value});
+    else if(['stype','delset','undo'].includes(m.op) && row && cur.n===m.name && (m.op!=='undo'||row.ok)){
+      press({act:m.op==='undo'?'ck':m.op,j:String(m.row)});
+    }
+    else if (['addex','techmore','superset','gprev','gnext','plus15','stoprest','addset','skip'].includes(m.op)) press({act:m.op});
   }
   sync();
 }
@@ -229,7 +266,7 @@ let signature, plans, sequence = 0;
 function wristState() {
   if (window.AUTH?.gate()) return {active:false,plans:[]};
   const S = C().S(), d = S.draft;
-  const sig = JSON.stringify([S._owner, S.program, S.log.at(-1)?.id, S.set.exRest, S.log.length,S.log.at(-1)?.vol]);
+  const sig = JSON.stringify([S._owner, S.program, S.log.at(-1)?.id, S.set.exRest, S.log.length,S.log.at(-1)?.vol,S.log.at(-1)?.feel,window.DELOAD?.active()]);
   if (sig !== signature) {
     plans = S.program.filter(p => p.ex?.length).map(p => compact({...p, ex:p.ex.map(C().prepareExercise(p))}, false));
     signature = sig;
@@ -413,7 +450,36 @@ document.addEventListener('click', e => {
 });
 
 window.NATIVE = { on, sync, action, html, cardio };
-window.CARNET_NATIVE = { action, receive, command, health };
+// Le brouillon SwiftUI ne modifie le programme qu’à la confirmation.
+function templateEditor(id,change) {
+  const c=C(), S=c.S();
+  if(window.AUTH?.gate() || !document.querySelector('.model-stack')) return null;
+  const source=S.program.find(p=>String(p.id)===id);
+  if(id && !source)return null;
+  const revision=JSON.stringify(source||null);
+  const library=c.allEx();
+  if(!change){
+    const row=(e,i)=>({key:String(i),source:i,id:String(e.id),name:e.n,sets:+e.sets||3,reps:String(e.reps||'10'),rest:+e.rest||90});
+    return JSON.stringify({revision,name:source?.name||'',sub:source?.sub||'',rows:(source?.ex||[]).map(row),library:[...library.values()].map(e=>row(e,-1))});
+  }
+  if(change.revision!==revision)return false;
+  if(change.action==='delete' && source){
+    S.program=S.program.filter(p=>p!==source);S.plans=(S.plans||[]).filter(p=>p.sid!==source.id);
+  } else {
+    if(!change.name.trim()||!Array.isArray(change.rows))return false;
+    const ex=[];
+    for(const row of change.rows){
+      const orig=row.source>=0 ? source?.ex[row.source] : library.get(row.id);
+      if(!orig || String(orig.id)!==row.id || !row.reps.trim() || !(row.sets>0 && row.rest>=0))return false;
+      ex.push({...orig,sets:row.sets,reps:row.reps.trim(),rest:row.rest});
+    }
+    const fields={name:change.name.trim(),sub:change.sub,ex};
+    if(!source || change.action==='copy')S.program.push({...source,...fields,id:'s_'+window.SYNC.uid(),kind:''});
+    else Object.assign(source,fields);
+  }
+  c.save();c.render();sync();return true;
+}
+window.CARNET_NATIVE = { templateEditor, action, receive, command, health };
 if (on) {
   document.documentElement.classList.add('native');
   const sheet = document.getElementById('sheet');

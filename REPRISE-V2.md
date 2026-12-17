@@ -18,8 +18,8 @@ Le projet généré est ignoré par Git. Vérifier la signature des quatre cible
 
 - Le style B associe fond sombre, cartes discrètes et action principale orange. Garder les palettes alternatives et tous les contrôles du mode salle.
 - Dashboard.swift affiche l’accueil, les trois prochains créneaux de musculation après aujourd’hui sur les deux semaines chargées, et la barre commune des cinq onglets. Chaque créneau ouvre son détail dans le calendrier. Les fenêtres web, le mode salle et les pages secondaires gèrent leur propre navigation.
-- native.js transmet l’état des onglets et les commandes. Le tableau de séance complet, les modèles et les analyses sont encore rendus dans WebKit. Le mode simplifié SwiftUI est facultatif.
+- native.js transmet l’état des onglets et les commandes. La liste des modèles, leur éditeur et le journal ont une interface SwiftUI. Les écrans illustrés, les analyses détaillées et les médias restent dans WebKit. Le tableau SwiftUI et le mode simplifié sont facultatifs.
 - Le serveur de comptes est partagé avec le site. CarnetTest démarre en local. La connexion passe par CarnetAPI dans NativeBridge.swift. Utiliser des données fictives pour les essais.
-- Le prochain chantier proposé est la parité du mode salle SwiftUI avec le tableau complet, avant toute bascule par défaut. Vérifier les paliers, supersets, médias, historique, corrections et choix de fin. Tester la montre seule puis la reconnexion, ainsi que l’import Santé et la connexion réelle sur appareil.
+- Avant de modifier le mode par défaut, intégrer les médias au tableau natif et tester la parité sur appareil. Vérifier les paliers, supersets, médias, historique, corrections et choix de fin. Tester la montre seule puis la reconnexion, ainsi que l’import Santé et la connexion réelle sur appareil.
 
 Le [bilan initial](FEUILLE-DE-ROUTE.md) décrit les huit chantiers. Depuis ce bilan, la DA B a été choisie et la navigation, les écrans secondaires et la Watch ont évolué.

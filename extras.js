@@ -12,13 +12,48 @@ const topReps = reps => { const m = String(reps).match(/(\d+)\s*$/); return m ? 
 window.PROG = {
   // la dernière fois, toutes les séries de travail au haut de la fourchette → +2,5 kg (isolation légère : +1 kg)
   suggest(ex) {
-    const top = topReps(ex.reps); if (!top) return null;
-    const L = gymLog(); for (let i = L.length - 1; i >= 0; i--) { const e = (L[i].ex || []).find(x => x.id === ex.id); if (!e) continue;
-      const w = e.sets.filter(s => s.t !== 'e' && num(s.kg) > 0); if (!w.length) return null;
-      const kg = Math.max(...w.map(s => num(s.kg))); const all = w.filter(s => num(s.kg) === kg).every(s => (+s.r || 0) >= top) && w.length >= Math.min(2, +ex.sets || 2);
-      if (!all) return null; const step = kg < 15 ? 1 : 2.5;
-      return { kg: Math.round((kg + step) * 10) / 10, from: kg, msg: `Tu as atteint ${top} reps ou plus sur toutes tes séries à ${String(kg).replace('.', ',')} kg : on monte à ${String(Math.round((kg + step) * 10) / 10).replace('.', ',')} kg aujourd'hui.` }; }
-    return null;
+    if (!/^\d+(?:\s*[-–]\s*\d+)?$/.test(String(ex.reps).trim())) return null;
+    const top=topReps(ex.reps);
+    if(!top || window.DELOAD?.active()) return null;
+    const last=gymLog().filter(l=>l.ex?.some(e=>e.id===ex.id)).sort((a,b)=>b.start-a.start)[0];
+    if(['Épuisé','Difficile'].includes(last?.feel) || last?.deload)return null;
+    const rows=last?.ex.find(e=>e.id===ex.id)?.sets.filter(x=>x.t!=='e') || [];
+    if (!rows.length || rows.some(x=>x.t || x.deload || x.ok===false || num(x.kg)<=0 || num(x.r)<top)) return null;
+    const kg=num(rows[0].kg);
+    if(rows.length < Math.max(1,Number(ex.sets)||2) || rows.some(x=>num(x.kg)!==kg)) return null;
+    const next=Math.round((kg+(kg<15?1:2.5))*100)/100;
+    return {kg:next,from:kg,msg:`${rows.length} série${rows.length>1?'s':''} à ${kg} kg avec au moins ${top} répétitions. Si tu te sens prêt, essaie ${next} kg.`};
+  },
+  review(entry) {
+    if(!entry) return [];
+    const templates=C().S().program.find(x=>x.id===entry.sid)?.ex || [];
+    return (entry.ex||[]).flatMap(e=>{
+      const work=e.sets.filter(x=>x.t!=='e');
+      if(!work.length) return [];
+      const target=templates.find(x=>x.id===e.id);
+      const latest=!gymLog().some(l=>l.start>entry.start && l.ex?.some(x=>x.id===e.id));
+      const up=target && latest && this.suggest(target);
+      const reps=work.reduce((a,x)=>a+num(x.r),0);
+      const hint=['Épuisé','Difficile'].includes(entry.feel) ? 'Séance ressentie comme difficile. Pas de hausse proposée.' : up?.msg || (entry.deload || work.some(x=>x.deload) ? 'Séance de décharge.' :
+        target ? `${reps} répétitions au total. Objectif du modèle · ${target.sets} × ${target.reps}.` : `${reps} répétitions au total.`);
+      return [{n:e.n,hint}];
+    });
+  },
+  recovery(now=Date.now()) {
+    const groups=new Map();
+    for(const l of gymLog()){
+      const hours=(now-(l.end||l.start))/3600000;
+      if(hours<0 || hours>=72) continue;
+      for(const ex of l.ex||[]){
+        const name=C().metaOf(ex.id)?.m;
+        if(!name)continue;
+        const count=ex.sets.filter(x=>x.t!=='e').length;
+        if(!count)continue;
+        const row=groups.get(name)||{name,hours:72,sets:0};
+        row.hours=Math.min(row.hours,Math.floor(hours));row.sets+=count;groups.set(name,row);
+      }
+    }
+    return [...groups.values()].sort((a,b)=>a.hours-b.hours);
   },
   /* ---------- 2. stagnation : pas de progrès sur 3 séances ---------- */
   stagnant(id) {

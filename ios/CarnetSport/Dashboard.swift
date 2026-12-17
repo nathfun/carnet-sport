@@ -1,3 +1,5 @@
+import WebKit
+import Charts
 import SwiftUI
 import Combine
 
@@ -20,6 +22,15 @@ struct Dashboard: Codable {
     var bpm, kcal: Int?
     var pr: Bool?
     var tab: String?
+    struct Template:Codable,Identifiable {let id,name,muscles:String;let count,sets,minutes:Int}
+    struct Muscle:Codable {let name:String;let sets,hours:Int}
+    struct Advice:Codable {let n,hint:String}
+    struct Journal:Codable {let entries:[Entry];let recovery:[Muscle];let review:[Advice]}
+    struct Drop:Codable {var kg,r:String}
+    struct Training:Codable {let drops:[[Drop]];let hint,note,muscle,guide:String;let tech,techniques:[String];let paired,deload:Bool}
+    var models:[Template]?
+    var journal:Journal?
+    var training:Training?
     var previous: String?
 }
 
@@ -59,6 +70,7 @@ private extension View { func panel() -> some View { modifier(Panel()) } }
 struct PhoneRoot: View {
     @ObservedObject var model = PhoneUI.shared
     @AppStorage("finishStyle") private var theme = 0
+    @AppStorage("nativeBoard") private var board=false
     @AppStorage("compactWorkout") private var compact=false
     @State private var choosing = false
 
@@ -70,11 +82,13 @@ struct PhoneRoot: View {
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
-            if let d = model.dashboard, d.view == "home" || (d.view == "workout" && model.session.current != nil && (compact || model.session.indoor)) {
+            if let d = model.dashboard, d.view == "home" || (d.view=="program" && d.models != nil) || (d.view=="progress" && d.journal != nil) || (d.view == "workout" && model.session.current != nil && (compact || board || model.session.indoor)) {
                 ZStack {
                     backdrop.ignoresSafeArea()
                     if d.view == "home" { home(d) }
-                    else { TrainingScreen(s:model.session,d:d,accent:accent) }
+                    else if let plans=d.models {LibraryScreen(plans:plans,planned:d.planned,active:model.session.active,accent:accent)}
+                    else if let journal=d.journal {JournalScreen(journal:journal,accent:accent,active:model.session.active)}
+                    else { TrainingScreen(s:model.session,d:d,accent:accent,board:board && !compact) }
                 }
                 .foregroundStyle(.white).environment(\.colorScheme,.dark).tint(accent)
                 .sheet(isPresented:$choosing) {
@@ -227,6 +241,7 @@ private struct TrainingScreen: View {
     let s: WorkoutState
     let d: Dashboard
     let accent: Color
+    let board:Bool
     @State private var kg = ""
     @State private var reps = ""
     @State private var ending = false
@@ -278,7 +293,9 @@ private struct TrainingScreen: View {
                             }
                         }
                     }
-                    if s.exDone == true {
+                    if board,let info=d.training,let plan=s.current,plan.ex.indices.contains(i) {
+                        SeriesBoard(state:s,info:info,exercise:plan.ex[i],index:i,accent:accent).id(i)
+                    } else if s.exDone == true {
                         Label("Exercice terminé",systemImage:"checkmark.circle.fill").foregroundStyle(accent).font(.title2.bold())
                     } else {
                         Text("Série \(j+1) sur \(s.setCount ?? 0)").font(.headline)
@@ -297,7 +314,7 @@ private struct TrainingScreen: View {
                             Text(previous).font(.footnote).monospacedDigit()
                         }.panel()
                     }
-                    if let plan=s.current,plan.ex.indices.contains(i) {
+                    if !board,let plan=s.current,plan.ex.indices.contains(i) {
                         let exercise=plan.ex[i]
                         ForEach(exercise.sets.indices,id:\.self) { row in
                             let set=exercise.sets[row]
@@ -317,7 +334,7 @@ private struct TrainingScreen: View {
                         }
                     }
                     if d.pr == true { Label("Record battu",systemImage:"medal.fill").foregroundStyle(accent) }
-                    HStack { Button("Ajouter une série"){act("addset")}; Spacer(); Button("Passer l’exercice"){act("skip")} }.font(.subheadline)
+                    HStack { if !board {Button("Ajouter une série"){act("addset")}}; Spacer(); Button("Passer l’exercice"){act("skip")} }.font(.subheadline)
                     Button("Démonstrations et options avancées") { PhoneUI.shared.command("classic") }.font(.footnote)
                     }
                     if let next=s.next,!next.isEmpty { Text("Ensuite · "+next).font(.footnote).foregroundStyle(.secondary) }
@@ -383,6 +400,419 @@ private struct CorrectSet:View {
                 }.disabled(!(0...5000).contains(Double(value) ?? -1) || !(1...9999).contains(Int(reps) ?? 0))
             }.navigationTitle("Série \(row.id+1)")
             .onAppear {load=row.set.kg.isEmpty ? "0":row.set.kg;reps=row.set.r}
+        }
+    }
+}
+
+private struct LibraryScreen: View {
+    let plans:[Dashboard.Template]
+    let planned:String
+    let active:Bool
+    let accent:Color
+    private struct Selection:Identifiable { let id:String }
+    @State private var editing:Selection?
+    @State private var filter=""
+    private var phone:PhoneUI { .shared }
+    private func action(_ op:String,_ id:String=""){
+        if op=="open" || op=="new" {editing=Selection(id:id)}
+        else {phone.command("model",id,extra:["action":op])}
+    }
+    private var results:[Dashboard.Template] {
+        let list=plans.filter{filter.isEmpty || ($0.name+" "+$0.muscles).localizedStandardContains(filter)}
+        return list.filter{$0.id==planned}+list.filter{$0.id != planned}
+    }
+    var body:some View {
+        ScrollView {
+            LazyVStack(alignment:.leading,spacing:14) {
+                HStack {
+                    Text("Séances").font(.largeTitle.bold())
+                    Spacer()
+                    Button("+ Modèle"){action("new")}
+                }
+                HStack {
+                    Text("Mes modèles").padding(10).background(.white.opacity(0.16),in:Capsule())
+                    Spacer()
+                    Button("Calendrier"){phone.command("calendar")}
+                    Spacer()
+                    Button("Exercices"){phone.command("section","exos")}
+                }.font(.subheadline.bold()).minimumScaleFactor(0.75)
+                TextField("Modèle ou muscle",text:$filter).textFieldStyle(.roundedBorder)
+                if active { Button("Reprendre ma séance"){phone.command("view","workout")}.buttonStyle(.borderedProminent).foregroundStyle(.black) }
+                if results.isEmpty { Text("Aucun modèle trouvé").foregroundStyle(.secondary) }
+                ForEach(results) { plan in
+                    VStack(alignment:.leading,spacing:10) {
+                        if planned==plan.id { Text("AUJOURD’HUI").font(.caption.bold()).tracking(1).foregroundStyle(accent) }
+                        Button {action("open",plan.id)} label:{
+                            VStack(alignment:.leading,spacing:6) {
+                                Text(plan.name).font(.title2.bold())
+                                Text("\(plan.count) exercices · \(plan.sets) séries · ≈ \(plan.minutes) min").font(.subheadline)
+                                if !plan.muscles.isEmpty {Text(plan.muscles).font(.footnote).foregroundStyle(.secondary)}
+                            }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        Divider()
+                        HStack {
+                            Button("Modifier"){action("open",plan.id)}
+                            Spacer()
+                            Button("Planifier"){action("schedule",plan.id)}
+                            if !active && plan.count>0 {
+                                Spacer()
+                                Button("Lancer"){phone.command("start",plan.id)}
+                                    .buttonStyle(.borderedProminent).foregroundStyle(.black).buttonBorderShape(.capsule)
+                            }
+                        }.font(.subheadline.bold()).frame(minHeight:44)
+                    }.panel().background(planned==plan.id ? accent.opacity(0.11) : .clear,in:RoundedRectangle(cornerRadius:23))
+                }
+                Button("Créer un programme personnalisé"){action("generate")}
+                Button("Modèles illustrés et options avancées"){phone.command("classic")}
+
+            }.padding(16).padding(.bottom,84)
+        }.scrollDismissesKeyboard(.interactively)
+        .sheet(item:$editing){ selection in TemplateEditor(id:selection.id).preferredColorScheme(.dark) }
+    }
+}
+
+private struct JournalScreen:View {
+    let journal:Dashboard.Journal
+    let accent:Color
+    let active:Bool
+    @State private var query=""
+    @State private var weeks=4
+    @State private var metric=0
+    private var phone:PhoneUI { .shared }
+    private var rows:[Dashboard.Entry] { journal.entries.filter{query.isEmpty || $0.name.localizedStandardContains(query)} }
+    private struct Bucket:Identifiable { let id:Date;let value:Double }
+    private var buckets:[Bucket] {
+        var calendar=Calendar.current
+        calendar.firstWeekday=2
+        let now=Date.now
+        let monday=calendar.dateInterval(of:.weekOfYear,for:now)?.start ?? now
+        return (0..<weeks).reversed().map { index in
+            let start=calendar.date(byAdding:.weekOfYear,value: -index,to:monday) ?? monday
+            let end=calendar.date(byAdding:.weekOfYear,value:1,to:start) ?? now
+            let value=journal.entries.reduce(0.0){ result,item in
+                let t=Date(timeIntervalSince1970:item.at/1000)
+                guard t>=start && t<end else{return result}
+                return result + (metric==0 ? Double(item.volume) : metric==1 ? 1 : item.km)
+            }
+            return Bucket(id:start,value:value)
+        }
+    }
+    var body:some View {
+        ScrollView {
+            LazyVStack(alignment:.leading,spacing:16) {
+                HStack {
+                    Text("Progrès").font(.largeTitle.bold())
+                    Spacer()
+                    Button("Historique"){phone.command("section","history")}
+                }
+                if active {Button("Reprendre ma séance"){phone.command("view","workout")}}
+                HStack {
+                    Text("Journal").padding(10).background(.white.opacity(0.16),in:Capsule())
+                    Spacer()
+                    Button("Performances"){phone.command("section","chiffres")}
+                    Spacer()
+                    Button("Corps"){phone.command("section","body")}
+                }.font(.subheadline.bold())
+                chart
+                HStack {
+                    Button("Calendrier"){phone.command("section","cal")}
+                    Spacer()
+                    Button("Bilan du mois"){phone.command("section","month")}
+                }
+                Button("Journal détaillé, défis et records"){phone.command("classic")}
+                if !journal.recovery.isEmpty {
+                    VStack(alignment:.leading,spacing:10){
+                        Text("Muscles sollicités · 72 h").font(.headline)
+                        ForEach(journal.recovery,id:\.name){ item in
+                            HStack {
+                                Text(item.name); Spacer()
+                                Text("\(item.sets) sér. · "+(item.hours==0 ? "moins de 1 h" : "il y a \(item.hours) h")).foregroundStyle(.secondary)
+                            }.font(.subheadline)
+                        }
+                        Text("Temps écoulé depuis le dernier effort enregistré. La récupération dépend aussi de tes sensations.").font(.caption).foregroundStyle(.secondary)
+                    }.panel()
+                }
+                if !journal.review.isEmpty {
+                    DisclosureGroup("Bilan de la dernière séance de muscu") {
+                        ForEach(journal.review.indices,id:\.self) { i in
+                            let item=journal.review[i]
+                            VStack(alignment:.leading){ Text(item.n).bold();Text(item.hint).font(.subheadline).foregroundStyle(.secondary) }
+                                .frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,6)
+                        }
+                    }.panel()
+                }
+                TextField("Rechercher par nom",text:$query).textFieldStyle(.roundedBorder)
+                if rows.isEmpty {Text("Aucune séance à afficher").foregroundStyle(.secondary)}
+                ForEach(rows,id:\.id){ item in
+                    Button {phone.command("detail",item.id)} label:{
+                        HStack {
+                            VStack(alignment:.leading){
+                                Text(item.name).bold()
+                                Text(Date(timeIntervalSince1970:item.at/1000),style:.date).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(item.km>0 ? item.km.formatted()+" km" : "\(item.volume) kg")
+                            Image(systemName:"chevron.right").foregroundStyle(accent)
+                        }.panel()
+                    }.buttonStyle(.plain)
+                }
+            }.padding(16).padding(.bottom,84)
+        }.scrollDismissesKeyboard(.interactively)
+    }
+    private var chart:some View {
+        let values=buckets
+        let unit=["kg","séances","km"][metric]
+        return VStack(alignment:.leading,spacing:14) {
+            Picker("Indicateur",selection:$metric){Text("Volume").tag(0);Text("Séances").tag(1);Text("Distance").tag(2)}.pickerStyle(.segmented)
+            HStack {
+                Text(values.reduce(0){$0+$1.value}.formatted(.number.precision(.fractionLength(0...1)))+" "+unit).font(.title2.bold())
+                Spacer()
+                Picker("Période",selection:$weeks){ForEach([4,8,12],id:\.self){Text("\($0) sem.").tag($0)}}
+            }
+            Chart(values){ item in
+                BarMark(x:.value("Semaine",item.id,unit:.day),y:.value(unit,item.value))
+                    .foregroundStyle(accent).cornerRadius(4)
+            }.chartXAxis{AxisMarks(values:values.enumerated().compactMap{$0.offset % max(1,weeks/4)==0 ? $0.element.id : nil}){_ in AxisValueLabel(format:.dateTime.day().month())}}
+            .frame(height:145)
+        }.panel()
+    }
+}
+
+private struct SeriesBoard:View {
+    let state:WorkoutState
+    let info:Dashboard.Training
+    let exercise:WristExercise
+    let index:Int
+    let accent:Color
+    @State private var note=""
+    private func send(_ op:String,_ value:String="",row:Int=0){
+        PhoneUI.shared.command(op,value,extra:["id":state.workoutID ?? "","index":index,"row":row,"name":exercise.n])
+    }
+    var body:some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("\(info.muscle) · \(exercise.sets.count) × \(exercise.reps) · repos \(Int(exercise.rest)) s")
+                .font(.subheadline).foregroundStyle(.secondary)
+            if info.deload {Text("Semaine de décharge").foregroundStyle(accent)}
+            if !info.hint.isEmpty { Text(info.hint).font(.subheadline).panel() }
+            if !info.guide.isEmpty {DisclosureGroup("Consignes"){Text(info.guide).font(.subheadline)}}
+            Button("Démonstration, guide et aide aux charges"){send("classic")}.font(.subheadline)
+            ForEach(exercise.sets.indices,id:\.self) { j in
+                let row=exercise.sets[j]
+                SeriesLine(state:state,index:index,j:j,row:row,exercise:exercise.n,accent:accent,drops:info.drops.indices.contains(j) ? info.drops[j] : [])
+                    .id("\(index)-\(j)-\(row.ok)-\(row.kg)-\(row.r)-\(row.t)")
+            }
+            HStack {
+                Button("+ Série"){send("addset")}
+                Spacer()
+                Button("+ Exercice"){send("addex")}
+            }.frame(minHeight:44)
+            DisclosureGroup("Techniques et superset") {
+                ForEach(info.techniques,id:\.self){ method in
+                    Button {send("tech",method)} label:{
+                        HStack {Text(method);Spacer();if info.tech.contains(method){Image(systemName:"checkmark")}}.frame(minHeight:40)
+                    }
+                }
+                if info.techniques.count<10 {Button("Toutes les techniques"){send("techmore")}}
+                if index+1<(state.exCount ?? 0) {
+                    Button(info.paired ? "Modifier le superset":"Superset avec le suivant"){send("superset")}
+                }
+            }.panel()
+            TextField("Notes de séance",text:$note,axis:.vertical).textFieldStyle(.roundedBorder)
+                .onAppear{note=info.note}.onChange(of:note){_,text in if text != info.note {send("note",text)}}
+        }
+    }
+}
+
+private struct SeriesLine:View {
+    let state:WorkoutState
+    let index,j:Int
+    let row:WristSet
+    let exercise:String
+    let accent:Color
+    @State private var kg=""
+    @State private var reps=""
+    let drops:[Dashboard.Drop]
+    @State private var editingDrops=false
+    @State private var removing=false
+    private var load:String {kg.replacingOccurrences(of:",",with:".")}
+    private var valid:Bool {(0...5000).contains(Double(load.isEmpty ? "0" : load) ?? -1) && (1...9999).contains(Int(reps) ?? 0)}
+    private func send(_ op:String){
+        PhoneUI.shared.command(op,extra:["id":state.workoutID ?? "","index":index,"name":exercise,"row":j,"kg":load,"reps":reps])
+    }
+    var body:some View {
+        let changed=load != row.kg.replacingOccurrences(of:",",with:".") || reps != row.r
+        HStack(spacing:6){
+            Menu {
+                Button("Changer le type de série"){send("stype")}
+                if row.ok { Button("Annuler la validation"){send("undo")} }
+                Button("Retirer la série",role:.destructive){removing=true}
+            } label:{Text("\(j+1)"+row.t.uppercased()).frame(minWidth:32,minHeight:44)}
+            HStack(spacing:2){
+                TextField("—",text:$kg).keyboardType(.decimalPad).accessibilityLabel("Charge série \(j+1)")
+                Text("kg").font(.caption2)
+            }.padding(9).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
+            HStack(spacing:2){
+                TextField("—",text:$reps).keyboardType(.numberPad).accessibilityLabel("Répétitions série \(j+1)")
+                Text("rép.").font(.caption2)
+            }.padding(9).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:12))
+            Button { send(row.ok ? "edit":"validate") } label:{
+                Image(systemName:row.ok && changed ? "square.and.arrow.down":"checkmark")
+                    .frame(width:44,height:44).foregroundStyle(.black)
+                    .background(row.ok && !changed ? Color.mint:accent,in:Circle())
+            }.disabled(!valid || (row.ok && !changed))
+                .accessibilityLabel(row.ok ? "Enregistrer la correction":"Valider la série")
+        }.monospacedDigit().font(.headline)
+        .background((state.setIndex==j+1 && !row.ok ? accent.opacity(0.12):Color.clear),in:RoundedRectangle(cornerRadius:16))
+        .onAppear{kg=row.kg;reps=row.r}
+        .confirmationDialog("Retirer cette série ?",isPresented:$removing,titleVisibility:.visible){
+            Button("Retirer",role:.destructive){send("delset")}
+        }
+        if row.t=="d" {
+            Button("Paliers · "+drops.map{$0.kg+" kg × "+$0.r}.joined(separator:" / ")){editingDrops=true}
+                .font(.footnote)
+                .sheet(isPresented:$editingDrops){
+                    DropEditor(values:drops){ values in
+                        PhoneUI.shared.command("drops",extra:["id":state.workoutID ?? "","index":index,"row":j,"name":exercise,"drops":values])
+                    }
+                }
+        }
+    }
+}
+
+private struct TemplateDraft:Codable {
+    struct Row:Codable {
+        var key:String
+        let source:Int
+        let id,name:String
+        var sets:Int
+        var reps:String
+        var rest:Int
+    }
+    let revision:String
+    var name,sub:String
+    var rows:[Row]
+    var library:[Row]
+    var action:String?
+}
+
+private struct TemplateEditor:View {
+    let id:String
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft=TemplateDraft(revision:"",name:"",sub:"",rows:[],library:[])
+    @State private var busy=false
+    @State private var error=""
+    @State private var search=""
+    @State private var deleting=false
+    private var valid:Bool {
+        !busy && !draft.name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
+        draft.rows.allSatisfy{!$0.reps.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty}
+    }
+    @MainActor private func request(_ action:String?) async {
+        busy=true
+        defer{busy=false}
+        do {
+            let web=NativeBridge.shared.webView
+            if let action {
+                var copy=draft
+                copy.library=[]
+                copy.action=action
+                if action=="copy" {copy.name+=" (copie)"}
+                let json=String(decoding:try JSONEncoder().encode(copy),as:UTF8.self)
+                let ok=try await web.callAsyncJavaScript("return window.CARNET_NATIVE.templateEditor(id,JSON.parse(json))",arguments:["id":id,"json":json],in:nil,contentWorld:.page)
+                guard ok as? Bool == true else {error="Le modèle a changé. Ferme cette fiche puis rouvre-la avant de modifier.";return}
+                dismiss()
+            } else {
+                let raw=try await web.callAsyncJavaScript("return window.CARNET_NATIVE.templateEditor(id)",arguments:["id":id],in:nil,contentWorld:.page)
+                guard let text=raw as? String else {error="Modèle indisponible.";return}
+                draft=try JSONDecoder().decode(TemplateDraft.self,from:Data(text.utf8))
+            }
+        } catch { self.error="Impossible de charger ou d’enregistrer ce modèle." }
+    }
+    var body:some View {
+        NavigationStack {
+            List {
+                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if draft.revision.isEmpty { if error.isEmpty {ProgressView()} }
+                else {
+                    Section("Modèle"){
+                        TextField("Nom",text:$draft.name)
+                        TextField("Description",text:$draft.sub,axis:.vertical)
+                    }
+                    Section("Exercices"){
+                        ForEach($draft.rows,id:\.key){ $item in
+                            DisclosureGroup {
+                                Stepper("\(item.sets) séries",value:$item.sets,in:1...max(12,item.sets))
+                                TextField("Répétitions",text:$item.reps).accessibilityLabel("Répétitions")
+                                Stepper("Repos · \(item.rest) s",value:$item.rest,in:0...max(600,item.rest),step:15)
+                            } label:{
+                                VStack(alignment:.leading){
+                                    Text(item.name).foregroundStyle(.primary)
+                                    Text("\(item.sets) × \(item.reps) · \(item.rest) s").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }.onDelete{draft.rows.remove(atOffsets:$0)}.onMove{draft.rows.move(fromOffsets:$0,toOffset:$1)}
+                        NavigationLink("Ajouter un exercice"){ library }
+                    }
+                    if !id.isEmpty {
+                        Button("Dupliquer"){Task{await request("copy")}}.disabled(!valid)
+                        Button("Supprimer le modèle",role:.destructive){deleting=true}
+                    }
+                }
+            }.navigationTitle(id.isEmpty ? "Nouveau modèle":"Modifier").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction){Button("Annuler"){dismiss()}.disabled(busy)}
+                ToolbarItem(placement:.primaryAction){EditButton()}
+                ToolbarItem(placement:.confirmationAction){Button("OK"){Task{await request("save")}}.disabled(!valid)}
+            }.task{await request(nil)}
+            .confirmationDialog("Supprimer aussi ses créneaux planifiés ?",isPresented:$deleting,titleVisibility:.visible){
+                Button("Supprimer",role:.destructive){Task{await request("delete")}}
+            }
+        }.interactiveDismissDisabled(busy)
+    }
+    private var library:some View {
+        List(draft.library.filter{search.isEmpty || $0.name.localizedStandardContains(search)},id:\.id){ item in
+            Button {
+                var row=item
+                row.key=UUID().uuidString
+                draft.rows.append(row)
+            } label:{
+                HStack {Text(item.name); Spacer(); Image(systemName:"plus.circle")}
+            }
+        }.navigationTitle("Exercices · \(draft.rows.count)").searchable(text:$search)
+    }
+}
+
+private struct DropEditor:View {
+    @State var values:[Dashboard.Drop]
+    let save:([[String:String]])->Void
+    @Environment(\.dismiss) private var dismiss
+    private var valid:Bool {
+        values.allSatisfy{ item in
+            (0...5000).contains(Double(item.kg.replacingOccurrences(of:",",with:".")) ?? -1)
+            && (1...9999).contains(Int(item.r) ?? 0)
+        }
+    }
+    var body:some View {
+        NavigationStack {
+            List {
+                ForEach(values.indices,id:\.self) { i in
+                    HStack {
+                        Text("\(i+1)")
+                        TextField("kg",text:$values[i].kg).keyboardType(.decimalPad)
+                        TextField("Rép.",text:$values[i].r).keyboardType(.numberPad)
+                    }
+                }.onDelete{values.remove(atOffsets:$0)}
+                Button("Ajouter un palier"){values.append(.init(kg:"",r:""))}
+            }.navigationTitle("Paliers dégressifs").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction){Button("Annuler"){dismiss()}}
+                ToolbarItem(placement:.confirmationAction){
+                    Button("Enregistrer"){
+                        save(values.map{["kg":$0.kg.replacingOccurrences(of:",",with:"."),"r":$0.r]})
+                        dismiss()
+                    }.disabled(!valid)
+                }
+            }
         }
     }
 }
