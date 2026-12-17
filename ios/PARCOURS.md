@@ -12,10 +12,10 @@ Carnet Test contient les fichiers de l’interface dans l’application. Les cin
 | --- | --- |
 | Accueil | Lancer ou reprendre la séance, choisir un autre modèle, consulter la semaine et les derniers entraînements. |
 | Réglages en haut à droite | Configurer les jours et l’heure, choisir l’objectif nutrition et l’ambiance, ouvrir les connexions Apple. |
-| Séances | Retrouver la semaine, le mois, les modèles et les exercices. |
-| Mode salle | Balayer entre les exercices. Toucher une série déjà cochée pour la corriger. Les commandes avancées donnent accès à la V1, notamment aux paliers et démonstrations. |
-| Progrès | Journal, bilan du mois, mesures et photos, records et badges. |
-| Outils | Nutrition, calculatrices et outils existants. |
+| Séances | Mes modèles en premier. Depuis chaque fiche, modifier, planifier ou lancer une séance. Calendrier et Exercices restent accessibles. |
+| Mode salle | Tableau complet par défaut. Modifier directement les charges et les répétitions. Balayer pour changer d’exercice. Fin ouvre un choix entre enregistrer, reprendre plus tard, abandonner ou continuer. Le mode simplifié reste disponible dans les réglages iPhone. |
+| Progrès | Journal, Performances et Corps. Historique donne accès à toutes les séances avec recherche, modification et suppression confirmée. |
+| Outils | Les six outils sont classés dans Entraînement, Alimentation et Accompagnement. |
 | Moi | Profil, progrès, apparence et réglages du compte. |
 
 L’assistant de semaine répartit les modèles dans leur ordre actuel. Il laisse les autres rendez-vous en place. Vérifie le planning avant l’export dans Calendrier. Les événements exportés durent une heure. Une modification ultérieure dans Carnet ne déplace pas les événements déjà ajoutés.
@@ -25,12 +25,16 @@ Les trois palettes de l’accueil et du mode salle sont **Braise** (orange), **L
 ## Essai recommandé
 
 1. **Sans réseau.** Passe en mode avion, réactive le Bluetooth. Ouvre la séance de ton choix sur l’iPhone. Valide une série de 8 à 40 kg. Vérifie le chrono et la série suivante au poignet. Sur l’iPhone, corrige la première série à 9 répétitions. Vérifie que le chrono ne repart pas.
-2. **Écran verrouillé.** Teste le bouton +15 s et le passage du repos depuis la Live Activity. Sur la montre, touche Modifier kg / reps, tourne la couronne et bascule entre les deux valeurs. Vérifie les vibrations et la fréquence cardiaque.
+2. **Écran verrouillé.** Teste le bouton +15 s et le passage du repos depuis la Live Activity. Sur la montre, touche la ligne de charge et répétitions, tourne la couronne puis bascule entre les valeurs. Le bouton ••• ouvre les exercices, le résumé et les choix de fin de séance. Vérifie les vibrations et la fréquence cardiaque.
 3. **Montre seule.** Choisis une séance préchargée, éloigne-toi de l’iPhone, valide les séries et termine. Rouvre les deux apps ensemble pour vider la file d’attente. Contrôle le volume, la durée et l’absence de doublon. Une séance de 8 × 40 kg doit compter pour 320 kg hors échauffement.
 4. **Tapis ou vélo.** Depuis la liste sur la montre, descends jusqu’à Cardio en salle. Renseigne la distance de la machine en kilomètres avec la couronne sur l’appareil qui terminera la sortie. La durée est chronométrée. Pour une sortie extérieure, utilise Exercice ou Garmin.
 5. **Santé.** Seulement si tu veux importer tes données réelles, active les options voulues puis autorise la lecture. L’import lit les 30 derniers jours. Les données Garmin doivent être déjà visibles dans Santé. Les cartes et temps intermédiaires dépendent des points GPS disponibles. Le rapprochement avec Strava repose sur le sport et un départ à moins de deux minutes. Un nouvel import ne complète pas un tracé déjà importé sans GPS.
 6. **Photos.** Dans Progrès puis Corps et photos, compare deux dates. La prise guidée et la vidéo nécessitent les fonctions caméra et enregistrement du moteur web. Les nouvelles photos corporelles sont exclues des envois au serveur. Les éventuelles copies déjà synchronisées ne sont pas supprimées.
 7. **Raccourcis.** Cherche Lancer ma séance dans Raccourcis. Si aucune séance n’est planifiée aujourd’hui, l’action ouvre l’accueil. Les playlists Apple Music proviennent de la bibliothèque de l’appareil.
+
+## Corriger une séance passée
+
+Dans **Progrès → Historique**, recherche une date, un nom ou un exercice. Touche **Modifier**. Les modifications restent dans le formulaire tant que tu ne les enregistres pas. Tu peux modifier le nom, les notes et les séries, ajouter un exercice ou corriger les paliers. Les horaires et les mesures des sorties importées restent liés à leur source. La suppression demande une confirmation et concerne le journal Carnet, sans supprimer le modèle ni l’activité d’origine dans Santé ou Strava. Les statistiques de charge et de volume sont recalculées. Les badges déjà obtenus sont conservés.
 
 ## Limites à connaître
 

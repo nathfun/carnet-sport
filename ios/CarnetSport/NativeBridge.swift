@@ -80,6 +80,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
                   let d=try? JSONDecoder().decode(Dashboard.self,from:data) else { return }
             PhoneUI.shared.dashboard=d
             if PhoneUI.shared.launchPending { PhoneUI.shared.launch() }
+        case "preferences":
+            PhoneUI.shared.openSettings=true
         case "importResult":
             PhoneUI.shared.notice = body["message"] as? String ?? ""
         case "feedback":
@@ -87,6 +89,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             else { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
         case "ready":
             pageReady = true
+            PhoneUI.shared.command("palette",String(UserDefaults.standard.integer(forKey:"finishStyle")))
             if let json = inbox { receiveWatch(json) }
             flush()
         case "state":

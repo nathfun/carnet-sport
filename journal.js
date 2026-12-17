@@ -124,13 +124,14 @@ function vResume() {
   <section class="tcard weekcard"><div class="between"><div class="eyebrow" style="margin:0">Cette semaine</div><small class="mute">${hm(tW)} de sport</small></div>
     <div class="wkt" style="grid-template-columns:repeat(${window.PROFILE ? window.PROFILE.sports().length : 3},minmax(0,1fr))">${[['gym', gW, gW > 1 ? 'séances' : 'séance'], ['run', fr(rW, 1), 'km'], ['bike', fr(bW, 0), 'km']].filter(x => HAS(x[0])).map(([k, v, u]) => `<div style="--c:${COL[k]}"><span>${ICO[k]}</span><b>${v}</b><small>${LBL[k]} · ${u}</small></div>`).join('')}</div>
     <div class="wstrip">${strip}</div>
+    <div class="week-actions"><button data-jr="tab" data-v="cal">Calendrier ›</button><button data-jr="tab" data-v="month">Bilan du mois ›</button></div>
     <p class="tiny" style="margin:8px 0 0">🔥 ${C().S().best ? stats().best : 0} semaine${(C().S().best || 0) > 1 ? 's' : ''} de suite au maximum · objectif ${C().S().set.goal} ${HAS('gym') ? 'séance' + (C().S().set.goal > 1 ? 's' : '') + ' de muscu' : 'activité' + (C().S().set.goal > 1 ? 's' : '')} par semaine</p></section>
   ${last ? `<section class="tcard lastact" style="--c:${COL[KIND(last)]}"><div class="eyebrow">Dernière activité</div><div class="la-h"><span class="a-ic big" style="--c:${COL[KIND(last)]}">${ICO[KIND(last)]}</span><div><b>${esc(last.name)}</b><small>${dL(last.start)}</small></div></div>
     <div class="la-k">${KIND(last) === 'gym' ? `<div><b>${mmin(last)}</b><small>min</small></div><div><b>${(last.ex || []).reduce((a, e) => a + e.sets.length, 0)}</b><small>séries</small></div><div><b>${fr(last.vol || 0)}</b><small>kg</small></div>` : KIND(last) === 'run' ? `<div><b>${fr(last.km, 2)}</b><small>km</small></div><div><b>${mm(paceOf(last))}</b><small>/km</small></div><div><b>${hm(durS(last))}</b><small>durée</small></div>` : `<div><b>${fr(last.km, 1)}</b><small>km</small></div><div><b>${fr(kmhOf(last), 1)}</b><small>km/h</small></div><div><b>${last.elev || 0}</b><small>m D+</small></div>`}</div>
-    <div class="row"><button class="p sm grow" data-jr="detail" data-v="${esc(last.id)}">Voir l'analyse</button>${last.sid ? `<button class="sm grow" data-act="start" data-sid="${esc(last.sid)}">Refaire</button>` : ''}</div></section>` : `<section class="tcard"><p>Ton journal se remplit tout seul : séances du mode salle et sorties Strava.</p><button class="p wide" data-act="goto" data-v="program">Mes séances</button></section>`}
+    <div class="row"><button class="p sm grow" data-jr="detail" data-v="${esc(last.id)}">Voir l'analyse</button>${last.sid ? `<button class="sm grow" data-act="start" data-sid="${esc(last.sid)}">Refaire</button>` : ''}</div></section>` : `<section class="tcard"><p>Ton journal se remplit tout seul : séances du mode salle et sorties Strava.</p><button class="p wide" data-act="goto" data-v="program" data-models>Voir mes modèles</button></section>`}
   ${runs.length && HAS('run') ? (() => { const G = window.PROFILE.goal(), lo = G ? G + 90 : 0; return `<section class="tcard"><div class="eyebrow">${G ? 'Objectif ' + mm(G) + '/km' : 'Ton allure en course'}</div><div class="between"><b class="big2">${mm(avgP)}<small style="font-size:14px">/km</small></b>${G ? `<span class="${avgP <= G ? 'okchip' : 'chip2'}">${avgP <= G ? 'Atteint !' : '+' + Math.round(avgP - G) + ' s/km'}</span>` : ''}</div>${G ? `<div class="ch-bar" style="margin:8px 0"><i style="width:${Math.min(100, Math.max(5, (lo - avgP) / 90 * 100))}%;background:#2563eb"></i></div>` : ''}<p class="tiny">Allure moyenne de tes ${runs.length} dernières courses${G ? ` (${mm(lo)} → ${mm(G)})` : '. Fixe-toi un objectif dans Moi → Réglages'}.</p></section>`; })() : ''}
   <section class="tcard"><div class="eyebrow">Défi du mois</div>${chCard()}</section>
-  <section class="tcard"><div class="eyebrow">Mon corps</div><b class="big2">${fk(w.w)} kg</b><p class="tiny">${ws.length ? 'Pesée du ' + dS(ws.at(-1).t) : 'Note ton poids'}</p><button class="sm" data-act="goto" data-v="me">Noter mon poids</button></section>
+  <section class="tcard"><div class="eyebrow">Mon corps</div><b class="big2">${fk(w.w)} kg</b><p class="tiny">${ws.length ? 'Pesée du ' + dS(ws.at(-1).t) : 'Note ton poids'}</p><button class="sm" data-jr="tab" data-v="body">Noter mon poids</button></section>
   <section class="tcard"><div class="eyebrow">Records muscu ${new Date().getFullYear()}</div><b class="big2">${yPr} PR</b><p class="tiny">${st.prs} au total</p><button class="sm" data-jr="tab" data-v="chiffres">Mes chiffres</button></section>
   </div>
   ${stag.length ? `<div class="tcard stagcard"><div class="eyebrow">À surveiller</div>${stag.slice(0, 3).map(x => `<p class="small"><b>${esc(C().metaOf(x.id).n || (C().S().log.flatMap(s => s.ex || []).find(e => e.id === x.id) || {}).n || x.id)}</b> : ${esc(x.s.msg)}</p>`).join('')}</div>` : ''}
@@ -139,11 +140,169 @@ function vResume() {
   <div class="tcard" style="padding:4px 14px">${L.slice(-12).reverse().map(actRow).join('') || '<p class="tiny">Aucune activité pour l\'instant.</p>'}</div>
   <button class="story wide" style="margin-top:10px" data-jr="story">Partager mon mois en story</button>`;
 }
+/* Édition isolée du journal. Les brouillons de séance restent indépendants. */
+const historyTools = l => `<div class="history-tools">
+  <button data-history="edit" data-id="${esc(l.id)}">Modifier</button>
+  <button class="danger" data-history="remove" data-id="${esc(l.id)}">Supprimer</button></div>`;
+window.historyTools=historyTools;
+function historyList() {
+  const logs=[...C().S().log].sort((a,b)=>b.start-a.start);
+  return `<label class="history-filter">Rechercher une séance<input type="search" placeholder="Nom, exercice ou date" id="historyQuery"></label>
+    <p class="tiny" id="historyCount">${logs.length} séance(s)</p>
+    ${logs.map(l=>`<article class="tcard history-item" data-search="${esc([l.name,new Date(l.start).toLocaleDateString('fr-FR'),dL(l.start),...(l.ex||[]).map(e=>e.n)].join(' '))}">${actRow(l)}${historyTools(l)}</article>`).join('')}`;
+}
+document.addEventListener('input',e=>{
+  if(e.target.id!=='historyQuery')return;
+  const clean=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  let n=0;
+  document.querySelectorAll('.history-item').forEach(el=>{
+    el.hidden=!clean(el.dataset.search).includes(clean(e.target.value.trim())); if(!el.hidden)n++;
+  });
+  document.getElementById('historyCount').textContent=n+' séance(s)';
+});
+function updateHistory(source,replacement) {
+  const c=C(), S=c.S(), old=S.log;
+  if(JSON.stringify(old.find(x=>x.id===source.id))!==JSON.stringify(source)){
+    c.toast('Cette séance a changé. Rouvre-la avant de la modifier.');return;
+  }
+  const next=old.filter(x=>x.id!==source.id);
+  if(replacement)next.push(replacement);
+  next.sort((a,b)=>a.start-b.start);
+  const best=new Map();
+  S.log=next.map(l=>{
+    if(!l.ex?.length)return l;
+    const prs=[], updates=[];
+    for(const ex of l.ex){
+      const kg=Math.max(0,...ex.sets.filter(s=>s.t!=='e').map(s=>+s.kg||0));
+      if(best.has(ex.id)&&kg>best.get(ex.id))prs.push(ex.n);
+      if(kg>0)updates.push([ex.id,kg]);
+    }
+    for(const [id,kg] of updates)best.set(id,Math.max(best.get(id)||0,kg));
+    return {...l,prs};
+  });
+  const deleted=[...(S._ldel||[])];
+  if(!replacement) S._ldel=[...new Set([...deleted,source.id])];
+  if(!c.save()){
+    S.log=old; S._ldel=deleted; c.save(); c.toast('Espace insuffisant. Modifications annulées.'); return;
+  }
+  c.refreshRec(); c.closeSheet();
+  if(!replacement){tab='history';c.go('progress');}
+  else c.render();
+  c.toast(replacement?'Séance modifiée':'Séance supprimée du journal');
+}
+function editHistory(l) {
+  const c=C(), draft=structuredClone(l), cardio=['run','bike'].includes(l.kind);
+  const localTime=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,19);
+  const duration=Math.max(0,Math.round((l.end-l.start)/1000));
+  const parts=[Math.floor(duration/3600),Math.floor(duration/60)%60,duration%60];
+  const imported=l.health || ['file','strava'].includes(l.src);
+  c.sheet(`<form id="historyForm">
+    <div class="between"><h2>Modifier la séance</h2><button type="button" class="ghost" data-close>Annuler</button></div>
+    <label>Nom<input required id="historyName" value="${esc(l.name||'Séance')}"></label>
+    ${imported?'<p class="tiny">Les mesures et les horaires importés restent liés à la source.</p>':`
+    <label>Début<input type="datetime-local" required step="1" id="historyStart" value="${localTime(l.start)}"></label>
+    <div class="edit-time">${['Heures','Minutes','Secondes'].map((unit,i)=>`<label>${unit}<input type="number" required min="0" ${i?'max="59"':''} value="${parts[i]}" data-duration></label>`).join('')}</div>
+    ${cardio?`<label>Distance en km<input type="number" min="0" step="any" id="historyKm" value="${+l.km||0}"></label>`:''}`}
+    <label>Notes<textarea rows="2" id="historyNote">${esc(l.note||'')}</textarea></label>
+    <div id="historyExercises"></div>
+    ${cardio?'':`<label>Ajouter un exercice<select id="historyAdd"><option value="">Choisir…</option>${[...c.allEx().values()].sort((a,b)=>a.n.localeCompare(b.n,'fr')).map(e=>`<option value="${esc(e.id)}">${esc(e.n)}</option>`).join('')}</select></label>`}
+    <div class="edit-footer"><button type="submit" class="p wide">Enregistrer les modifications</button></div>
+  </form>`);
+  const root=document.getElementById('historyForm'),list=root.querySelector('#historyExercises');
+  const btn=(op,text)=>`<button type="button" class="sm" data-row-op="${op}">${text}</button>`;
+  function fields(s) {
+    return `<label>kg<input type="number" inputmode="decimal" min="0" step="any" required data-key="kg" value="${+s.kg||0}"></label>
+      <label>Rép.<input type="number" inputmode="numeric" min="0" step="1" required data-key="r" value="${+s.r||0}"></label>`;
+  }
+  function draw(){
+    list.innerHTML=(draft.ex||[]).map((e,i)=>`<section class="edit-ex" data-ex-index="${i}"><h3>${esc(e.n)}</h3>
+      ${e.sets.map((s,j)=>`<div data-set-index="${j}"><div class="edit-row"><b>${j+1}</b>${fields(s)}
+        <label>Type<select data-key="t">${[['','Normal'],['e','Échauff.'],['d','Dégr.'],['f','Échec']].map(([t,n])=>`<option value="${t}" ${(s.t||'')===t?'selected':''}>${n}</option>`).join('')}</select></label>
+        <button type="button" data-row-op="del" aria-label="Retirer la série ${j+1}">−</button></div>
+        ${s.t==='d'?(s.d||[]).map((p,k)=>`<div class="edit-row drop" data-drop-index="${k}"><b>↳</b>${fields(p)}${btn('undrop','Retirer')}</div>`).join('')+btn('drop','+ Palier'):''}
+      </div>`).join('')}
+      <div class="between">${btn('plus','+ Série')}${btn('remove','Retirer l’exercice')}</div></section>`).join('');
+  }
+  draw();
+  function locate(el){
+    const i=+el.closest('[data-ex-index]')?.dataset.exIndex, j=+el.closest('[data-set-index]')?.dataset.setIndex;
+    const k=+el.closest('[data-drop-index]')?.dataset.dropIndex,ex=draft.ex[i],set=ex?.sets[j];
+    return {i,j,k,ex,set,point:Number.isInteger(k)?set.d[k]:set};
+  }
+  list.oninput=ev=>{
+    const key=ev.target.dataset.key;
+    if(!key)return;
+    const {point}=locate(ev.target);
+    if(key==='t'){point.t=ev.target.value;draw();}
+    else point[key]=ev.target.value===''?'':Number(ev.target.value);
+  };
+  list.onclick=ev=>{
+    const op=ev.target.closest('[data-row-op]')?.dataset.rowOp;
+    if(!op)return;
+    const {i,j,k,ex,set}=locate(ev.target);
+    if(op==='remove')draft.ex.splice(i,1);
+    if(op==='del')ex.sets.splice(j,1);
+    if(op==='plus')ex.sets.push({kg:ex.sets.at(-1)?.kg||0,r:0});
+    if(op==='drop')(set.d||=[]).push({kg:0,r:0});
+    if(op==='undrop')set.d.splice(k,1);
+    draw();
+  };
+  const add=root.querySelector('#historyAdd');
+  if(add)add.onchange=()=>{
+    const ex=c.allEx().get(add.value); if(!ex)return;
+    (draft.ex||=[]).push({id:ex.id,n:ex.n,sets:[{kg:0,r:0}]}); add.value='';draw();
+  };
+  root.onsubmit=ev=>{
+    ev.preventDefault();
+    draft.name=root.querySelector('#historyName').value.trim(); if(!draft.name){c.toast('Indique le nom de la séance');return;}
+    draft.note=root.querySelector('#historyNote').value;
+    if(!imported){
+      const start=root.querySelector('#historyStart').value;
+      const t=+new Date(start);
+      const seconds=[...root.querySelectorAll('[data-duration]')].reduce((n,x)=>n*60+Number(x.value),0);
+      if(!Number.isFinite(t)||!Number.isFinite(seconds)||seconds<0){c.toast('Vérifie la date et la durée');return;}
+      const delta=Math.floor(t/1000)===Math.floor(l.start/1000)?0:t-l.start;
+      draft.start=l.start+delta;draft.end=seconds===duration?l.end+delta:draft.start+seconds*1000;
+      if(delta && draft.pulse)draft.pulse=draft.pulse.map(([ts,...rest])=>[ts+delta,...rest]);
+      if(cardio){
+        draft.km=+root.querySelector('#historyKm').value;
+        if(!seconds){c.toast('Indique la durée');return;}
+        draft.sec=seconds;
+        if(l.kind==='run')draft.pace=draft.km?Math.round(seconds/draft.km):0;
+        else draft.kmh=Math.round(draft.km*36000/seconds)/10;
+      }
+    }
+    if(!cardio){
+      if(draft.ex?.some(e=>!e.sets.length) || (l.ex?.length && !draft.ex?.length)){c.toast('Garde une série par exercice ou retire l’exercice.');return;}
+      let vol=0;
+      for(const ex of draft.ex||[])for(const set of ex.sets){
+        if(set.t!=='d')delete set.d;
+        if(set.t!=='e')vol+=set.kg*set.r+(set.d||[]).reduce((a,p)=>a+p.kg*p.r,0);
+      }
+      if(draft.ex?.length) draft.vol=vol;
+      if(JSON.stringify(l.ex)!==JSON.stringify(draft.ex))delete draft.watchLayout;
+    }
+    if(!Number.isFinite(draft.end) || (draft.vol!=null && !Number.isFinite(draft.vol))){ c.toast('Vérifie tes valeurs.');return; }
+    draft.editedAt=Date.now();
+    updateHistory(l,draft);
+  };
+}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-history]');if(!b)return;
+  const entry=C().S().log.find(x=>x.id===b.dataset.id);if(!entry)return;
+  const original=structuredClone(entry);
+  if(b.dataset.history==='edit'){editHistory(original);return;}
+  C().sheet(`<h2>Supprimer cette séance ?</h2><p><b>${esc(entry.name)}</b> · ${esc(dL(entry.start))}</p>
+    <p class="small">Elle sera retirée du journal Carnet et des statistiques. Ton programme reste disponible. Cette action est définitive.</p>
+    <button class="danger wide" id="deleteHistory">Confirmer la suppression</button><button class="wide" data-close>Annuler</button>`);
+  document.getElementById('deleteHistory').onclick=()=>updateHistory(original,null);
+});
+
 function sessionSheet(id) {
   const l = C().S().log.find(x => x.id === id); if (!l) return;
   C().sheet(`<div class="tiny">${dL(l.start)} · ${mmin(l)} min</div><h2>${esc(l.name)}</h2>
     ${window.NATIVE?.cardio?.(l) || ""}
-    <div class="chipsrow" style="margin:8px 0"><span class="chip2">${fr(l.vol || 0)} kg soulevés</span>${l.feel ? `<span class="chip2">${esc(l.feel)}</span>` : ''}${(l.prs || []).map(p => `<span class="okchip">PR ${esc(p)}</span>`).join('')}</div>
+    ${historyTools(l)}<div class="chipsrow" style="margin:8px 0"><span class="chip2">${fr(l.vol || 0)} kg soulevés</span>${l.feel ? `<span class="chip2">${esc(l.feel)}</span>` : ''}${(l.prs || []).map(p => `<span class="okchip">PR ${esc(p)}</span>`).join('')}</div>
     ${(l.ex || []).map(e => `<div class="sesex"><b>${esc(e.n)}</b><div>${e.sets.map(s => `<span class="${s.t ? 'st-' + s.t : ''}">${fk(s.kg)} × ${s.r}</span>`).join('')}</div></div>`).join('') || '<p class="tiny">Activité notée sans détail.</p>'}
     ${l.note ? `<p class="small">${esc(l.note)}</p>` : ''}
     <div class="row" style="margin-top:12px">${l.sid ? `<button class="grow" data-act="start" data-sid="${esc(l.sid)}">Refaire</button>` : ''}<button class="grow" data-jr="storyof" data-v="${esc(l.id)}">Partager</button></div>
@@ -253,10 +412,16 @@ function monthReport() {
     ${ws.length>1?`<p>Poids · ${ws[0].kg} → ${ws.at(-1).kg} kg</p>`:''}</section>`;
 }
 AFTER.progress=()=>{ if(tab==='body') window.AFTER.me(); };
+VIEWS.progressHome=()=>{tab='resume';exOpen=null;};
 VIEWS.journal = () => {
-  const tabs = [['resume', 'Journal'], ['month','Bilan du mois'], ['body','Corps et photos'], ['exos', 'Exercices'], ['cal', 'Calendrier'], ['chiffres', 'Chiffres'], ['badges', 'Badges']];
-  const body = { resume: vResume, month:monthReport, body:window.VIEWS.bodyProgress, exos: vExos, cal: vCal, chiffres: vChiffres, badges: vBadges }[tab]();
-  return `<div class="kicker">Mon espace</div><h1>Progrès</h1><div class="seg scrollseg" style="margin:12px 0">${tabs.map(([k, l]) => `<button class="${tab === k ? 'sel' : ''}" data-jr="tab" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
+  const groups=[['resume','Journal',['history','cal','month']],['chiffres','Performances',['exos','badges']],['body','Corps',[]]];
+  const labels={history:'Historique',month:'Bilan du mois',cal:'Calendrier',exos:'Par exercice',badges:'Badges'};
+  const [parent,title,links]=groups.find(([k,,subs])=>k===tab||subs.includes(tab))||groups[0];
+  const body={resume:vResume,history:historyList,month:monthReport,body:VIEWS.bodyProgress,exos:vExos,cal:vCal,chiffres:vChiffres,badges:vBadges}[tab]();
+  const bar=groups.map(([k,l])=>`<button class="${parent===k?'sel':''}" data-jr="tab" data-v="${k}">${l}</button>`).join('');
+  const header=parent!==tab?`<button class="section-back" data-jr="tab" data-v="${parent}">‹ ${title}</button><h1>${labels[tab]}</h1>`:
+    `<div class="between"><h1>Progrès</h1><button class="sm" data-jr="tab" data-v="history">Historique ›</button></div><div class="seg main-switch">${bar}</div>${parent==='chiffres'?`<div class="progress-links">${links.map(k=>`<button data-jr="tab" data-v="${k}">${labels[k]}</button>`).join('')}</div>`:''}`;
+  return header+body;
 };
 
 /* ---------- image à partager (story 1080×1920) ---------- */

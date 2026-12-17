@@ -28,7 +28,7 @@ struct ContentView: View {
                         Button { model.begin(plan) } label: {
                             VStack(alignment: .leading) {
                                 Text(plan.name).bold()
-                                Text("\(plan.ex.count) exercices").font(.caption2)
+                                Text("\(plan.ex.count) exercices · \(plan.ex.flatMap(\.sets).count) séries").font(.caption2)
                             }
                         }
                     }
@@ -44,106 +44,147 @@ struct ContentView: View {
 
 private struct WorkoutView: View {
     let s: WorkoutState
-    @State private var editing = false
-    @State private var ending = false
-    @State private var load = 0.0
-    @State private var count = 10.0
-    @State private var counting = false
     let bpm: Double
     let send: (String) -> Void
+    @State private var editing=false
+    @State private var options=false
+    @State private var optionEdit=false
+    @State private var ending=false
+    @State private var discard=false
+
+    private var complete:Bool { s.exDone == true || (s.setCount ?? 0)==0 }
+    private var repText:String {
+        let kg=s.kg?.replacingOccurrences(of:".",with:",") ?? ""
+        return (kg.isEmpty ? "" : kg+" kg × ")+(s.reps ?? "—")+(kg.isEmpty ? " rép." : "")
+    }
+    private var identity:String { "\(s.workoutID ?? "")-\(s.exIndex ?? 0)-\(s.setIndex ?? 0)-\(s.done ?? 0)" }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(s.exercise ?? "Séance").font(.headline).foregroundStyle(flame).lineLimit(2)
-                        Text(s.detail).font(.footnote).foregroundStyle(.secondary)
+        GeometryReader { bounds in
+            let wide=bounds.size.width>=182
+            ViewThatFits(in:.vertical) {
+                main(wide:wide)
+                ScrollView {main(wide:false)}
+            }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.center)
+        }
+        .sheet(isPresented:$editing) { CrownEditor(s:s) }
+        .onChange(of:identity) { editing=false; optionEdit=false }
+        .sheet(isPresented:$options) {
+            ScrollView {
+                VStack(spacing:9) {
+                    Text(s.session ?? "Séance").font(.headline)
+                    if let start=s.start { Text(Date(timeIntervalSince1970:start/1000),style:.timer).font(.title3).monospacedDigit() }
+                    Text(s.exercise ?? "").font(.subheadline.bold()).multilineTextAlignment(.center)
+                    Text(s.detail).font(.caption).foregroundStyle(.secondary)
+                    if !complete {
+                        Button("Modifier kg / reps") {optionEdit=true}.sheet(isPresented:$optionEdit){CrownEditor(s:s)}
+                        Button("Valider la série"){options=false;send("validate")}.tint(flame)
                     }
-                    Spacer(minLength: 4)
-                    if bpm > 0 {
-                        Label("\(Int(bpm))", systemImage: "heart.fill").font(.caption2.bold()).foregroundStyle(.red).labelStyle(.titleAndIcon)
+                    HStack {
+                        Button {options=false;send("previous")} label:{Image(systemName:"chevron.left")}
+                            .disabled((s.exIndex ?? 1)<=1).accessibilityLabel("Exercice précédent")
+                        Text("\(s.exIndex ?? 1)/\(s.exCount ?? 1)").font(.caption).fixedSize()
+                        Button {options=false;send("next")} label:{Image(systemName:"chevron.right")}
+                            .disabled((s.exIndex ?? 1)>=(s.exCount ?? 1)).accessibilityLabel("Exercice suivant")
                     }
-                }
-
-                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                    if let end = s.restEndDate, end > ctx.date {
-                        let total = max(1, s.restTotal ?? 1), left = end.timeIntervalSince(ctx.date)
-                        VStack(spacing: 6) {
-                            ZStack {
-                                Circle().stroke(Color.gray.opacity(0.3), lineWidth: 6)
-                                Circle().trim(from: 0, to: left / total)
-                                    .stroke(flame, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                                    .rotationEffect(.degrees(-90))
-                                    .animation(.linear(duration: 1), value: left)
-                                VStack(spacing: 0) {
-                                    Text("Repos").font(.caption2).foregroundStyle(.secondary)
-                                    Text(timerInterval: ctx.date...end, countsDown: true)
-                                        .font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
-                                }
-                            }
-                            .frame(height: 96)
-                            HStack(spacing: 6) {
-                                Button("+15 s") { send("plus15") }
-                                Button("Passer") { send("skipRest") }
-                            }
-                            .font(.footnote.bold())
+                    if let n=s.next,!n.isEmpty {Text("Ensuite · "+n).font(.footnote).foregroundStyle(.secondary)}
+                    Text("\(s.done ?? 0) / \(s.total ?? 0) séries").font(.footnote)
+                    Button("Terminer"){ending=true}
+                        .confirmationDialog("Terminer la séance ?",isPresented:$ending) {
+                            if (s.done ?? 0)>0 { Button("Enregistrer"){options=false;send("finish")} }
+                            Button("Abandonner",role:.destructive){discard=true}
+                            Button("Continuer",role:.cancel){}
                         }
-                    } else {
-                        Text(s.exDone == true ? "Exercice fini 💪" : "À toi !")
-                            .font(.title3.bold()).padding(.vertical, 10)
-                    }
-                }
-
-                if s.exDone != true && (s.setCount ?? 0) > 0 {
-                Button("Modifier kg / reps") {
-                    load = Double((s.kg ?? "").replacingOccurrences(of: ",", with: ".")) ?? 0
-                    count = Double(s.reps ?? "") ?? 10; counting=false
-                    editing = true
-                }
-                .sheet(isPresented: $editing) {
-                    ScrollView {
-                        if counting {
-                            Text("\(Int(count)) reps").font(.title2).focusable()
-                                .digitalCrownRotation($count,from:1,through:999,by:1,sensitivity:.low)
-                        } else {
-                            Text("\(load,specifier:"%.2f") kg").font(.title2).focusable()
-                                .digitalCrownRotation($load,from:0,through:1500,by:0.25,sensitivity:.medium)
+                        .alert("Abandonner sans enregistrer ?",isPresented:$discard) {
+                            Button("Annuler",role:.cancel){}
+                            Button("Abandonner",role:.destructive){options=false;send("discard")}
                         }
-                        Button(counting ? "Changer la charge" : "Changer les reps") { counting.toggle() }
-                        Button("Valider la série") {
-                            editing = false
-                            WatchModel.shared.send("validate", kg: String(load), reps: String(Int(count)))
-                        }.tint(flame)
-                    }
-                }
-                .onChange(of: [s.exIndex, s.setIndex]) { editing = false }
-                Button { send("validate") } label: {
-                    Label("Série validée", systemImage: "checkmark").font(.headline).frame(maxWidth: .infinity)
-                }
-                .tint(flame)
-                .buttonStyle(.borderedProminent)
-
-                }
-                HStack {
-                    Button("Préc.") { send("previous") }.disabled((s.exIndex ?? 0) <= 1)
-                    Button("Suiv.") { send("next") }.disabled((s.exIndex ?? 0) >= (s.exCount ?? 0))
-                }
-                Button("Terminer") { ending = true }
-                    .disabled((s.done ?? 0) == 0)
-                    .confirmationDialog("Terminer la séance ?", isPresented: $ending) {
-                        Button("Enregistrer") { send("finish") }
-                    }
-                if let n = s.next, !n.isEmpty {
-                    Text("Ensuite : \(n)").font(.caption2).foregroundStyle(.secondary)
-                }
-                if let d = s.done, let t = s.total, t > 0 {
-                    ProgressView(value: Double(d), total: Double(t)).tint(flame)
-                    Text("\(d)/\(t) séries").font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 2)
         }
+    }
+
+    private func main(wide:Bool)->some View {
+        VStack(spacing:wide ? 6:4) {
+            HStack(spacing:5) {
+                if bpm>0 {
+                    Label("\(Int(bpm))",systemImage:"heart.fill").foregroundStyle(.pink)
+                        .accessibilityLabel("\(Int(bpm)) battements par minute")
+                } else if let start=s.start {
+                    Text(Date(timeIntervalSince1970:start/1000),style:.timer).fixedSize()
+                }
+                Spacer()
+                Text("\(s.exIndex ?? 1)/\(s.exCount ?? 1)").foregroundStyle(.secondary)
+                Button {options=true} label:{
+                    Image(systemName:"ellipsis").frame(width:40,height:32).background(.white.opacity(0.13),in:Capsule())
+                }.buttonStyle(.plain).accessibilityLabel("Exercices et fin de séance")
+            }.font(.system(size:wide ? 15:13,weight:.semibold,design:.rounded)).monospacedDigit()
+            Text(s.exercise ?? "Séance").font(.system(size:wide ? 19:16,weight:.bold))
+                .lineLimit(2).minimumScaleFactor(0.76).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+            TimelineView(.periodic(from:.now,by:1)) { context in
+                if let end=s.restEndDate,end>context.date {
+                    VStack(spacing:4) {
+                        Text("REPOS  ·  \(s.detail)").font(.system(size:11,weight:.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                        Text(timerInterval:context.date...end,countsDown:true)
+                            .font(.system(size:wide ? 42:35,weight:.bold,design:.rounded)).monospacedDigit().foregroundStyle(flame)
+                            .multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.72)
+                        ProgressView(value:min(1,end.timeIntervalSince(context.date)/max(1,s.restTotal ?? 1))).tint(flame)
+                        HStack(spacing:6) {
+                            Button("+15 s"){send("plus15")}
+                            Button("Passer"){send("skipRest")}.tint(flame)
+                        }.font(.system(size:wide ? 15:13,weight:.bold))
+                    }
+                } else if complete {
+                    Label("Exercice terminé",systemImage:"checkmark.circle.fill").font(.footnote).foregroundStyle(flame)
+                    Button((s.exIndex ?? 1)<(s.exCount ?? 1) ? "Suivant":"Bilan") {
+                        if (s.exIndex ?? 1)<(s.exCount ?? 1){send("next")}else{options=true}
+                    }.tint(flame)
+                } else {
+                    VStack(spacing:5) {
+                        Text("SÉRIE \(s.setIndex ?? 1) / \(s.setCount ?? 1)").font(.caption2.bold()).tracking(1).foregroundStyle(.secondary)
+                        Button {editing=true} label:{
+                            HStack(spacing:5) {
+                                Text(repText).font(.system(size:wide ? 24:20,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.65)
+                                Image(systemName:"pencil").font(.caption).foregroundStyle(flame)
+                            }.frame(maxWidth:.infinity,minHeight:36)
+                        }.buttonStyle(.plain).accessibilityHint("Modifier avec la couronne")
+                        Button {send("validate")} label:{
+                            Label("Valider",systemImage:"checkmark").font(.headline).frame(maxWidth:.infinity,minHeight:wide ? 45:39)
+                                .foregroundStyle(.black).background(flame,in:Capsule())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }.padding(.horizontal,4)
+    }
+}
+
+private struct CrownEditor:View {
+    let s:WorkoutState
+    @State private var counting=false
+    @State private var load:Double
+    @State private var count:Double
+    init(s:WorkoutState){
+        self.s=s
+        _load=State(initialValue:Double((s.kg ?? "").replacingOccurrences(of:",",with:".")) ?? 0)
+        _count=State(initialValue:Double(s.reps ?? "") ?? 10)
+    }
+    var body:some View {
+        VStack(spacing:7){
+            if counting {
+                Text("\(Int(count)) rép.").font(.title2.bold()).focusable()
+                    .digitalCrownRotation($count,from:1,through:999,by:1,sensitivity:.low)
+            } else {
+                Text("\(load,specifier:"%.2f") kg").font(.title2.bold()).focusable()
+                    .digitalCrownRotation($load,from:0,through:1500,by:0.25,sensitivity:.medium)
+            }
+            Button(counting ? "Charge · \(load.formatted()) kg":"Répétitions · \(Int(count))") { counting.toggle() }.font(.footnote)
+            Button("Valider la série") {
+                guard let now=WatchModel.shared.state.workoutID,now==s.workoutID,
+                      WatchModel.shared.state.exIndex==s.exIndex,WatchModel.shared.state.setIndex==s.setIndex else{return}
+                WatchModel.shared.send("validate",kg:String(load),reps:String(Int(count)))
+            }.tint(flame)
+        }.monospacedDigit()
     }
 }
 
@@ -152,6 +193,7 @@ private struct IndoorView:View {
     let bpm:Double
     @State private var distance=0.0
     @State private var confirm=false
+    @State private var discard=false
     var body:some View {
         ScrollView {
             Text(state.session ?? "Cardio").font(.headline).foregroundStyle(flame)
@@ -165,6 +207,11 @@ private struct IndoorView:View {
             Button("Terminer"){confirm=true}.tint(flame)
                 .confirmationDialog("Terminer ?",isPresented:$confirm) {
                     Button("Enregistrer"){WatchModel.shared.send("finish",kg:String((distance*10).rounded()/10))}
+                    Button("Abandonner",role:.destructive){discard=true}
+                }
+                .alert("Abandonner sans enregistrer ?",isPresented:$discard) {
+                    Button("Annuler",role:.cancel){}
+                    Button("Abandonner",role:.destructive){WatchModel.shared.send("discard")}
                 }
         }
     }

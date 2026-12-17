@@ -26,6 +26,7 @@ final class PhoneUI: ObservableObject {
     @Published var dashboard: Dashboard?
     @Published var session = WorkoutState.idle
     @Published var notice = ""
+    @Published var openSettings=false
     var launchPending = false
 
     func command(_ op: String, _ value: String = "", extra: [String:Any] = [:]) {
@@ -56,8 +57,9 @@ private extension View { func panel() -> some View { modifier(Panel()) } }
 struct PhoneRoot: View {
     @ObservedObject var model = PhoneUI.shared
     @AppStorage("finishStyle") private var theme = 0
+    @AppStorage("compactWorkout") private var compact=false
     @State private var choosing = false
-    @State private var services = false
+
     @State private var routine=false
     @AppStorage("routineSeen") private var seen=false
     private var accent: Color { [Color(red:1,green:0.36,blue:0.13),Color.mint,Color.yellow][theme] }
@@ -65,7 +67,7 @@ struct PhoneRoot: View {
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
-            if let d = model.dashboard, d.view == "home" || (d.view == "workout" && model.session.current != nil) {
+            if let d = model.dashboard, d.view == "home" || (d.view == "workout" && model.session.current != nil && (compact || model.session.indoor)) {
                 ZStack {
                     LinearGradient(colors:[base,.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
                     if d.view == "home" { home(d) }
@@ -85,10 +87,12 @@ struct PhoneRoot: View {
                     }.presentationDetents([.medium,.large])
                 }
                 .sheet(isPresented:$routine){WeeklyRoutine().preferredColorScheme(.dark)}
-                .sheet(isPresented:$services) { Connections(theme:$theme).preferredColorScheme(.dark) }
+
             }
         }
-        .onChange(of:model.dashboard?.view) { _,v in if v != "home" { choosing=false; services=false } }
+        .sheet(isPresented:$model.openSettings) { Connections(theme:$theme).preferredColorScheme(.dark) }
+        .onChange(of:theme) { _, value in model.command("palette",String(value)) }
+        .onChange(of:model.dashboard?.view) { _,v in if v != "home" { choosing=false } }
     }
 
     func home(_ d: Dashboard) -> some View {
@@ -100,7 +104,7 @@ struct PhoneRoot: View {
                 HStack {
                     Label("Carnet",systemImage:"flame.fill").font(.title2.bold()).foregroundStyle(accent)
                     Spacer()
-                    Button { services=true } label: { Image(systemName:"slider.horizontal.3").padding(12).background(.thinMaterial,in:Circle()) }.accessibilityLabel("Réglages et connexions")
+                    Button { model.openSettings=true } label: { Image(systemName:"slider.horizontal.3").padding(12).background(.thinMaterial,in:Circle()) }.accessibilityLabel("Réglages et connexions")
                 }
                 if !seen && !live && d.agenda.isEmpty && !plans.isEmpty {
                     HStack {
@@ -154,7 +158,7 @@ struct PhoneRoot: View {
                         }.panel()
                     }.buttonStyle(.plain)
                 }
-                Button("Afficher l’accueil complet") { model.command("classic") }.frame(maxWidth:.infinity)
+                Button("Accueil détaillé et conseils") { model.command("classic") }.frame(maxWidth:.infinity)
             }.padding(20)
         }.safeAreaInset(edge:.bottom) {
             HStack {
@@ -178,6 +182,7 @@ private struct TrainingScreen: View {
     @State private var kg = ""
     @State private var reps = ""
     @State private var ending = false
+    @State private var discard=false
     @State private var correction: EditRow?
     @FocusState private var typing: String?
     private var i: Int { (s.exIndex ?? 1)-1 }
@@ -195,7 +200,7 @@ private struct TrainingScreen: View {
                 Spacer()
                 if let t=s.start { Text(Date(timeIntervalSince1970:t/1000),style:.timer).monospacedDigit().fixedSize() }
                 Spacer()
-                Button("Terminer") { ending=true }.disabled(!s.indoor && (s.done ?? 0)==0)
+                Button("Terminer") { ending=true }
             }.font(.subheadline.bold())
             ProgressView(value:Double(s.done ?? 0),total:Double(max(1,s.total ?? 1))).tint(accent)
             ScrollView {
@@ -285,8 +290,15 @@ private struct TrainingScreen: View {
         }
         .onChange(of:i) { correction=nil }
         .sensoryFeedback(.success, trigger:d.pr) { old,new in old != true && new == true }
-        .confirmationDialog("Enregistrer les séries validées ?",isPresented:$ending,titleVisibility:.visible) {
-            Button("Terminer et enregistrer") { act("finish") }
+        .confirmationDialog("Que faire de cette séance ?",isPresented:$ending,titleVisibility:.visible) {
+            if s.indoor || (s.done ?? 0)>0 { Button("Terminer et enregistrer") { act("finish") } }
+            Button("Reprendre plus tard") { PhoneUI.shared.command("view","home") }
+            Button("Abandonner la séance",role:.destructive) {discard=true}
+            Button("Continuer",role:.cancel){}
+        }
+        .alert("Abandonner sans enregistrer ?",isPresented:$discard) {
+            Button("Annuler",role:.cancel){}
+            Button("Abandonner",role:.destructive){act("abort")}
         }
         .toolbar { ToolbarItemGroup(placement:.keyboard) { Spacer(); Button("OK"){ typing=nil } } }
     }

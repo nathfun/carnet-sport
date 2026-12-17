@@ -12,7 +12,7 @@ const iso = t => { const d = new Date(t); return d.getFullYear() + '-' + String(
 const mon = t => { const d = new Date(day0(t)); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
 const addD = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return day0(d.getTime()); };
 const fDay = t => new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-let sub = 'cal', mode = 'semaine', wk = mon(Date.now()), monthT = day0(Date.now()), sel = null; // sel = {date, pid} | {date, lid}
+let sub = 'modeles', mode = 'semaine', wk = mon(Date.now()), monthT = day0(Date.now()), sel = null; // sel = {date, pid} | {date, lid}
 
 function plans() { const S = C().S(); S.plans = S.plans || []; return S.plans; }
 function plansOn(t) {
@@ -75,7 +75,9 @@ function vMonth() {
   <div class="sec">${fDay(selD)}</div>${dayBlock(selD)}`;
 }
 VIEWS.seances = () => {
-  const tabs = `<div class="kicker">Entraînement</div><div class="between"><h1>Mes séances</h1><button class="p sm" data-pl="new" data-d="${day0(Date.now())}">+ Séance</button></div><button class="genbtn" data-gn="start"><span>✨</span><span><b>Programme personnalisé</b><small>Réponds à quelques questions : l'app crée ton programme de muscu, course ou vélo</small></span><span class="mer-go">›</span></button><div class="seg" style="margin:12px 0">${[['cal', 'Calendrier'], ['modeles', 'Mes modèles'], ['exos', 'Exercices']].map(([k, l]) => `<button class="${sub === k ? 'sel' : ''}" data-pl="sub" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="between section-head"><h1>Séances</h1>
+    ${sub==='modeles'?'<button class="p sm" data-md="new">+ Modèle</button>':`<button class="p sm" data-pl="new" data-d="${day0(Date.now())}">Planifier</button>`}</div>
+    <div class="seg main-switch">${[['modeles','Mes modèles'],['cal','Calendrier'],['exos','Exercices']].map(([k,l])=>`<button class="${sub===k?'sel':''}" data-pl="sub" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (sub === 'modeles') return tabs + VIEWS.models();
   if (sub === 'exos') { setTimeout(() => window.AFTER.lib && window.AFTER.lib(), 0); return tabs + window.VIEWS.lib(); }
   return tabs + seg2() + (mode === 'semaine' ? vWeek() : vMonth()) + `<div id="sdet">${detail()}</div>`;
@@ -128,7 +130,7 @@ document.addEventListener('click', e => {
     for (const x of grp.children) x.classList.toggle('sel', x === b); return;
   }
   switch (b.dataset.pl) {
-    case 'sub': sub = v; break;
+    case 'sub': sub = v; if(v==='modeles') VIEWS.modelsOpen(null); window.scrollTo(0,0); break;
     case 'mode': mode = v; break;
     case 'wprev': wk = addD(wk, -7); break;
     case 'wnext': wk = addD(wk, 7); break;
@@ -150,7 +152,7 @@ document.addEventListener('click', e => {
       }
       let date = np.date; if (np.repeat === 'once' && np.days.length && !np.days.includes(new Date(date).getDay())) { for (let k = 0; k < 7; k++) { const t = addD(date, k); if (np.days.includes(new Date(t).getDay())) { date = t; break; } } }
       const p = { id: 'p_' + Date.now().toString(36), kind: np.kind, sid, name: np.kind !== 'muscu' ? (name || KIND[np.kind]) : '', days: np.days, repeat: np.repeat, date: iso(date), moment: np.moment, from: day0(np.repeat === 'week' ? Date.now() : date) };
-      plans().push(p); sel = { date, pid: p.id }; pendingScroll = true; if (mode === 'semaine') wk = mon(date); else monthT = date;
+      plans().push(p); sub='cal'; sel = { date, pid: p.id }; pendingScroll = true; if (mode === 'semaine') wk = mon(date); else monthT = date;
       C().closeSheet(); C().toast('Séance ajoutée à ton agenda'); break;
     }
     case 'skip': { const p = plans().find(x => x.id === v); p.skip = [...(p.skip || []), iso(sel.date)]; sel = null; C().toast('Séance retirée pour ce jour'); break; }

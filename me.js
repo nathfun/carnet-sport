@@ -8,7 +8,7 @@ const fr = (v, d = 0) => Number(v).toLocaleString('fr-FR', { minimumFractionDigi
 const dFr = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 let meSub = 'profil', range = 'mois';
 const MEAS = [['bras', 'Tour de bras'], ['taille', 'Tour de taille'], ['cuisses', 'Tour de cuisses'], ['poitrine', 'Tour de poitrine']];
-const THEMES = [['chrono', 'Le Chrono', 'Clair, net, graphique'], ['aurore', "L'Aurore", 'Dégradés rose et violet'], ['terre', 'La Salle', 'Blanc et rouge, noir en mode sombre'], ['profondeurs', 'Les Profondeurs', 'Sombre, profond, calme']];
+const THEMES = [['studio','Carnet','Palette de l’accueil et du mode salle'],['chrono', 'Le Chrono', 'Clair, net, graphique'], ['aurore', "L'Aurore", 'Dégradés rose et violet'], ['terre', 'La Salle', 'Blanc et rouge, noir en mode sombre'], ['profondeurs', 'Les Profondeurs', 'Sombre, profond, calme']];
 
 function weightChart(ws,unit='kg') {
   const now = Date.now(), from = range === 'mois' ? now - 31 * 864e5 : range === 'annee' ? now - 366 * 864e5 : 0;
@@ -86,7 +86,8 @@ VIEWS.meGoto = k => { meSub = k; };
 window.applyTheme = () => {
   const st = (window.CARNET && C().S().set) || {}, dark = st.autoNight && matchMedia('(prefers-color-scheme: dark)').matches;
   const th = dark ? (st.night && st.night !== 'same' ? st.night : (st.theme || 'chrono')) : (st.theme || 'chrono');
-  document.documentElement.dataset.th = th; document.documentElement.dataset.night = dark && th !== 'profondeurs' ? '1' : '';
+  document.documentElement.dataset.th = th;
+  document.documentElement.dataset.studio = th==='studio' || (th==='chrono' && st.studioDefault!==false && window.NATIVE?.on) ? '1':'0'; document.documentElement.dataset.night = dark && th !== 'profondeurs' ? '1' : '';
   document.documentElement.dataset.gym = st.gym || 'dark';
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#ededef';
 };
@@ -108,7 +109,7 @@ document.addEventListener('click', e => {
       C().closeSheet(); C().toast('Mesure enregistrée'); break;
     }
     case 'delw': S.body.weights = (S.body.weights || []).filter(w => w.t !== +b.dataset.t2); break;
-    case 'theme': S.set.theme = v; break;
+    case 'theme': S.set.studioDefault=false; S.set.theme = v; break;
     case 'night': S.set.night = v; break;
     case 'gym': S.set.gym = v; break;
     default: return;

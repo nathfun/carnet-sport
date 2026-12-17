@@ -11,12 +11,28 @@ const restL = s => s >= 60 ? Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + s % 6
 
 function list() {
   const P = C().S().program;
-  return `<p class="sub2">${P.length} modèles. Touche-en un pour le modifier, ou crée-en un nouveau.</p>
-  <div class="mgrid2">${P.map(s => { const e = est(s), ms = muscles(s); return `<button class="mcard" data-md="open" data-v="${esc(s.id)}">
-    <div class="mc-body">${window.bodySvg(ms.length ? ms : ['Pecs'], { cls: 'mini-body' })}</div>
-    <div class="mc-t"><b>${esc(s.name)}</b><small>${s.ex.length} exercices · ≈ ${e.min} min</small><div class="mc-m">${ms.slice(0, 4).map(m => `<span>${esc(m)}</span>`).join('')}</div></div></button>`; }).join('')}
-    <button class="mcard add" data-md="new"><span>+</span><b>Nouveau modèle</b></button></div>
-  <button class="ghost wide" style="margin-top:14px" data-act="preset">Revenir au programme de base</button>`;
+  const current=C().S().draft;
+  const planned=window.VIEWS.plannedToday().find(p=>p.kind==='muscu')?.sid;
+  const ordered=[...P].sort((a,b)=>Number(b.id===planned)-Number(a.id===planned));
+  return `${current?`<button class="p wide" data-act="goto" data-v="workout">Reprendre · ${esc(current.name)}</button>`:''}
+    <div class="model-stack">${ordered.map(s=>{
+      const e=est(s),ms=muscles(s);
+      return `<article class="model-tile ${s.id===planned?'planned':''}">
+        <button class="model-open" data-md="open" data-v="${esc(s.id)}">
+          <span class="mc-body">${window.bodySvg(ms.length?ms:['Pecs'],{cls:'mini-body'})}</span>
+          <span class="model-copy">${s.id===planned?'<small class="eyebrow">Aujourd’hui</small>':''}<b>${esc(s.name)}</b>
+          <small>${s.ex.length} exercices · ${e.n} séries · ≈ ${e.min} min</small>
+          <span class="mc-m">${ms.slice(0,4).map(m=>`<span>${esc(m)}</span>`).join('')}</span></span>
+        </button>
+        <div class="model-actions">
+          <button data-md="open" data-v="${esc(s.id)}">Modifier</button>
+          <button data-md="schedule" data-v="${esc(s.id)}">Planifier</button>
+          ${!current && s.ex.length?`<button class="p" data-act="start" data-sid="${esc(s.id)}">Lancer</button>`:''}
+        </div></article>`;
+    }).join('')}</div>
+    <button class="wide" data-md="new">+ Nouveau modèle</button>
+    <button class="genbtn" data-gn="start"><span><b>Créer un programme personnalisé</b><small>Musculation, course ou vélo</small></span><span class="mer-go">›</span></button>
+    <button class="ghost wide" style="margin-top:14px" data-act="preset">Revenir au programme de base</button>`;
 }
 function editor(s) {
   const e = est(s), si = C().S().program.indexOf(s);
@@ -64,6 +80,7 @@ document.addEventListener('click', ev => {
   }
   const s = edit && S.program.find(p => p.id === edit);
   switch (b.dataset.md) {
+    case 'schedule': C().planNew(b.dataset.v);return;
     case 'open': edit = b.dataset.v; window.scrollTo(0, 0); break;
     case 'back': edit = null; break;
     case 'new': { const id = 's_' + Date.now().toString(36); S.program.push({ id, name: 'Nouvelle séance', sub: '', ex: [] }); edit = id; break; }

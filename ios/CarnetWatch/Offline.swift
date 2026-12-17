@@ -27,8 +27,8 @@ extension WorkoutState {
             return
         }
         guard workoutID == event.id else { return }
-        if event.action == "finish" {
-            self = WorkoutState(active: false, owner: owner, plans: plans)
+        if event.action == "finish" || event.action == "discard" {
+            self = WorkoutState(active: false, discarded: event.action == "discard" ? event.id : nil, owner: owner, plans: plans)
             return
         }
         if event.action == "plus15" || event.action == "skipRest" {

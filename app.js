@@ -124,6 +124,13 @@ const badgeHtml = (b, on) => window.medal(b, on);
 
 /* ---------- rendu ---------- */
 const app = $('#app');
+function openSection(v) {
+  const V=window.VIEWS;
+  if(v==='program'){V.seancesSub('modeles');V.modelsOpen(null);}
+  if(v==='tools')V.toolsGoto('index');
+  if(v==='progress')V.progressHome();
+  go(v);
+}
 function go(v) { view = v; render(); window.scrollTo(0, 0); }
 function render() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('sel', b.dataset.view === view);
@@ -193,7 +200,7 @@ const demoBlock = (id, q, label) => `<details data-mfor="${esc(id)}" ${S.guides[
   <div class="row"><label class="btn sm">Ajouter photo, GIF ou vidéo<input type="file" accept="image/*,video/*" multiple hidden data-add="${esc(id)}"></label><a class="btn sm" href="${yt(q)}" target="_blank" rel="noopener">Vidéos YouTube</a></div></details>`;
 const TECH = ['Dégressive', 'Partielles', 'Tempo', 'Unilatéral', 'Forcées', 'Négatives', 'Explosives', 'Pause', 'Rest-pause', 'Isométrie'];
 let techOpen = false, helpOpen = false, mediaHidden = false;
-function gymMedia(e) { return `<div class="gmedia ${mediaHidden ? 'hid' : ''}"><div class="gm-in gm-empty" data-gm="${esc(e.id)}"><label class="gm-add"><span>＋</span>Ajouter un GIF ou une photo<input type="file" accept="image/*,video/*" hidden data-add="${esc(e.id)}"></label></div><button class="gm-hide" data-act="hidemedia">${mediaHidden ? 'Afficher' : 'Masquer'}</button></div>`; }
+function gymMedia(e) { return `<div class="gmedia ${mediaHidden ? 'hid' : ''}"><div class="gm-in gm-empty" data-gm="${esc(e.id)}"><label class="gm-add">${metaOf(e.id).m?window.bodySvg(metaOf(e.id).m,{cls:'mini-body'}):'<span>＋</span>'}<span class="media-caption"><b>${esc(metaOf(e.id).m||'Démonstration')}</b><small>Ajouter un GIF ou une photo</small></span><input type="file" accept="image/*,video/*" hidden data-add="${esc(e.id)}"></label></div><button class="gm-hide" data-act="hidemedia">${mediaHidden ? 'Afficher' : 'Masquer'}</button></div>`; }
 function gymMuscle(e) { const m = metaOf(e.id).m; return m ? `<div class="gmuscle">${window.bodySvg(m, { cls: 'gbody' })}<div><small>Zone travaillée</small><b>${esc(m)}</b></div></div>` : ''; }
 async function fillGymMedia(id) { await idbReady; const box = document.querySelector(`[data-gm="${CSS.escape(id)}"]`); if (!box) return; const list = await mediaFor(id); if (!list.length) return; const m = list[0], u = URL.createObjectURL(m.blob); objUrls.push(u); box.innerHTML = String(m.type).startsWith('video') ? `<video src="${u}" muted loop playsinline autoplay></video>` : `<img src="${u}" alt="${esc(allEx().get(id)?.n || '')}">`; box.classList.add('photo'); box.classList.remove('gm-empty'); }
 function vWorkout() {
@@ -201,7 +208,7 @@ function vWorkout() {
   if (!D) return `<div class="kicker">Mode salle</div><h1>Séance</h1><div class="card"><p>Aucune séance en cours.</p><button class="p wide" data-act="goto" data-v="program">Choisir une séance</button></div>`;
   const e = D.ex[D.cur], n = D.ex.length;
   const segs = D.ex.map((x, i) => `<i class="${i === D.cur ? 'cur' : ''}"><b style="width:${x.sets.length ? x.sets.filter(z => z.ok).length / x.sets.length * 100 : 0}%"></b></i>`).join('');
-  const top = `<div class="gtop"><div class="gt-l"><span class="gname">${esc(D.name)}</span><span class="gcount">${n ? D.cur + 1 : 0}/${n}</span></div><span class="gclock num" data-clock="total">0:00</span><button class="gicon" data-act="addex" aria-label="Ajouter un exercice">+</button><button class="gicon" data-act="gymquit" aria-label="Quitter le mode salle">×</button></div><div class="gprog">${segs}</div>`;
+  const top = `<div class="gtop"><div class="gt-l"><span class="gname">${esc(D.name)}</span><span class="gcount">${n ? D.cur + 1 : 0}/${n}</span></div><span class="gclock num" data-clock="total">0:00</span><button class="gicon" data-act="addex" aria-label="Ajouter un exercice">+</button><button class="gicon" data-act="gymquit" aria-label="Quitter le mode salle">Fin</button></div><div class="gprog">${segs}</div>`;
   if (!e) return `<div class="gym">${top}<div class="gempty"><h2>Séance libre</h2><p class="mute">Ajoute ton premier exercice.</p><button class="p wide" data-act="addex">+ Ajouter un exercice</button></div>${gymBottom(D)}</div>`;
   const l = lastSets(e.id), L = S.log.slice().reverse().find(x => (x.ex || []).some(y => y.id === e.id)), R = REC.get(e.id), meta = metaOf(e.id);
   const firstTodo = e.sets.findIndex(x => !x.ok);
@@ -209,7 +216,7 @@ function vWorkout() {
   const tech = e.tech || [];
   return `<div class="gym" id="gym">${top}
   <div class="gcard-in" data-swipe>
-    <span id="watchPulse" style="color:#ff5747"></span>
+    <div class="gym-info"><span>${D.ex.reduce((sum,ex)=>sum+ex.sets.filter(s=>s.ok).length,0)} / ${D.ex.reduce((sum,ex)=>sum+ex.sets.length,0)} séries</span><span id="watchPulse"></span></div>
     ${gymMedia(e)}
     ${e.ss ? '<div class="sstag">Superset</div>' : ''}<h2 class="gex">${esc(e.n)}</h2>
     <p class="gsub">${e.sets.length} séries × ${esc(e.reps)} répétitions · repos ${e.rest} s</p>
@@ -231,6 +238,7 @@ function vWorkout() {
       <p class="tiny">ϟ sur une série : E échauffement, D dégressive, F échec.</p></div>
     <div class="row" style="margin-top:10px">${D.ex[D.cur + 1] ? `<button class="sm" data-act="superset">${e.ss && D.ex[D.cur + 1].ss === e.ss ? 'Défaire le superset' : 'Superset avec le suivant'}</button>` : ''}<button class="sm" data-act="skip">Passer cet exercice</button></div>
     ${D.cur === n - 1 ? `<div class="genergy"><b>Envie d'un peu d'énergie ?</b><small>Ajoute un peu de cardio à la fin</small><div class="row">${[['rameur', 'Rameur'], ['velosalle', 'Vélo'], ['tapisinc', 'Tapis incliné'], ['skierg', 'SkiErg']].map(([id, l]) => `<button class="sm" data-act="pickex" data-id="${id}" data-target="draft" data-si="">${l}</button>`).join('')}</div></div>` : ''}
+    <details class="session-note" ${D.note?'open':''}><summary>Notes de séance</summary><textarea rows="3" data-f="note" aria-label="Notes de séance">${esc(D.note||'')}</textarea></details>
     ${gymMuscle(e)}
     <div style="margin-top:10px">${demoBlock(e.id, e.q, 'Guide, photos et vidéos')}</div>
   </div>${gymBottom(D)}</div>`;
@@ -238,7 +246,7 @@ function vWorkout() {
 function gymBottom(D) {
   const nx = D.ex[D.cur + 1], last = D.cur >= D.ex.length - 1;
   return `<div class="gbottom"><div class="grest" id="grest" hidden><svg viewBox="0 0 44 44" class="gring"><circle cx="22" cy="22" r="18"/><circle cx="22" cy="22" r="18" class="gring-p" id="gringP"/></svg><div class="gr-t"><small id="grLbl">Repos</small><b class="num" id="grT">0:00</b></div><button class="sm" data-act="plus15">+15 s</button><button class="sm" data-act="stoprest">Passer</button></div>
-    <div class="gnext">${D.cur > 0 ? '<button class="gicon" data-act="gprev" aria-label="Exercice précédent">←</button>' : ''}${last ? `<div class="gn-t"><small>Dernier exercice</small><b>Terminer la séance</b></div><button class="gicon ok" data-act="finish" aria-label="Terminer la séance">✓</button>` : `<div class="gn-t"><small>Ensuite</small><b>${esc(nx.n)}</b></div><button class="gicon" data-act="gnext" aria-label="Exercice suivant">→</button>`}</div></div>`;
+    <div class="gnext">${D.cur > 0 ? '<button class="gicon" data-act="gprev" aria-label="Exercice précédent">←</button>' : ''}${last ? `<div class="gn-t"><small>Dernier exercice</small><b>Terminer la séance</b></div><button class="gicon ok" data-act="gymquit" aria-label="Terminer la séance">✓</button>` : `<div class="gn-t"><small>Ensuite</small><b>${esc(nx.n)}</b></div><button class="gicon" data-act="gnext" aria-label="Exercice suivant">→</button>`}</div></div>`;
 }
 function vProgram() {
   return `<p class="mute small">Modifie tes séances : exercices, séries, répétitions, repos. Lance n'importe quelle séance n'importe quel jour depuis l'accueil.</p>
@@ -419,6 +427,11 @@ let sx = null, sy = null;
 document.addEventListener('touchstart', e => { if (view !== 'workout' || e.target.closest('input,button,.gsets,.media,details')) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 document.addEventListener('touchend', e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null; if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) gymMove(dx < 0 ? 1 : -1); }, { passive: true });
 const nextTodo = D => { for (let k = 1; k <= D.ex.length; k++) { const i = (D.cur + k) % D.ex.length; if (D.ex[i].state === 'todo') return i; } return -1; };
+function discardDraft() {
+  if(!S.draft) return;
+  S.discarded=[...(S.discarded||[]),S.draft.id].slice(-100);
+  S.draft=null; closeSheet(); save(); releaseWake(); go('home'); toast('Séance abandonnée');
+}
 function finish() {
   const D = S.draft; if (!D) return;
   const ex = D.ex.map((e,watchIndex) => ({ watchIndex, id: e.id, n: e.n, sets: e.sets.map((s,watchRow)=>({...s,watchRow})).filter(s => s.ok).map(s => ({ watchRow:s.watchRow, kg: num(s.kg), r: parseInt(s.r) || 0, ...(s.t ? { t: s.t } : {}), ...(s.t === 'd' && (s.drops || []).some(p => num(p.kg) || parseInt(p.r)) ? { d: s.drops.filter(p => num(p.kg) || parseInt(p.r)).map(p => ({ kg: num(p.kg), r: parseInt(p.r) || 0 })) } : {}) })) })).filter(e => e.sets.length);
@@ -499,7 +512,7 @@ function releaseWake() { try { wl && wl.release(); } catch (e) { } wl = null; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); tick(); } });
 
 /* ---------- feuilles ---------- */
-function sheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; }
+function sheet(html) { document.querySelector(".sheet-card").scrollTop=0; $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; }
 function closeSheet() { $('#sheet').hidden = true; $('#sheetBody').innerHTML = ''; }
 let fM = '', fE = '', addTarget = 'draft', addSi;
 function listEx() {
@@ -564,7 +577,7 @@ function saveAct() {
 function settingsSheet() { go('me'); window.VIEWS.meGoto('reglages'); render(); }
 function settingsInner() {
   const sp = window.PROFILE.sports();
-  return (`<div class="tcard">
+  return (`${window.NATIVE?.on?'<button class="p wide" data-pref-native>Réglages iPhone et Apple Watch</button>':''}<div class="tcard preferences">
   <div class="sec" style="margin-top:0">Mon profil sportif</div>
   <div class="au-sports">${[['gym', '🏋️', 'Muscu'], ['run', '🏃', 'Course'], ['bike', '🚴', 'Vélo']].map(([k, i, l]) => `<button class="${sp.includes(k) ? 'sel' : ''}" data-act="sport" data-v="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
   <div class="trio" style="margin-top:6px">${sp.includes('run') ? `<label>Objectif d'allure (min/km)<input data-prof="goalPace" value="${S.set.goalPace ? mmP(+S.set.goalPace) : ''}" placeholder="ex. 5:30"></label>` : ''}<label>FC max (bpm)<input data-prof="fcmax" inputmode="numeric" value="${S.set.fcmax || ''}" placeholder="${window.PROFILE.fcmax()} (estimée)"></label></div>
@@ -572,25 +585,25 @@ function settingsInner() {
   <label style="margin-top:8px">Ma salle<input data-prof="gym" value="${esc(S.set.gym || '')}" placeholder="facultatif"></label>
   <label style="margin-top:12px">Lien de ta playlist Spotify<input id="spurl" value="${esc(S.set.spotify)}" placeholder="https://open.spotify.com/playlist/…" inputmode="url"></label>
   <p class="tiny">Dans Spotify : ta playlist, ⋯, Partager, Copier le lien.</p>
-  <label style="margin-top:10px">Séances par semaine pour garder la flamme<select id="goal">${[1, 2, 3, 4, 5, 6].map(n => `<option ${n === S.set.goal ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+  <label style="margin-top:10px">Séances par semaine pour garder la flamme<select id="goal">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option ${n === S.set.goal ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   <label style="margin-top:10px">Repos entre deux exercices<select id="exrest">${[90, 120, 150, 180, 240].map(n => `<option value="${n}" ${n === S.set.exRest ? 'selected' : ''}>${fmt(n)}</option>`).join('')}</select></label>
   <button class="p wide" style="margin-top:14px" data-act="saveset">Enregistrer</button>
-  <div class="sec">Notifications et rappels</div>
-  <p class="tiny">Records, badges et idées de repas s'affichent dans la cloche de l'accueil. Les notifications iPhone marchent quand l'app est ouverte (iOS 16.4 ou plus, app ajoutée à l'écran d'accueil).</p>
+  </div><div class="tcard preferences"><div class="sec">Notifications et rappels</div>
+  ${window.NATIVE?.on ? '<p class="tiny">Les rappels, la fin des repos et les notifications se règlent sur ton iPhone.</p><button class="wide" data-pref-native>Rappels et calendrier</button><button class="ghost wide sm" data-ex="ics">Exporter le calendrier (.ics)</button>' : `<p class="tiny">Records, badges et idées de repas s'affichent dans la cloche de l'accueil. Les notifications iPhone marchent quand l'app est ouverte (iOS 16.4 ou plus, app ajoutée à l'écran d'accueil).</p>
   <button class="wide" data-ex="notif">${'Notification' in window && Notification.permission === 'granted' ? 'Notifications activées ✓' : 'Activer les notifications'}</button>
   <p class="tiny" style="margin-top:10px">Pour être prévenu même app fermée et sans réseau : ajoute tes séances au calendrier de l'iPhone, avec une alerte 30 min avant.</p>
-  <button class="wide" data-ex="ics">Ajouter mes séances au calendrier iPhone</button>
-  <div class="sec">Semaine de décharge</div><p class="tiny">Une semaine plus légère conseillée toutes les :</p>
+  <button class="wide" data-ex="ics">Ajouter mes séances au calendrier iPhone</button>`}
+  </div><div class="tcard preferences"><div class="sec">Semaine de décharge</div><p class="tiny">Une semaine plus légère conseillée toutes les :</p>
   <div class="pills">${[6, 7, 8].map(n => `<button class="${(window.DELOAD ? window.DELOAD.cfg().every : 7) === n ? 'sel' : ''}" data-ex="deloadevery" data-v="${n}">${n} semaines</button>`).join('')}</div>
-  ${window.SYNC ? window.SYNC.html() : ''}
+  </div><div id="prefs-account" class="tcard preferences">${window.SYNC ? window.SYNC.html() : ''}
   ${window.PUSH ? window.PUSH.html() : ''}
-  <div class="sec">Aide</div><button class="wide" data-act="goto" data-v="guide">📖 Revoir le guide de l'app</button>
-  <div class="sec">Version</div><p class="tiny">Version 35 de l'app. Avec du réseau, l'app se met à jour toute seule à l'ouverture.</p><button class="wide" data-act="upd">Rechercher une mise à jour</button>
-  <div class="sec">Sauvegarde</div>
+  </div><div class="tcard preferences"><div class="sec">Aide</div><button class="wide" data-act="goto" data-v="guide">📖 Revoir le guide de l'app</button>
+  <div class="sec">Version</div>${location.protocol==='file:'?'<p class="tiny">Carnet Test · version embarquée. Mise à jour depuis Xcode.</p>':'<button class="wide" data-act="upd">Rechercher une mise à jour</button>'}
+  </div><div id="prefs-backup" class="tcard preferences"><div class="sec">Sauvegarde</div>
   <p class="tiny">Copie de secours manuelle, utile si la synchro n'est pas activée. Pour passer tes séances, guides, photos et vidéos d'un appareil à l'autre : Exporter ici, envoie le fichier (AirDrop, iCloud Drive), puis Importer sur l'autre. Ce qui existe déjà n'est pas dupliqué.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:8px 0"><input type="checkbox" id="expmedia" checked style="width:22px;min-height:22px"> Inclure mes photos et vidéos</label>
   <div class="row"><button class="grow" data-act="export">Exporter mes données</button><label class="btn grow">Importer<input type="file" accept="application/json,.json" hidden id="impf"></label></div>
-  <button class="ghost wide" style="margin-top:8px" data-close>Fermer</button></div>`);
+  </div>`);
 }
 
 /* ---------- toast ---------- */
@@ -605,11 +618,11 @@ document.addEventListener('click', async ev => {
   const lvStop = ev.target.closest('#lvStop');
   if (lvStop) { ev.stopPropagation(); if (S.draft) { S.draft.rest = null; save(); tick(); } return; }
   if (ev.target.closest('#live')) { go('workout'); return; }
-  const nb = ev.target.closest('#nav button'); if (nb) { go(nb.dataset.view); return; }
+  const nb = ev.target.closest('#nav button'); if (nb) { openSection(nb.dataset.view); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, D = S.draft, cur = D && D.ex[D.cur];
   switch (a) {
-    case 'goto': go(b.dataset.v); break;
+    case 'goto': if(b.dataset.v==='program' && b.dataset.models)openSection('program'); else go(b.dataset.v); break;
     case 'addact': addActSheet(b.dataset.k); break;
     case 'sport': { const s = new Set(window.PROFILE.sports()); s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); if (!s.size) { toast('Garde au moins un sport'); break; } S.set.sports = [...s]; save(); render(); break; }
     case 'saveact': saveAct(); break;
@@ -666,16 +679,19 @@ document.addEventListener('click', async ev => {
     case 'delset': if (cur.sets.length > 1) { cur.sets.splice(+b.dataset.j, 1); save(); render(); } break;
     case 'gnext': gymMove(1); break;
     case 'gprev': gymMove(-1); break;
-    case 'gymquit': sheet(`<h2>Quitter le mode salle ?</h2><p class="mute small">${esc(D.name)} · ${D.ex.reduce((a, e) => a + e.sets.filter(x => x.ok).length, 0)} séries validées</p>
-      <button class="wide" style="margin-top:12px" data-act="gohome">Continuer plus tard</button><p class="tiny">Le chrono continue, la séance reste en bas de l'écran.</p>
+    case 'gymquit': if(!D) break; sheet(`<h2>Que faire de ta séance ?</h2><p class="mute small">${esc(D.name)} · ${D.ex.reduce((a, e) => a + e.sets.filter(x => x.ok).length, 0)} séries validées</p>
+      <button class="wide" style="margin-top:12px" data-act="gohome">Reprendre plus tard</button><p class="tiny">Le chrono continue. Tu peux reprendre depuis l’accueil.</p>
       <button class="p wide" style="margin-top:10px" data-act="finish" data-close-first>Terminer et enregistrer</button>
-      <button class="ghost wide" style="margin-top:8px" data-act="abort">Abandonner la séance</button>`); break;
+      <button class="ghost wide" style="margin-top:8px" data-act="abort">Abandonner la séance</button><button class="wide ghost" data-close>Continuer ma séance</button>`); break;
     case 'gohome': closeSheet(); go('home'); break;
     case 'addex': addExSheet('draft'); break;
     case 'pickex': { const e = allEx().get(b.dataset.id); if (e) addExercise(e, b.dataset.target, b.dataset.si === '' ? undefined : +b.dataset.si, $('#nkeep')?.checked); break; }
     case 'createex': { const n = $('#nn').value.trim(); if (!n) { $('#nn').focus(); toast("Donne un nom à l'exercice"); break; } const e = { ...X('c_' + uid(), n, parseInt($('#ns').value) || 3, $('#nr').value.trim() || '10', parseInt($('#nt').value) || 90), m: $('#nm').value, eq: $('#ne').value }; S.lib.push(e); addExercise(e, b.dataset.target, b.dataset.si === '' ? undefined : +b.dataset.si, $('#nkeep')?.checked); break; }
-    case 'finish': closeSheet(); if (D.ex.some(e => e.sets.some(s => s.ok)) || confirmTap(b, 'Aucune série validée : terminer quand même ?')) finish(); break;
-    case 'abort': if (confirmTap(b, 'Toucher encore pour tout effacer')) { closeSheet(); S.draft = null; save(); releaseWake(); go('home'); toast('Séance abandonnée'); } break;
+    case 'finish':
+      if (!D) break;
+      if (!D.ex.some(e=>e.sets.some(s=>s.ok)) && !confirmTap(b,'Aucune série validée. Enregistrer quand même ?')) break;
+      closeSheet(); finish(); break;
+    case 'abort': if (D && confirmTap(b,'Confirmer l’abandon sans enregistrer')) discardDraft(); break;
     case 'delmedia': await mediaTx(st => st.delete(+b.dataset.k)); fillMedia(b.dataset.ex); break;
     case 'pmove': { const s = S.program[+b.dataset.si], i = +b.dataset.ei, j = i + +b.dataset.d; [s.ex[i], s.ex[j]] = [s.ex[j], s.ex[i]]; save(); render(); break; }
     case 'pdel': if (confirmTap(b, 'Sûr ?')) { S.program[+b.dataset.si].ex.splice(+b.dataset.ei, 1); save(); render(); } break;
@@ -683,7 +699,7 @@ document.addEventListener('click', async ev => {
     case 'paddsess': S.program.push({ id: 's_' + uid(), name: 'Nouvelle séance', sub: '', ex: [] }); save(); render(); window.scrollTo(0, document.body.scrollHeight); break;
     case 'pdelsess': if (S.program.length > 1 && confirmTap(b, 'Toucher encore pour supprimer')) { S.program.splice(+b.dataset.si, 1); save(); render(); } break;
     case 'preset': if (confirmTap(b, 'Toucher encore : tes modifications du programme seront perdues')) { S.program = defaultProgram(); save(); render(); toast('Programme de base rétabli'); } break;
-    case 'dellog': if (confirmTap(b, 'Toucher encore pour supprimer')) { S.log = S.log.filter(s => s.id !== b.dataset.id); refreshRec(); save(); render(); } break;
+    case 'dellog': { const button=document.createElement('button'); button.dataset.history='remove'; button.dataset.id=b.dataset.id; document.body.append(button);button.click();button.remove();break; }
     case 'quick': { const q = QUICK[+b.dataset.i]; S.coachQ = q; $('#cq').value = q; save(); break; }
     case 'ask': { const q = ($('#cq').value || '').trim() || QUICK[0]; const p = coachPrompt(q); try { await navigator.clipboard.writeText(p); } catch (e) { } const l = document.createElement('a'); l.href = 'https://claude.ai/new?q=' + encodeURIComponent(p.slice(0, 6000)); l.target = '_blank'; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove(); break; }
     case 'copyctx': { const p = coachPrompt(($('#cq').value || '').trim() || '(écris ta question ici)'); try { await navigator.clipboard.writeText(p); toast('Résumé copié : colle-le dans Claude'); } catch (e) { sheet(`<h2>Ton résumé</h2><p class="tiny">Sélectionne le texte et copie-le.</p><textarea rows="12" readonly>${esc(p)}</textarea><button class="wide" style="margin-top:8px" data-close>Fermer</button>`); } break; }
@@ -703,7 +719,7 @@ document.addEventListener('change', ev => { const t = ev.target; if (!t.dataset 
     save(); toast('Enregistré'); });
 document.addEventListener('input', ev => {
   const t = ev.target, D = S.draft;
-  if (t.dataset.f === 'kg' || t.dataset.f === 'r') { const c = D.ex[D.cur]; c.sets[+t.dataset.j][t.dataset.f] = t.value; save(); }
+  if (D && (t.dataset.f === 'kg' || t.dataset.f === 'r')) { const c = D.ex[D.cur]; c.sets[+t.dataset.j][t.dataset.f] = t.value; save(); }
   else if ((t.dataset.f === 'dkg' || t.dataset.f === 'dr') && D) { const s = D.ex[D.cur].sets[+t.dataset.j], p = s && (s.drops || [])[+t.dataset.k]; if (p) { p[t.dataset.f === 'dkg' ? 'kg' : 'r'] = t.value; save(); } }
   else if (t.dataset.f === 'note' && D) { D.note = t.value; save(); }
   else if (t.dataset.guide) { const v = t.value; if (v.trim()) S.guides[t.dataset.guide] = v; else delete S.guides[t.dataset.guide]; save(); }
@@ -734,7 +750,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; if (!S.draft) location.reload(); else toast("Nouvelle version prête : elle s'appliquera à la prochaine ouverture"); });
 }
 
-window.CARNET = { S: () => S, save, render, go, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak };
+window.CARNET = { S: () => S, save, render, go, openSection, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak, discardDraft };
 window.CARNET_fillMedia = fillMedia;
 window.CARNET.media = { ready: () => idbReady, list: mediaFor, tx: mediaTx };
 if (!['home', 'workout', 'program', 'progress', 'tools', 'me', 'lib', 'exo', 'progs', 'ana', 'social', 'gen', 'guide'].includes(view)) view = 'home';

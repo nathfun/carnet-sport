@@ -95,6 +95,7 @@ function indoorFinish(d,end,distance) {
 
 function command(m) {
   const c=C(), S=c.S(), d=S.draft;
+  if(m.op==='palette'){ document.documentElement.dataset.palette=m.value;return; }
   if (!c || window.AUTH?.gate()) return;
   if(m.op==='setup') {
     const days=m.days.filter(n=>Number.isInteger(n)&&n>=0&&n<=6);
@@ -113,11 +114,15 @@ function command(m) {
   if (m.op==='start') {
     const p=S.program.find(x=>String(x.id)===m.value);
     if (p && !d) c.start(p.id); else if(d) c.go('workout');
-  } else if (m.op==='view') c.go(m.value);
+  } else if (m.op==='view') c.openSection(m.value);
   else if (m.op==='detail') { window.VIEWS.anaOpen(m.value); c.go('ana'); }
   else if (m.op==='nutrition') press({act:'tool',k:'nutri'});
   else if (m.op==='body') { window.VIEWS.meGoto('corps'); c.go('me'); }
-  else if (m.op==='settings') { window.VIEWS.meGoto('reglages'); c.go('me'); }
+  else if (m.op==='appearance') { window.VIEWS.meGoto('apparence'); c.go('me'); }
+  else if (m.op==='settings') {
+    window.VIEWS.meGoto('reglages'); c.go('me');
+    if(['account','backup'].includes(m.value)) requestAnimationFrame(()=>document.getElementById('prefs-'+m.value)?.scrollIntoView());
+  }
   else if (d && d.id===m.id && d.cur===m.index) {
     const cur=d.ex[d.cur], row=cur.sets[m.row];
     if(m.op==='validate' && row && !row.ok && cur.n===m.name) {
@@ -126,6 +131,7 @@ function command(m) {
       post('feedback',{record:!!row.pr});
     } else if (m.op==='finish' && ['indoor-run','indoor-bike'].includes(d.sid)) indoorFinish(d,Date.now(),m.kg);
     else if (m.op==='finish') c.finish();
+    else if (m.op==='abort') c.discardDraft();
     else if (m.op==='edit' && row?.ok && cur.n===m.name) {
       row.kg=m.kg; row.r=m.reps;
       const best=c.REC().get(cur.id);
@@ -137,6 +143,7 @@ function command(m) {
   sync();
 }
 document.addEventListener('click',ev=>{
+  if(ev.target.closest('[data-pref-native]')) post('preferences');
   if (ev.target.closest('[data-view]')) { classic=false; queueMicrotask(refreshScreen); }
 });
 
@@ -225,6 +232,7 @@ function wristState() {
     const e=d.ex[d.cur], row=e.sets.find(x=>!x.ok);
     if(row) state.reps=String(parseInt(row.r || row.hint || e.reps) || 10);
   }
+  state.discarded=S.discarded?.at(-1);
   state.owner = String(S._owner || '');
   state.plans = plans;
   state.brief=brief;
@@ -232,7 +240,7 @@ function wristState() {
     state.workoutID = d.id;
     state.current = compact(d, true);
     const el = document.getElementById('watchPulse'), last = d.pulse?.at(-1);
-    if (el) el.textContent = last && Date.now() - last[0] < 30000 ? '♥ ' + last[1] + ' bpm' : '';
+    if (el) el.textContent = [last && Date.now()-last[0]<30000 ? '♥ '+last[1]+' bpm' : '', d.activeKcal ? d.activeKcal+' kcal' : ''].filter(Boolean).join(' · ');
   }
   return state;
 }
@@ -275,7 +283,7 @@ function receive(events) {
       ack.push(m.key);
       continue;
     }
-    if(S._ldel?.includes(m.id)) { ack.push(m.key); continue; }
+    if(S._ldel?.includes(m.id) || S.discarded?.includes(m.id)) { ack.push(m.key); continue; }
     if (m.action === 'start' && !d && m.plan?.ex.length) {
       const p = m.plan;
       d = S.draft = {id:m.id, name:p.name, sid:p.sid, start:m.at, cur:0, rest:null, note:'', back:false,
@@ -313,6 +321,7 @@ function receive(events) {
     d.wristKeys.push(m.key);
     ack.push(m.key);
     redraw = true;
+    if(m.action==='discard') { c.discardDraft(); started=redraw=false; continue; }
     if (m.action === 'finish') {
       if(['indoor-run','indoor-bike'].includes(d.sid)) indoorFinish(d,m.at,m.kg);
       else { d.watchEnd = m.at; c.finish(); }

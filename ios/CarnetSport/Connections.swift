@@ -22,11 +22,13 @@ struct Connections: View {
     @Binding var theme: Int
     @Environment(\.dismiss) var dismiss
     @ObservedObject var model = PhoneUI.shared
+    @AppStorage("compactWorkout") var compact=false
     @AppStorage("healthGPS") var gps=false
     @AppStorage("healthAuto") var automatic=false
     @AppStorage("waterRemind") var water=false
     @AppStorage("photoWeeks") var weeks=0
     @State private var playlists:[MPMediaPlaylist]=[]
+    @State private var musicMessage=""
     @State private var message=""
     @State private var routine=false
     private let player=MPMusicPlayerController.systemMusicPlayer
@@ -34,12 +36,17 @@ struct Connections: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Planning") { Button("Configurer ma semaine") { routine=true } }
+                Section("Entraînement") {
+                    Button { routine=true } label: { Label("Configurer ma semaine",systemImage:"calendar") }
+                    Button { dismiss(); model.command("settings") } label: { Label("Profil sportif, repos et objectifs",systemImage:"figure.strengthtraining.traditional") }
+                    Toggle("Mode salle simplifié",isOn:$compact)
+                    Text(compact ? "Une série à la fois. Désactive cette option pour retrouver le tableau complet." : "Tableau complet, démonstrations, historique, techniques et supersets.").font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("Ambiance") {
                     Picker("Ambiance",selection:$theme) {
                         Text("Braise").tag(0); Text("Lagune").tag(1); Text("Graphite").tag(2)
                     }.pickerStyle(.segmented)
-                    Button("Profil, compte et autres réglages") { dismiss(); model.command("settings") }
+                    Button { dismiss();model.command("appearance") } label:{Label("Thèmes et mode nuit",systemImage:"paintpalette")}
                 }
                 Section {
                     Toggle("Inclure le tracé GPS",isOn:$gps)
@@ -56,10 +63,11 @@ struct Connections: View {
                 Section("Musique") {
                     Button("Ouvrir mes playlists Apple Music") {
                         MPMediaLibrary.requestAuthorization { status in DispatchQueue.main.async {
-                            if status == .authorized { playlists=MPMediaQuery.playlists().collections as? [MPMediaPlaylist] ?? []; message=playlists.isEmpty ? "Aucune playlist dans ta bibliothèque." : "" }
-                            else { message="Accès à la musique refusé." }
+                            if status == .authorized { playlists=MPMediaQuery.playlists().collections as? [MPMediaPlaylist] ?? []; musicMessage=playlists.isEmpty ? "Aucune playlist dans ta bibliothèque." : "" }
+                            else { musicMessage="Accès à la musique refusé." }
                         }}
                     }
+                    if !musicMessage.isEmpty { Text(musicMessage).font(.footnote) }
                     ForEach(playlists,id:\.persistentID) { p in
                         Button(p.name ?? "Playlist") { player.setQueue(with:p); player.play() }
                     }
@@ -72,7 +80,13 @@ struct Connections: View {
                         Text("Désactivé").tag(0); Text("2 semaines").tag(2); Text("4 semaines").tag(4)
                     }.onChange(of:weeks){ _,v in reminder("photo",v*7,"Prendre ta photo de progrès") }
                 }
-            }.sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Réglages").toolbar { Button("OK"){dismiss()} }
+                Section("Compte et données") {
+                    Button { dismiss();model.command("settings","account") } label:{Label("Compte, synchronisation et Strava",systemImage:"person.crop.circle")}
+                    Button { dismiss();model.command("settings","backup") } label:{Label("Sauvegarde et import",systemImage:"externaldrive")}
+                }
+            }.scrollContentBackground(.hidden).background(Color(red:0.065,green:0.063,blue:0.072))
+            .tint([Color.orange,Color.mint,Color.yellow][theme])
+            .sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Réglages").toolbar { Button("OK"){dismiss()} }
         }
     }
     private func reminder(_ id:String,_ days:Int,_ text:String) {

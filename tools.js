@@ -57,7 +57,7 @@ function T() {
   S.tools.al = { unit: 'km', pace: 300, seuil: 270, dist: '10', target: 2700, pdist: 10, ptime: '50:58', vma: 14, ...S.tools.al };
   return { ...S.tools, b };
 }
-let toolSub = 'cm';
+let toolSub = 'index';
 
 /* ================= CHARGE MAX ================= */
 const FORM = { Brzycki: (w, r) => w * 36 / (37 - r), Epley: (w, r) => r === 1 ? w : w * (1 + r / 30), Lombardi: (w, r) => w * Math.pow(r, 0.1), "O'Connor": (w, r) => w * (1 + 0.025 * r) };
@@ -260,11 +260,16 @@ function vAllures() {
 
 /* ================= vue Outils ================= */
 VIEWS.tools = () => {
-  const tabs = [['cm', 'Charge max'], ['cal', 'Calories'], ['al', 'Allures'], ['chrono', 'Chronos'], ['nutri', 'Nutrition'], ['coach', 'Coach']];
+  const groups=[
+    ['Entraînement', [['cm','Charge max','Estimer mon maximum et mes charges','M2 10v4m3-8v12m3-10v8M8 12h8m0-4v8m3-10v12m3-8v4'],['chrono','Chronos','Repos, minuteur et intervalles','M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M10 2h4M12 6V3m6 5 2-2m-8 8 3-4'],['al','Allures','Vitesse, distance et temps de course','M3 19 10 5l4 9 2-5 5 10H3']]],
+    ['Alimentation', [['nutri','Nutrition','Mes portions, repas et hydratation','M12 8c-8-6-12 8-4 13l4-1 4 1c8-5 4-19-4-13zm0 0c0-4 3-6 6-6'],['cal','Calories','Besoins, objectifs et répartition','M4 20V9h4v11H4zm6 0V4h4v16h-4zm6 0v-7h4v7h-4z']]],
+    ['Accompagnement', [['coach','Coach','Conseils et bilan personnalisé','M4 4h16v13H9l-5 4V4zm4 5h8m-8 4h5']]]
+  ];
+  if(toolSub==='index')return `<h1>Outils</h1><div class="tool-directory">${groups.map(([name,items])=>`<section><h2>${name}</h2><div class="directory-card">${items.map(([k,label,hint,path])=>`<button data-t="tsub" data-v="${k}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg><span><b>${label}</b><small>${hint}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div></section>`).join('')}</div>`;
   const X = window.TOOLS2 || {};
   const body = toolSub === 'cm' ? vCharge() : toolSub === 'cal' ? vCalories() : toolSub === 'al' ? vAllures() : toolSub === 'chrono' ? X.chrono() : toolSub === 'nutri' ? X.nutri() : C().coach();
   const titles = { cm: 'Charge max', cal: 'Calories', al: 'Allures', chrono: 'Chronos', nutri: 'Nutrition', coach: 'Coach' };
-  return `<div class="tool t-${toolSub}"><div class="kicker">Outils</div><h1>${titles[toolSub]}</h1><div class="seg tabs4 scrollseg" style="margin:14px 0">${tabs.map(([k, l]) => `<button class="${toolSub === k ? 'sel' : ''}" data-t="tsub" data-v="${k}">${l}</button>`).join('')}</div>${body}</div>`;
+  return `<div class="tool t-${toolSub}"><button class="section-back" data-t="tsub" data-v="index">‹ Tous les outils</button><h1>${titles[toolSub]}</h1>${body}</div>`;
 };
 AFTER.tools = runAnims;
 VIEWS.toolsGoto = k => { toolSub = k; };

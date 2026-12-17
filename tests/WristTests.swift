@@ -26,6 +26,9 @@ struct WristTests {
         precondition(s.active)
         s.record(WristEvent(owner: "", id: "1", action: "finish"))
         precondition(!s.active && s.plans == [plan])
+        s.record(WristEvent(owner:"",id:"3",action:"start",plan:plan))
+        s.record(WristEvent(owner:"",id:"3",action:"discard"))
+        precondition(!s.active && s.discarded=="3" && s.plans == [plan])
         print("WristTests OK")
     }
 }

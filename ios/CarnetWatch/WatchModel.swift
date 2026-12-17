@@ -88,7 +88,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if s.restEnd != old.restEnd { scheduleHaptics(s) }
         let keeper = WorkoutKeeper.shared
         if s.active && !keeper.running && WKApplication.shared().applicationState == .active { keeper.start(nil) }
-        if !s.active && old.active { keeper.stop(save: true) }
+        if !s.active && old.active { keeper.stop(save: s.discarded != old.workoutID) }
     }
 
     /// 10 s avant : petit tapotement. À la fin : grosse vibration.

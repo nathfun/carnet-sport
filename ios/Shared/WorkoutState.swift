@@ -5,6 +5,7 @@ import Foundation
 struct WorkoutState: Codable, Equatable {
     var active: Bool
     var brief: Brief?
+    var discarded:String?
     var owner, workoutID: String?
     var plans: [WristPlan]?
     var current: WristPlan?
