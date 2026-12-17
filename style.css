@@ -683,7 +683,7 @@ body[data-view=workout] .gm-in .gbody{--body:#e3e5ea;--mz:#cdd1d8;--hot:#e8461b}
 .wkt>div{background:color-mix(in srgb,var(--c) 10%,var(--card));border-radius:14px;padding:10px}.wkt span{font-size:18px}.wkt b{display:block;font-size:24px;font-weight:900;letter-spacing:-.02em;color:var(--c)}.wkt small{font-size:12px;color:var(--mute)}
 .wstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .wd{text-align:center;background:var(--card2);border-radius:12px;padding:6px 0}.wd small{display:block;font-size:11px;font-weight:800;color:var(--mute)}.wd span{display:block;font-size:14px;font-weight:700;min-height:22px;line-height:22px;color:var(--mute)}
-.wd.on{background:color-mix(in srgb,var(--acc) 14%,var(--card))}.wd.on span{font-size:15px}.wd.today{outline:2px solid var(--ink)}
+.wd.on{background:color-mix(in srgb,var(--acc) 14%,var(--card))}.wd.on span{font-size:15px}.wd.is-today{outline:2px solid var(--ink)}
 .lastact .la-h{display:flex;gap:12px;align-items:center}.lastact .la-h b{display:block;font-size:18px}.lastact .la-h small{color:var(--mute);font-size:13px}
 .a-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:color-mix(in srgb,var(--c) 16%,var(--card));flex:none}.a-ic.big{width:48px;height:48px;font-size:24px}
 .la-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.la-k div{background:var(--card2);border-radius:12px;padding:8px 10px}.la-k b{display:block;font-size:20px;font-weight:900}.la-k small{font-size:12px;color:var(--mute)}
@@ -941,23 +941,23 @@ button.danger,#sheet [data-act=abort]{color:#ce392c;background:color-mix(in srgb
 .session-note textarea{margin-top:9px}
 .preferences .trio{align-items:flex-end}
 
-/* Studio — Mes modèles et séance complète */
-:root[data-studio="1"][data-th] body:is([data-view=program],[data-view=workout]){
+/* Studio — navigation, modèles et séance complète */
+:root[data-studio="1"][data-th] body:is([data-view=program],[data-view=workout],[data-view=progress],[data-view=tools],[data-view=me]){
   --bgimg:linear-gradient(145deg,var(--tint),#030303 90%);
   --action:var(--signal);
   --planned:linear-gradient(135deg,color-mix(in srgb,var(--signal) 17%,var(--surface)),var(--surface));
 }
-:root[data-studio="1"]:not([data-palette="1"],[data-palette="2"]) body:is([data-view=program],[data-view=workout]){
+:root[data-studio="1"]:not([data-palette="1"],[data-palette="2"]) body:is([data-view=program],[data-view=workout],[data-view=progress],[data-view=tools],[data-view=me]){
   --tint:#1c1312;--signal:#ff672f;--action:#ff7137;--acc-ink:#ff824c;
   --planned:linear-gradient(135deg,#47291c,#211b19);
 }
-:root[data-studio="1"] body:is([data-view=program],[data-view=workout]) #app{
+:root[data-studio="1"] body:is([data-view=program],[data-view=workout],[data-view=progress],[data-view=tools],[data-view=me]) #app{
   font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
   & :is(h1,h2,b,strong,button){font-weight:600;letter-spacing:-.015em}
-  & .section-head h1{font-size:34px;font-weight:700;letter-spacing:-.035em}
-  & .section-head button.p{background:none;color:var(--acc-ink);padding:0 6px;font-size:16px;min-height:44px}
-  & .main-switch{background:#ffffff16;padding:3px;border-radius:13px}
-  & .main-switch button.sel{background:#ffffff27;color:white;border-radius:10px}
+  & h1{font-size:34px;font-weight:700;letter-spacing:-.035em}
+  & :is(.section-head button.p,.progress-head button){background:none;color:var(--acc-ink);padding:0 6px;font-size:16px;min-height:44px}
+  & :is(.main-switch,.profile-switch){background:#ffffff16;padding:3px;border-radius:13px}
+  & :is(.main-switch,.profile-switch) button.sel{background:#ffffff27;color:white;border-radius:10px}
   & .model-tile{background:#ffffff10;border-color:#ffffff14;border-radius:23px}
   & .model-tile.planned{background:var(--planned);border-color:color-mix(in srgb,var(--action) 28%,transparent)}
   & .model-tile .mc-body{background:transparent}
@@ -982,4 +982,45 @@ button.danger,#sheet [data-act=abort]{color:#ce392c;background:color-mix(in srgb
   & .gym .gin input:focus{outline:2px solid var(--action)}
   & .gym .gset.now .gck{background:var(--action);border-radius:24px}
   & .gym .gnext{background:var(--card2)}
+}
+
+:root[data-studio="1"] body:is([data-view=progress],[data-view=tools],[data-view=me]) #app{
+  & :is(.directory-card,.preferences,.jgrid2>.tcard){
+    border:1px solid #ffffff14;border-radius:23px;background:#ffffff10;box-shadow:none
+  }
+  & .directory-card button{min-height:70px;gap:15px}
+  & .directory-card button+button{border-color:#ffffff12}
+  & .directory-card button:active{background:#ffffff0d}
+  & .directory-card small{font-size:13px;font-weight:400}
+  & .tool-directory h2{color:#d0ccca;font-size:15px;font-weight:600;margin-left:12px}
+  & .tool-directory section{margin-top:20px}
+  & .progress-head button{border:none}
+  & .progress-head{gap:6px;flex-wrap:wrap}
+  & .progress-links button{background:#ffffff0d;border-color:transparent;border-radius:20px}
+  & .weekcard .wkt{gap:0;margin:18px 0}
+  & .wkt>div{background:none;text-align:center;padding:0 3px;border-radius:0}
+  & .wkt>div+div{border-left:1px solid var(--line)}
+  & .wkt span,& .preferences .au-sports span{display:none}
+  & .wkt b{font-size:26px;font-weight:700;color:var(--ink)}
+  & .wkt small{display:block;font-size:12px;line-height:1.35}
+  & .wd{background:none;padding:7px 0}
+  & .wd.on{background:#ffffff0d}
+  & .wd span{overflow-wrap:anywhere}
+  & .wd.is-today{outline:0;background:var(--action)}
+  & .wd.is-today :is(span,small){color:#15110e}
+  & .week-actions{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}
+  & .profile-switch{border:none;gap:2px}
+  & .profile-switch button{flex:1 0 auto;font-size:clamp(12px,3.4vw,15px);padding:0 4px;min-height:40px}
+  & button.native-settings{justify-content:space-between;padding:14px 16px;background:#ffffff10;color:var(--acc-ink);border-radius:18px;text-align:left}
+  & button.native-settings::after{content:'›';font-size:21px}
+  & .preferences .sec{font-weight:600}
+  & .preferences .au-sports{gap:6px;margin-bottom:16px}
+  & .preferences .au-sports button{min-height:44px;font-size:14px;border:1px solid var(--line);background:#ffffff09;padding:0 2px;border-radius:22px}
+  & .preferences .au-sports button.sel{background:color-mix(in srgb,var(--action) 14%,transparent);color:var(--acc-ink);border-color:transparent}
+  & .preferences .au-sports button.sel::before{content:'✓';margin-right:4px}
+  & .preferences .au-sports button{flex-direction:row;gap:0}
+  & .preferences label:not(.btn){display:block}
+  & .preferences :is(input:not([type=checkbox]),select){margin-top:6px;background:#ffffff0d;border-color:#ffffff12}
+  & .preferences :is(input,select):focus{outline:2px solid var(--action)}
+  & :is(.jgrid2,.preferences) button.p{border-radius:24px;background:var(--action)}
 }

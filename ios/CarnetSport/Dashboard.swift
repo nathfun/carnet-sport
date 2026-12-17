@@ -64,12 +64,13 @@ struct PhoneRoot: View {
     @AppStorage("routineSeen") private var seen=false
     private var accent: Color { [Color(red:1,green:0.36,blue:0.13),Color.mint,Color.yellow][theme] }
     private var base: Color { [Color(red:0.11,green:0.075,blue:0.07),Color(red:0.025,green:0.12,blue:0.14),Color(white:0.055)][theme] }
+    private var backdrop: LinearGradient { LinearGradient(colors:[base,.black],startPoint:.topLeading,endPoint:.bottomTrailing) }
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
             if let d = model.dashboard, d.view == "home" || (d.view == "workout" && model.session.current != nil && (compact || model.session.indoor)) {
                 ZStack {
-                    LinearGradient(colors:[base,.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
+                    backdrop.ignoresSafeArea()
                     if d.view == "home" { home(d) }
                     else { TrainingScreen(s:model.session,d:d,accent:accent) }
                 }
@@ -90,7 +91,7 @@ struct PhoneRoot: View {
 
             }
         }
-        .sheet(isPresented:$model.openSettings) { Connections(theme:$theme).preferredColorScheme(.dark) }
+        .sheet(isPresented:$model.openSettings) { Connections(theme:$theme, accent:accent, backdrop:backdrop).preferredColorScheme(.dark) }
         .onChange(of:theme) { _, value in model.command("palette",String(value)) }
         .onChange(of:model.dashboard?.view) { _,v in if v != "home" { choosing=false } }
     }

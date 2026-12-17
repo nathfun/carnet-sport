@@ -78,7 +78,7 @@ VIEWS.me = () => {
   const tabs = [['profil','Profil'],['corps', 'Progrès'], ['apparence', 'Apparence'], ['reglages', 'Réglages']];
   const body = meSub === 'profil' ? (window.SOCIAL?.profileCard()||'<p>Profil local</p>') : meSub === 'corps' ? vCorps() : meSub === 'apparence' ? vApparence() : C().settingsHtml();
   setTimeout(() => window.SOCIAL && window.SOCIAL.refreshMe(), 0);
-  return `<h1>Moi</h1><div class="seg scrollseg" style="margin:10px 0 14px">${tabs.map(([k, l]) => `<button class="${meSub === k ? 'sel' : ''}" data-m="sub" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
+  return `<h1>Moi</h1><div class="seg scrollseg profile-switch" style="margin:10px 0 14px">${tabs.map(([k, l]) => `<button class="${meSub === k ? 'sel' : ''}" data-m="sub" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
 };
 VIEWS.meGoto = k => { meSub = k; };
 

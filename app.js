@@ -577,9 +577,9 @@ function saveAct() {
 function settingsSheet() { go('me'); window.VIEWS.meGoto('reglages'); render(); }
 function settingsInner() {
   const sp = window.PROFILE.sports();
-  return (`${window.NATIVE?.on?'<button class="p wide" data-pref-native>Réglages iPhone et Apple Watch</button>':''}<div class="tcard preferences">
+  return (`${window.NATIVE?.on?'<button class="p wide native-settings" data-pref-native>Réglages iPhone et Apple Watch</button>':''}<div class="tcard preferences">
   <div class="sec" style="margin-top:0">Mon profil sportif</div>
-  <div class="au-sports">${[['gym', '🏋️', 'Muscu'], ['run', '🏃', 'Course'], ['bike', '🚴', 'Vélo']].map(([k, i, l]) => `<button class="${sp.includes(k) ? 'sel' : ''}" data-act="sport" data-v="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
+  <div class="au-sports">${[['gym', '🏋️', 'Muscu'], ['run', '🏃', 'Course'], ['bike', '🚴', 'Vélo']].map(([k, i, l]) => `<button class="${sp.includes(k) ? 'sel' : ''}" aria-pressed="${sp.includes(k)}" data-act="sport" data-v="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
   <div class="trio" style="margin-top:6px">${sp.includes('run') ? `<label>Objectif d'allure (min/km)<input data-prof="goalPace" value="${S.set.goalPace ? mmP(+S.set.goalPace) : ''}" placeholder="ex. 5:30"></label>` : ''}<label>FC max (bpm)<input data-prof="fcmax" inputmode="numeric" value="${S.set.fcmax || ''}" placeholder="${window.PROFILE.fcmax()} (estimée)"></label></div>
   <label style="margin-top:8px">Mes objectifs (pour les conseils et Claude)<input data-prof="obj" value="${esc(S.set.obj || '')}" placeholder="ex. me remettre en forme"></label>
   <label style="margin-top:8px">Ma salle<input data-prof="gym" value="${esc(S.set.gym || '')}" placeholder="facultatif"></label>

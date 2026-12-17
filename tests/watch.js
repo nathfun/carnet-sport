@@ -116,6 +116,8 @@
   assert(!s.draft && s.log.length===total,'Abandon sans enregistrer');
   send({op:'settings'});
   assert(document.querySelector('#prefs-account') && document.querySelector('#prefs-backup'),'Réglages');
+  assert(document.querySelector('.profile-switch .sel')?.dataset.v==='reglages','Accès aux réglages');
+  assert(document.querySelectorAll('.preferences [aria-pressed=true]').length===window.PROFILE.sports().length,'Sports sélectionnés');
   send({op:'view',value:'program'});
   assert(document.querySelector('.model-stack') && document.querySelector('.main-switch .sel').textContent==='Mes modèles','Priorité modèles');
   click('[data-pl="sub"][data-v="cal"]');
@@ -132,6 +134,7 @@
     click('.section-back');
   }
   send({op:'view',value:'progress'});
+  assert(document.querySelectorAll('.wstrip .wd').length===7 && document.querySelectorAll('.wd.is-today').length===1,'Semaine du journal');
   click('[data-jr="tab"][data-v="chiffres"]');
   for(const key of ['exos','badges']){
     click('[data-jr="tab"][data-v="'+key+'"]');

@@ -20,6 +20,8 @@ struct TrainingShortcuts: AppShortcutsProvider {
 
 struct Connections: View {
     @Binding var theme: Int
+    let accent: Color
+    let backdrop: LinearGradient
     @Environment(\.dismiss) var dismiss
     @ObservedObject var model = PhoneUI.shared
     @AppStorage("compactWorkout") var compact=false
@@ -36,10 +38,11 @@ struct Connections: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Entraînement") {
+                Section {
                     Button { routine=true } label: { Label("Configurer ma semaine",systemImage:"calendar") }
                     Button { dismiss(); model.command("settings") } label: { Label("Profil sportif, repos et objectifs",systemImage:"figure.strengthtraining.traditional") }
                     Toggle("Mode salle simplifié",isOn:$compact)
+                } header: { Text("Entraînement") } footer: {
                     Text(compact ? "Une série à la fois. Désactive cette option pour retrouver le tableau complet." : "Tableau complet, démonstrations, historique, techniques et supersets.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Ambiance") {
@@ -84,10 +87,13 @@ struct Connections: View {
                     Button { dismiss();model.command("settings","account") } label:{Label("Compte, synchronisation et Strava",systemImage:"person.crop.circle")}
                     Button { dismiss();model.command("settings","backup") } label:{Label("Sauvegarde et import",systemImage:"externaldrive")}
                 }
-            }.scrollContentBackground(.hidden).background(Color(red:0.065,green:0.063,blue:0.072))
-            .tint([Color.orange,Color.mint,Color.yellow][theme])
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(backdrop.ignoresSafeArea())
+            .environment(\.defaultMinListRowHeight, 48)
             .sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Réglages").toolbar { Button("OK"){dismiss()} }
-        }
+        }.tint(accent)
     }
     private func reminder(_ id:String,_ days:Int,_ text:String) {
         let center=UNUserNotificationCenter.current()
