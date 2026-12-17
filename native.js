@@ -38,7 +38,7 @@ function reminders() {
     const day = new Date(y, m, d + k), ps = k === 0 ? (V.plannedToday ? V.plannedToday() : []) : V.plansAll(day.getTime());
     if (k === 0 && S.draft) continue;
     ps.forEach((p, i) => {
-      const [hh, mm] = HOURS[p.moment] || [17, 0], at = new Date(y, m, d + k, hh - 1, mm).getTime();
+      const [hh, mm] = HOURS[p.moment] || [17, 0], at = new Date(y, m, d + k, (p.hour ?? hh) - 1, p.hour==null ? mm : 0).getTime();
       if (at < Date.now() + 60e3) return;
       const name = p.kind === 'muscu' ? ((S.program.find(x => x.id === p.sid) || {}).name || 'Séance') : (p.name || (p.kind === 'run' ? 'Course à pied' : 'Vélo'));
       const ic = p.kind === 'muscu' ? '💪' : p.kind === 'run' ? '🏃' : '🚴';
@@ -49,6 +49,152 @@ function reminders() {
   const goal = S.set.goal || 1, wk = window.weekCountNow ? window.weekCountNow() : goal, sat = new Date(y, m, d + ((6 - now.getDay() + 7) % 7), 10, 0);
   if (wk < goal && now.getDay() !== 0 && sat.getTime() > Date.now()) out.push({ id: 'flame', at: sat.getTime(), title: '🔥 Ta flamme est en danger', body: `Encore ${goal - wk} séance${goal - wk > 1 ? 's' : ''} avant dimanche pour la garder.` });
   return out;
+}
+
+let screenKey = '', classic = false, brief;
+function dashboard() {
+  const c = C(), S = c.S(), d = S.draft, now = new Date();
+  const view = document.body?.dataset?.view || '';
+  if (view === 'auth') return {view, week:0, goal:1, flame:0, volume:0, agenda:[], recent:[], planned:''};
+  const agenda = [];
+  for (let i=0; i<14; i++) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate()+i);
+    for (const p of (i ? window.VIEWS.plansAll(+day) : window.VIEWS.plannedToday())) {
+      const plan = S.program.find(x=>x.id===p.sid);
+      if (p.kind !== 'muscu' || !plan) continue;
+      const at = new Date(day); at.setHours(p.hour ?? ({matin:8,midi:12,apm:17,soir:19})[p.moment] ?? 17);
+      agenda.push({name:plan.name,sid:String(plan.id),at:+at,today:!i});
+    }
+  }
+  const start = new Date(now); start.setDate(now.getDate()-(now.getDay()+6)%7); start.setHours(0,0,0,0);
+  const recent = [...S.log].sort((a,b)=>b.start-a.start).slice(0,6).map(l=>({id:String(l.id),name:l.name||'Séance',at:+l.start,volume:Math.round(l.vol||0),km:+l.km||0}));
+  const current=d?.ex[d.cur], history=current ? c.lastSets(current.id)?.filter(x=>x.t!=='e') : null;
+  const previous=history?.map(x=>(x.kg?Number(x.kg)+' kg × ':'')+x.r).join('   ·   ');
+  return {previous,view:classic || document.querySelector('.endscreen') || d?.back || (view==='workout' && !d?.ex.length) ? 'classic' : view,
+    week:window.weekCountNow?.()||0,goal:+S.set.goal||1,flame:c.streak?.().n||0,
+    volume:Math.round(S.log.filter(l=>l.start>=+start).reduce((a,l)=>a+(+l.vol||0),0)),
+    agenda,recent,planned:agenda.find(x=>x.today)?.sid||'',bpm:d?.pulse?.at(-1)?.[0]>Date.now()-30000?d.pulse.at(-1)[1]:0,
+    kcal:d?.activeKcal||0,pr:current?.sets.some(s=>s.pr)||false};
+}
+function refreshScreen() {
+  if (!on || !C() || !window.VIEWS?.plannedToday) return;
+  const screen=dashboard(), key=JSON.stringify(screen);
+  const slot=screen.agenda[0];
+  brief={next:slot?.name||'Mes séances',at:slot?.at,flame:screen.flame,volume:screen.volume};
+  if (key!==screenKey) { screenKey=key; post('screen',{screen}); }
+}
+function indoorFinish(d,end,distance) {
+  const c=C(),S=c.S(),kind=d.sid==='indoor-run'?'run':'bike';
+  const km=Math.max(0,Number(distance)||0),sec=Math.max(1,Math.round((end-d.start)/1000));
+  const l={id:d.id,name:d.name,kind,km,sec,start:d.start,end,ex:[],elev:0,vol:0,hide:true,src:'indoor',pulse:d.pulse||[],activeKcal:d.activeKcal};
+  if(km && kind==='run') l.pace=Math.round(sec/km);
+  if(km && kind==='bike') l.kmh=Math.round(km*36000/sec)/10;
+  if(l.pulse.length) l.hr=Math.round(l.pulse.reduce((n,x)=>n+x[1],0)/l.pulse.length);
+  S.log.push(l); S.draft=null; c.save(); c.go('progress');
+}
+
+function command(m) {
+  const c=C(), S=c.S(), d=S.draft;
+  if (!c || window.AUTH?.gate()) return;
+  if(m.op==='setup') {
+    const days=m.days.filter(n=>Number.isInteger(n)&&n>=0&&n<=6);
+    if(!days.length || !['prise','maintien','perte'].includes(m.value)) return;
+    S.set.goal=days.length;
+    S.tools ||= {}; S.tools.cal ||= {}; S.tools.cal.goal=m.value;
+    S.plans=(S.plans||[]).filter(p=>!p.quickSetup);
+    const templates=S.program.filter(p=>p.kind!=='pr'&&p.ex?.length);
+    if(templates.length) days.forEach((n,i)=>{
+      S.plans.push({id:'routine_'+n,kind:'muscu',sid:templates[i%templates.length].id,name:'',days:[n],repeat:'week',from:new Date().setHours(0,0,0,0),moment:m.hour<11?'matin':m.hour<14?'midi':m.hour<18?'apm':'soir',hour:m.hour,quickSetup:true});
+    });
+    c.save(); c.render(); sync(); return;
+  }
+  if (m.op==='classic') { classic=true; refreshScreen(); return; }
+  classic=false;
+  if (m.op==='start') {
+    const p=S.program.find(x=>String(x.id)===m.value);
+    if (p && !d) c.start(p.id); else if(d) c.go('workout');
+  } else if (m.op==='view') c.go(m.value);
+  else if (m.op==='detail') { window.VIEWS.anaOpen(m.value); c.go('ana'); }
+  else if (m.op==='nutrition') press({act:'tool',k:'nutri'});
+  else if (m.op==='body') { window.VIEWS.meGoto('corps'); c.go('me'); }
+  else if (m.op==='settings') { window.VIEWS.meGoto('reglages'); c.go('me'); }
+  else if (d && d.id===m.id && d.cur===m.index) {
+    const cur=d.ex[d.cur], row=cur.sets[m.row];
+    if(m.op==='validate' && row && !row.ok && cur.n===m.name) {
+      row.kg=m.kg; row.r=m.reps;
+      press({act:'ck',j:String(m.row)});
+      post('feedback',{record:!!row.pr});
+    } else if (m.op==='finish' && ['indoor-run','indoor-bike'].includes(d.sid)) indoorFinish(d,Date.now(),m.kg);
+    else if (m.op==='finish') c.finish();
+    else if (m.op==='edit' && row?.ok && cur.n===m.name) {
+      row.kg=m.kg; row.r=m.reps;
+      const best=c.REC().get(cur.id);
+      row.pr=!!(best && row.t!=='e' && Number(row.kg)>best.kg);
+      c.save(); c.render(); post('feedback',{record:row.pr});
+    }
+    else if (['gprev','gnext','plus15','stoprest','addset','skip'].includes(m.op)) press({act:m.op});
+  }
+  sync();
+}
+document.addEventListener('click',ev=>{
+  if (ev.target.closest('[data-view]')) { classic=false; queueMicrotask(refreshScreen); }
+});
+
+async function health({entries,weights,owner}) {
+  const c=C(), S=c.S();
+  if (String(S._owner||'')!==owner || window.AUTH?.gate()) return;
+  let added=0, measured=0, failed=0;
+  try {
+    await c.media.ready();
+    for (const a of entries) {
+      if (c.S()!==S || String(S._owner||'')!==owner) return;
+      if (S._ldel?.includes(a.id) || S.log.some(l=>l.id===a.id || (l.kind===a.kind && Math.abs(l.start-a.start)<120000))) continue;
+      const run=a.kind==='run', name=run?'Course à pied':'Vélo', km=Math.round(a.dist/10)/100;
+      const rates=a.beats.map(b=>b[1]).filter(h=>h>0);
+      const entry={id:a.id,start:a.start,end:a.end,kind:a.kind,km,sec:Math.round(a.sec),name,vol:0,ex:[],hide:true,
+        src:'health',health:true,elev:Math.round(a.elev),activeKcal:Math.round(a.cal)};
+      if (rates.length) {
+        entry.hr=Math.round(rates.reduce((x,y)=>x+y,0)/rates.length);
+        entry.hrMax=Math.round(Math.max(...rates));
+        entry.pulse=a.beats.map(([t,h])=>[t,Math.round(h),0]);
+      }
+      let detail;
+      if (a.coords.length>=10) {
+        let j=0;
+        const pts=a.coords.sort((x,y)=>x[0]-y[0]).map(([t,lat,lon,ele])=>{
+          while (j+1<a.beats.length && a.beats[j+1][0]<=t) j++;
+          const sample=a.beats[j];
+          return {t,lat,lon,ele,hr:sample && Math.abs(sample[0]-t)<20000 ? sample[1] : 0};
+        });
+        try { detail=window.FILEIMP.build({pts,type:run?'running':'cycling',sess:{asc:a.elev,cal:a.cal}},name).detail; } catch (_) {}
+      }
+      if (detail) {
+        Object.assign(detail,{id:a.id,name,moving:entry.sec,hrAvg:entry.hr,hrMax:entry.hrMax});
+        const ok=await c.media.tx(st=>st.add({ex:'act:'+a.id,blob:new Blob([JSON.stringify(detail)],{type:'application/json'}),type:'application/json',t:Date.now()}));
+        if(ok) entry.src='file'; else failed++;
+        if(!entry.km) entry.km=Math.round(detail.dist/10)/100;
+        if(!entry.elev) entry.elev=detail.elev;
+      }
+      if(entry.km && a.sec) {
+        if(run) entry.pace=Math.round(a.sec/entry.km);
+        else entry.kmh=Math.round(entry.km*36000/a.sec)/10;
+      }
+      S.log.push(entry); added++;
+    }
+    const ws=S.body.weights ||= [];
+    for (const w of weights) if(w.kg>0 && !ws.some(x=>Math.abs(x.t-w.t)<1000)) {
+      ws.push({t:w.t,kg:Math.round(w.kg*100)/100,health:true}); measured++;
+    }
+    if(measured && ws.some(w=>w.health)) {
+      for(let i=ws.length-1;i>=0;i--) if(ws[i].initial) ws.splice(i,1);
+    }
+    if(added||measured) {
+      ws.sort((a,b)=>a.t-b.t); S.log.sort((a,b)=>a.start-b.start);
+      if(!c.save()) throw Error('Espace de stockage insuffisant');
+      if(!S.draft) c.render();
+    }
+    post('importResult',{message:added+' sortie(s) et '+measured+' pesée(s) ajoutées.'+(failed?' Certains tracés n’ont pas pu être enregistrés.':'')});
+  } catch(e) { post('importResult',{message:'Import interrompu. '+e.message}); }
 }
 
 function compact(p, live) {
@@ -69,14 +215,19 @@ let signature, plans, sequence = 0;
 function wristState() {
   if (window.AUTH?.gate()) return {active:false,plans:[]};
   const S = C().S(), d = S.draft;
-  const sig = JSON.stringify([S._owner, S.program, S.log.at(-1)?.id, S.set.exRest, S.log.length]);
+  const sig = JSON.stringify([S._owner, S.program, S.log.at(-1)?.id, S.set.exRest, S.log.length,S.log.at(-1)?.vol]);
   if (sig !== signature) {
     plans = S.program.filter(p => p.ex?.length).map(p => compact({...p, ex:p.ex.map(C().prepareExercise(p))}, false));
     signature = sig;
   }
   const state = snapshot();
+  if (state.active && d.ex[d.cur]) {
+    const e=d.ex[d.cur], row=e.sets.find(x=>!x.ok);
+    if(row) state.reps=String(parseInt(row.r || row.hint || e.reps) || 10);
+  }
   state.owner = String(S._owner || '');
   state.plans = plans;
+  state.brief=brief;
   if (state.active) {
     state.workoutID = d.id;
     state.current = compact(d, true);
@@ -100,10 +251,31 @@ function receive(events) {
     let d = S.draft;
     const logged = S.log.find(l => l.id === m.id);
     if (logged) {
-      if (m.action === 'pulse' && m.at <= logged.end) addPulse(logged, m);
+      // Un lot en retard peut contenir des séries déjà faites avant la fin sur iPhone.
+      if(m.action==='validate' && logged.watchLayout && m.at<=logged.end) {
+        const layout=logged.watchLayout[m.index];
+        if(layout && layout.n===m.exercise && Number.isInteger(m.row) && m.row>=0 && m.row<layout.types.length) {
+          let e=logged.ex.find(x=>x.watchIndex===m.index);
+          if(!e) {
+            e={id:layout.id,n:layout.n,watchIndex:m.index,sets:[]};
+            logged.ex.push(e); logged.ex.sort((x,y)=>x.watchIndex-y.watchIndex);
+          }
+          if(!e.sets.some(s=>s.watchRow===m.row)) {
+            const row={watchRow:m.row,kg:Number(m.kg)||0,r:parseInt(m.reps)||0,t:layout.types[m.row]};
+            e.sets.push(row); e.sets.sort((x,y)=>x.watchRow-y.watchRow);
+            if(row.t!=='e') logged.vol+=row.kg*row.r;
+            c.refreshRec(); redraw=true;
+          }
+        }
+      }
+      if (m.action === 'pulse' && m.at <= logged.end) {
+        addPulse(logged,m);
+        if(m.kcal) logged.activeKcal=Math.max(m.kcal,logged.activeKcal||0);
+      }
       ack.push(m.key);
       continue;
     }
+    if(S._ldel?.includes(m.id)) { ack.push(m.key); continue; }
     if (m.action === 'start' && !d && m.plan?.ex.length) {
       const p = m.plan;
       d = S.draft = {id:m.id, name:p.name, sid:p.sid, start:m.at, cur:0, rest:null, note:'', back:false,
@@ -117,6 +289,7 @@ function receive(events) {
       continue;
     }
     if (m.action === 'pulse') {
+      if (m.kcal) d.activeKcal=Math.max(m.kcal,d.activeKcal||0);
       addPulse(d,m);
       ack.push(m.key);
       continue;
@@ -141,8 +314,8 @@ function receive(events) {
     ack.push(m.key);
     redraw = true;
     if (m.action === 'finish') {
-      d.watchEnd = m.at;
-      c.finish();
+      if(['indoor-run','indoor-bike'].includes(d.sid)) indoorFinish(d,m.at,m.kg);
+      else { d.watchEnd = m.at; c.finish(); }
       started = redraw = false;
     }
   }
@@ -157,7 +330,11 @@ function receive(events) {
 function addPulse(d,m) {
   if (!(m.bpm > 0 && m.bpm < 300)) return;
   d.pulse ||= [];
-  if (!d.pulse.some(x => x[0] === m.at)) d.pulse.push([m.at,m.bpm,m.index]);
+  if (!d.pulse.some(x => x[0] === m.at)) {
+    const late=d.pulse.at(-1)?.[0]>m.at;
+    d.pulse.push([m.at,m.bpm,m.index]);
+    if(late) d.pulse.sort((a,b)=>a[0]-b[0]);
+  }
 }
 function cardio(l) {
   if (!l.pulse?.length) return '';
@@ -172,7 +349,7 @@ function cardio(l) {
       Math.round(300*(t-l.start)/Math.max(1,l.end-l.start)) + ' ' + (66-Math.round(60*(h-low)/Math.max(1,high-low)));
   }).join(' ');
   return `<section class="tcard"><b>♥ Cardio · Apple Watch</b>
-    <p>Moyenne ${avg(rates)} bpm · Pic ${high} bpm</p>
+    <p>Moyenne ${avg(rates)} bpm · Pic ${high} bpm${l.activeKcal?' · '+Number(l.activeKcal)+' kcal actives':''}</p>
     <svg viewBox="0 0 300 72" width="100%" aria-label="Fréquence cardiaque pendant la séance"><path d="${path}" fill="none" stroke="#ff5747" stroke-width="2"/></svg>
     <p class="tiny">Temps estimé par zone · ${secs.map((n,i)=>'Z'+(i+1)+' '+Math.floor(n/60)+'m '+Math.floor(n%60)+'s').join(' · ')}</p>
     ${(l.ex||[]).map(e => {
@@ -184,6 +361,7 @@ function cardio(l) {
 let lastState = '', lastRem = '', remAt = 0;
 function sync() {
   if (!on || !C()) return;
+  refreshScreen();
   const s = JSON.stringify(wristState());
   if (s !== lastState) { lastState = s; transmit(JSON.parse(s)); }
   const S = C().S(), sig = JSON.stringify([S.plans, S.program.map(p => p.id + p.name), S.log.length, !!S.draft, S.set.goal, new Date().toDateString()]);
@@ -200,7 +378,7 @@ function action(id, a) {
   const D = C() && C().S().draft;
   if (D) {
     const cur = D.ex[D.cur];
-    if (a === 'validate') { const j = cur ? cur.sets.findIndex(s => !s.ok) : -1; if (j >= 0) press({ act: 'ck', j: String(j) }); }
+    if (a === 'validate' && !['indoor-run','indoor-bike'].includes(D.sid)) { const j = cur ? cur.sets.findIndex(s => !s.ok) : -1; if (j >= 0) press({ act: 'ck', j: String(j) }); }
     else if (a === 'plus15') press({ act: 'plus15' });
     else if (a === 'skipRest') press({ act: 'stoprest' });
   }
@@ -219,7 +397,7 @@ document.addEventListener('click', e => {
 });
 
 window.NATIVE = { on, sync, action, html, cardio };
-window.CARNET_NATIVE = { action, receive };
+window.CARNET_NATIVE = { action, receive, command, health };
 if (on) {
   document.documentElement.classList.add('native');
   const ready = () => { if (!window.CARNET) return setTimeout(ready, 200); post('ready', {}); sync(); };

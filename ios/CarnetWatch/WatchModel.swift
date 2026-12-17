@@ -53,12 +53,12 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         WKInterfaceDevice.current().play(.click)
     }
 
-    func pulse(_ value: Double) {
+    func pulse(_ value: Double,kcal:Double?) {
         let now = Date().timeIntervalSince1970
         guard let id = state.workoutID, value > 0, now - lastPulse >= 5 else { return }
         lastPulse = now
         enqueue(WristEvent(owner: state.owner ?? "", id: id, action: "pulse",
-                           index: (state.exIndex ?? 1) - 1, bpm: Int(value.rounded())))
+                           index: (state.exIndex ?? 1) - 1, bpm: Int(value.rounded()), kcal:kcal.map { Int($0.rounded()) }))
     }
 
     private func enqueue(_ event: WristEvent) {
@@ -109,10 +109,13 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     private func receive(_ m: [String: Any]) {
-        guard let d = m["state"] as? Data, let s = WorkoutState.decode(d) else { return }
+        var data=m["state"] as? Data
+        if let packed=m["compressed"] as? NSData {data=(try? packed.decompressed(using:.lzfse)) as Data?}
+        guard let d=data,let s=WorkoutState.decode(d) else{return}
         DispatchQueue.main.async {
             guard let sent = s.sentAt, sent > self.stamp else { return }
             self.stamp = sent
+            Brief.publish(s.brief)
             let ack = Set(s.confirmed ?? [])
             self.queue.removeAll { ack.contains($0.key) }
             if self.queue.isEmpty {

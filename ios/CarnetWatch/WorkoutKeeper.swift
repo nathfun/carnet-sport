@@ -21,6 +21,10 @@ final class WorkoutKeeper: NSObject, ObservableObject, HKWorkoutSessionDelegate,
     func start(_ cfg: HKWorkoutConfiguration?) {
         guard session == nil, HKHealthStore.isHealthDataAvailable() else { return }
         let c = cfg ?? Self.strength
+        if let sid=WatchModel.shared.state.current?.sid {
+            if sid=="indoor-run" { c.activityType = .running }
+            if sid=="indoor-bike" { c.activityType = .cycling }
+        }
         Task { @MainActor in
             let share: Set<HKSampleType> = [HKObjectType.workoutType()]
             let read: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
@@ -73,6 +77,7 @@ final class WorkoutKeeper: NSObject, ObservableObject, HKWorkoutSessionDelegate,
         let hr = HKQuantityType(.heartRate)
         guard collectedTypes.contains(hr), let q = workoutBuilder.statistics(for: hr)?.mostRecentQuantity() else { return }
         let bpm = q.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
-        DispatchQueue.main.async { self.heartRate = bpm; WatchModel.shared.pulse(bpm) }
+        let energy = workoutBuilder.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie())
+        DispatchQueue.main.async { self.heartRate = bpm; WatchModel.shared.pulse(bpm,kcal:energy) }
     }
 }

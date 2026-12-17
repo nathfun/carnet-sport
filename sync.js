@@ -53,7 +53,8 @@ function merge(S, R) {
       for (const l of older) if (l && l.id) by.set(l.id, l);
       for (const l of newer) if (l && l.id) by.set(l.id, l);
       for (const id of ldel) by.delete(id);
-      out.log = [...by.values()].sort((a, b) => a.start - b.start);
+      const healthEntries = [...by.values()].filter(l=>l.health);
+      out.log = [...by.values()].filter(l=>l.src!=='strava' || !healthEntries.some(h=>h.kind===l.kind && Math.abs(l.start-h.start)<120000)).sort((a, b) => a.start - b.start);
       mt.log = Math.max(lt, rt);
     } else if (k === 'badges') { const a = S.badges || {}, b = R.badges || {}; out.badges = {}; for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) out.badges[id] = (id in a && id in b && typeof a[id] === 'number' && typeof b[id] === 'number') ? Math.min(a[id], b[id]) : (id in a ? a[id] : b[id]); mt.badges = Math.max(lt, rt); }
     else if (!(k in R)) out[k] = S[k];
@@ -92,7 +93,7 @@ async function syncMedia(S) {
   for (const r of remote) if (del.has(r.uid) && !r.shared) await api('/media/' + r.uid, { method: 'DELETE' });
   // envois
   for (const m of local) {
-    if (m.shared || del.has(m.uid) || rset.has(m.uid)) continue;
+    if (m.ex==='body' || m.private || m.shared || del.has(m.uid) || rset.has(m.uid)) continue;
     if (m.blob.size > 24 * 1024 * 1024) { skipped++; continue; }
     const r = await api('/media/' + m.uid, { method: 'PUT', body: m.blob, headers: { 'Content-Type': m.type || m.blob.type || 'application/octet-stream', 'X-Ex': encodeURIComponent(m.ex), 'X-T': String(m.t || '') } });
     if (r.ok) up++;

@@ -1,3 +1,5 @@
+> Pour la nouvelle version, voir [le guide de prise en main](PARCOURS.md).
+
 # Carnet Test · séance Apple Watch
 
 Cette version utilise un identifiant distinct sur chaque appareil et embarque l’interface web modifiée. Les programmes de départ sont ceux du dépôt. L’historique de la V1 reste séparé. Pour l’essai, reste en mode local, sans connecter de compte. Les entraînements de test ne sont pas sauvegardés dans Forme.

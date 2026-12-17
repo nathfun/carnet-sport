@@ -39,7 +39,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
 if (!S || !Array.isArray(S.program)) S = { progV: 2, program: [...defaultProgram(), prSession()], lib: [], log: [], draft: null, badges: {}, set: { spotify: '', goal: 1, exRest: 180 } };
 S.set = { spotify: '', goal: 1, exRest: 180, ...S.set }; S.lib = S.lib || []; S.badges = S.badges || {}; S.guides = S.guides || {};
 S.set.theme = S.set.theme || 'chrono';
-if (!S.body) S.body = { h: (S.cal && S.cal.h) || 176, birth: new Date().getFullYear() - ((S.cal && S.cal.age) || 20), weights: [{ t: Date.now(), kg: (S.cal && S.cal.w) || 67 }], meas: [] };
+if (!S.body) S.body = { h: (S.cal && S.cal.h) || 176, birth: new Date().getFullYear() - ((S.cal && S.cal.age) || 20), weights: [{ t: Date.now(), kg: (S.cal && S.cal.w) || 67, initial: !S.cal?.w }], meas: [] };
 const body = () => { const ws = S.body.weights || []; return { h: S.body.h || 176, age: new Date().getFullYear() - (S.body.birth || 2006), w: ws.length ? ws[ws.length - 1].kg : 67 }; };
 /* profil de la personne connectée (objectifs, zones, sports) */
 const mmP = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0');
@@ -421,14 +421,20 @@ document.addEventListener('touchend', e => { if (sx === null) return; const dx =
 const nextTodo = D => { for (let k = 1; k <= D.ex.length; k++) { const i = (D.cur + k) % D.ex.length; if (D.ex[i].state === 'todo') return i; } return -1; };
 function finish() {
   const D = S.draft; if (!D) return;
-  const ex = D.ex.map((e,watchIndex) => ({ watchIndex, id: e.id, n: e.n, sets: e.sets.filter(s => s.ok).map(s => ({ kg: num(s.kg), r: parseInt(s.r) || 0, ...(s.t ? { t: s.t } : {}), ...(s.t === 'd' && (s.drops || []).some(p => num(p.kg) || parseInt(p.r)) ? { d: s.drops.filter(p => num(p.kg) || parseInt(p.r)).map(p => ({ kg: num(p.kg), r: parseInt(p.r) || 0 })) } : {}) })) })).filter(e => e.sets.length);
+  const ex = D.ex.map((e,watchIndex) => ({ watchIndex, id: e.id, n: e.n, sets: e.sets.map((s,watchRow)=>({...s,watchRow})).filter(s => s.ok).map(s => ({ watchRow:s.watchRow, kg: num(s.kg), r: parseInt(s.r) || 0, ...(s.t ? { t: s.t } : {}), ...(s.t === 'd' && (s.drops || []).some(p => num(p.kg) || parseInt(p.r)) ? { d: s.drops.filter(p => num(p.kg) || parseInt(p.r)).map(p => ({ kg: num(p.kg), r: parseInt(p.r) || 0 })) } : {}) })) })).filter(e => e.sets.length);
   const prs = ex.filter(e => { const R = REC.get(e.id); const m = Math.max(0, ...e.sets.filter(s => s.t !== 'e').map(s => s.kg)); return R && m > R.kg; }).map(e => e.n);
   const est = D.ex.reduce((a, e) => a + e.sets.filter(x => x.ok).length * (45 + e.rest), 0) * 1000;
   const entry = { id: D.id, sid: D.sid, name: D.name, start: D.start, end: D.back ? D.start + Math.max(15 * 60e3, est) : Date.now(), tech: D.ex.filter(e => (e.tech || []).length).map(e => ({ id: e.id, t: e.tech })), note: (D.note || '').trim(), ex, prs, vol: ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'e').reduce((b, s) => b + s.kg * s.r + dropsVol(s), 0), 0) };
+  if(!D.back) entry.watchLayout=D.ex.map(e=>({id:e.id,n:e.n,types:e.sets.map(s=>s.t||'')}));
   if (D.watchEnd) entry.end = D.watchEnd;
+  if (D.activeKcal) entry.activeKcal = D.activeKcal;
   if (D.pulse) entry.pulse = D.pulse;
+  const previous = S.log.filter(l=>l.sid && l.sid===entry.sid && l.start<entry.start).at(-1);
+  const advice = () => (S.program.find(p=>p.id===entry.sid)?.ex||[]).filter(e=>entry.ex.some(x=>x.id===e.id)).map(e=>({n:e.n,hint:window.PROG?.suggest(e)?.msg})).filter(x=>x.hint).slice(0,2);
+  const change = previous ? Math.round(entry.vol-previous.vol) : 0;
   const before = streak().n;
   S.log.push(entry); S.draft = null; refreshRec();
+  const coach=advice();
   const chal = window.challengeCheck ? window.challengeCheck() : null; const fresh = checkBadges(); save(); releaseWake();
   const st = streak();
   go('home');
@@ -437,6 +443,9 @@ function finish() {
   const o = document.createElement('div'); o.className = 'endscreen'; o.innerHTML = `<div class="es-in">
     <div class="es-emoji">💪</div><h2>Séance terminée</h2><p class="mute">${esc(entry.name)}</p>
     <div class="es-stats"><div><b class="num" data-to="${mins}">0</b><small>minute${mins > 1 ? 's' : ''}</small></div><div><b class="num" data-to="${sets}">0</b><small>série${sets > 1 ? 's' : ''}</small></div><div><b class="num" data-to="${Math.round(entry.vol)}">0</b><small>kg soulevés</small></div></div>
+    ${coach.length?`<div class="es-coach"><b>Pour ta prochaine séance</b>${coach.map(x=>`<p>${esc(x.n)} · ${esc(x.hint)}</p>`).join('')}</div>`:''}
+    ${previous?`<p>${change>0?'+':''}${change} kg par rapport à la dernière séance de ce programme</p>`:''}
+    <button class="es-sec" data-jr="storyof" data-v="${esc(entry.id)}">Créer une story</button>
     ${window.NATIVE?.cardio?.(entry) || ""}
     ${prs.length ? `<div class="es-rec"><div class="trophy">🏆</div><div><small>Nouveau record${prs.length > 1 ? 's' : ''}</small><b>${prs.map(esc).join(' · ')}</b></div></div>` : ''}
     <div class="es-flame">${FLAME}<div><b class="num">${st.n} semaine${st.n > 1 ? 's' : ''}</b><small>${st.n > before ? 'La flamme grandit ! Semaine validée.' : st.ok ? 'Semaine validée, tu en fais plus.' : 'Continue cette semaine pour la flamme.'}</small></div></div>
@@ -725,7 +734,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; if (!S.draft) location.reload(); else toast("Nouvelle version prête : elle s'appliquera à la prochaine ouverture"); });
 }
 
-window.CARNET = { S: () => S, save, render, go, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish };
+window.CARNET = { S: () => S, save, render, go, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak };
 window.CARNET_fillMedia = fillMedia;
 window.CARNET.media = { ready: () => idbReady, list: mediaFor, tx: mediaTx };
 if (!['home', 'workout', 'program', 'progress', 'tools', 'me', 'lib', 'exo', 'progs', 'ana', 'social', 'gen', 'guide'].includes(view)) view = 'home';

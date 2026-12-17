@@ -166,10 +166,24 @@ let dayT = Date.now();
 function targets() { const r = ref(), w = C().body().w, f = Math.round(.8 * w); return { kcal: r.kcal, p: r.p, l: f, g: Math.max(0, Math.round((r.kcal - r.p * 4 - f * 9) / 4)) }; }
 function eaten(t) { const S = C().S(), L = (S.eat || {})[day(t)] || [], all = foods(), tot = { kcal: 0, p: 0, g: 0, l: 0 }; const rows = L.map((e, i) => { const f = all.find(x => x.id === e.fid); if (!f) return null; const v = per(f, e.g); for (const k in tot) tot[k] += v[k]; return { i, f, g: e.g, v, m: e.m }; }).filter(Boolean); return { rows, tot }; }
 function gauge(lbl, v, max, unit, col) { const p = Math.min(100, v / max * 100), over = v > max * 1.08; return `<div class="dg"><div class="between"><b>${lbl}</b><span><b class="num">${fr(v)}</b> / ${fr(max)} ${unit}</span></div><div class="dg-bar ${over ? 'over' : ''}"><i style="width:${p}%;background:${col}"></i></div></div>`; }
+function shortcuts() {
+  const S=C().S(), all=foods(), fav=S.quickFoods||[];
+  const today=day(dayT), water=S.water?.[today]||0;
+  const last=S.log.filter(l=>day(l.start)===today && l.ex?.length).at(-1);
+  const planned=day(Date.now())===today && (S.draft||window.VIEWS.plannedToday().some(x=>x.kind==='muscu'));
+  const meal=last ? window.NUTRI.afterWorkout() : planned ? idea(0) : null;
+  return `<section class="tcard"><div class="between"><b>Mes portions</b><button class="sm" data-nu="choosefav">Modifier</button></div>
+    <div class="chipsrow">${fav.map(id=>all.find(f=>f.id===id)).filter(Boolean).map(f=>`<button class="sm" data-nu="portion" data-v="${esc(f.id)}">+ ${esc(f.n)} · ${f.pg} g · ${fn(per(f,f.pg).p)} g prot.</button>`).join('') || '<span class="tiny">Choisis tes aliments habituels pour ajouter une portion en un geste.</span>'}</div>
+    <div class="between" style="margin-top:14px"><b>Eau · ${water*250} ml</b><div><button data-nu="sip" data-v="-1" aria-label="Retirer un verre">−</button> <button data-nu="sip" data-v="1">+ 250 ml</button></div></div>
+    ${meal?`<p class="small">${last?'Après la séance':'Idée pour ta journée de muscu'} · ${esc(meal.n)} · ${fr(meal.p)} g de protéines</p>`:''}
+    <details><summary>Comprendre les portions</summary><p class="small">Le poids d’un aliment et sa quantité de protéines sont deux mesures différentes. La première valeur indique la portion. La seconde indique ce qu’elle ajoute à ton total de protéines. Les objectifs dépendent de ton profil.</p></details></section>`;
+}
+
 function vJour() {
   const T = targets(), { rows, tot } = eaten(dayT), isToday = day(dayT) === day(Date.now()), left = T.p - tot.p;
   const sug = window.NUTRI.suggest(tot);
   return `<div class="wnav"><button class="sm" data-nu="dprev" aria-label="Jour précédent">‹</button><b>${isToday ? "Aujourd'hui" : new Date(dayT).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })}</b><button class="sm" data-nu="dnext" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>›</button></div>
+  ${shortcuts()}
   <div class="tcard daycard"><div class="dring">${ring(tot.kcal, T.kcal)}</div><div class="dgs">${gauge('Protéines', tot.p, T.p, 'g', '#2f6bff')}${gauge('Glucides', tot.g, T.g, 'g', '#10b981')}${gauge('Lipides', tot.l, T.l, 'g', '#f5b400')}</div></div>
   ${isToday && left > 15 ? `<p class="tiny">Il te manque <b>${fr(left)} g de protéines</b> aujourd'hui.${sug ? ` Idée : <b>${esc(sug.n)}</b> (${fr(sug.p)} g).` : ''}</p>` : isToday && rows.length ? '<p class="tiny">Objectif protéines atteint, bien joué 💪</p>' : ''}
   <div class="row" style="margin:8px 0"><button class="p grow" data-nu="addeat">+ Ajouter un aliment</button><button class="grow" data-nu="mode" data-v="idees">Idées repas</button></div>
@@ -200,6 +214,11 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-nu]'); if (!b || !window.CARNET) return; const v = b.dataset.v, S = C().S();
   switch (b.dataset.nu) {
     case 'mode': mode = v; break;
+    case 'choosefav':
+      C().sheet('<h2>Mes portions</h2><p class="tiny">Choisis les aliments que tu veux retrouver en un geste.</p>'+foods().map(f=>`<label class="checkrow"><input type="checkbox" data-quick="${esc(f.id)}" ${S.quickFoods?.includes(f.id)?'checked':''}>${esc(f.n)} · ${f.pg} g</label>`).join('')+'<button class="p wide" data-close>Terminé</button>');
+      return;
+    case 'portion': { const f=foods().find(x=>x.id===v); if(f) addEat(v,f.pg); break; }
+    case 'sip': { const k=day(dayT); S.water ||= {}; S.water[k]=Math.max(0,(S.water[k]||0)+Number(v)); C().save(); break; }
     case 'dprev': dayT -= 864e5; break;
     case 'dnext': dayT = Math.min(Date.now(), dayT + 864e5); break;
     case 'addeat': eatSheet(); return;
@@ -228,3 +247,10 @@ document.addEventListener('change', e => {
   if (t.dataset.nucmp) { if (t.dataset.nucmp === 'a') cmpA = t.value; else cmpB = t.value; C().render(); }
 });
 }
+
+document.addEventListener('change',ev=>{
+  const id=ev.target.dataset.quick; if (!id) return;
+  const c=window.CARNET, s=c.S(), f=new Set(s.quickFoods||[]);
+  if(ev.target.checked) f.add(id); else f.delete(id);
+  s.quickFoods=[...f]; c.save(); c.render();
+});

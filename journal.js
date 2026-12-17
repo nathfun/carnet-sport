@@ -241,10 +241,22 @@ function vBadges() {
   ${chCard()}
   ${fams.map(f => `<h2 class="h2t" style="font-size:20px">${f}</h2><div class="medals">${window.BADGES2.filter(b => b.f === f).map(b => { const on = !!S.badges[b.id]; return `<button class="mbtn" data-jr="badge" data-v="${b.id}">${window.medal(b, on)}${on ? '' : `<span class="mprog"><i style="width:${b.prog(st) * 100}%"></i></span>`}</button>`; }).join('')}</div>`).join('')}`;
 }
+function monthReport() {
+  const S=C().S(), now=new Date(), start=+new Date(now.getFullYear(),now.getMonth(),1);
+  const logs=S.log.filter(l=>l.start>=start && l.start<=+now && !['run','bike'].includes(l.kind));
+  const weeks=Array.from({length:5},(_,i)=>logs.filter(l=>Math.floor((new Date(l.start).getDate()-1)/7)===i).reduce((a,l)=>a+(+l.vol||0),0));
+  const ws=(S.body.weights||[]).filter(w=>w.t>=start);
+  return `<section class="tcard"><div class="eyebrow">Bilan de ${now.toLocaleString('fr-FR',{month:'long'})}</div>
+    <h2>${logs.length} séance(s) · ${fr(weeks.reduce((a,b)=>a+b,0))} kg</h2>
+    <p class="tiny">${logs.reduce((a,l)=>a+(l.prs||[]).length,0)} record(s) · Volume par tranche de 7 jours</p>
+    <div style="display:flex;gap:6px;align-items:end;height:76px">${weeks.map((v,i)=>`<div style="flex:1;text-align:center" class="tiny">${fr(v)}<div style="margin-top:4px;background:var(--acc);border-radius:5px;height:${2+46*v/Math.max(1,...weeks)}px"></div>J${7*i+1}</div>`).join('')}</div>
+    ${ws.length>1?`<p>Poids · ${ws[0].kg} → ${ws.at(-1).kg} kg</p>`:''}</section>`;
+}
+AFTER.progress=()=>{ if(tab==='body') window.AFTER.me(); };
 VIEWS.journal = () => {
-  const tabs = [['resume', 'Résumé'], ['exos', 'Exercices'], ['cal', 'Calendrier'], ['chiffres', 'Chiffres'], ['badges', 'Badges']];
-  const body = { resume: vResume, exos: vExos, cal: vCal, chiffres: vChiffres, badges: vBadges }[tab]();
-  return `<div class="kicker">Mon espace</div><h1>Journal</h1><div class="seg scrollseg" style="margin:12px 0">${tabs.map(([k, l]) => `<button class="${tab === k ? 'sel' : ''}" data-jr="tab" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
+  const tabs = [['resume', 'Journal'], ['month','Bilan du mois'], ['body','Corps et photos'], ['exos', 'Exercices'], ['cal', 'Calendrier'], ['chiffres', 'Chiffres'], ['badges', 'Badges']];
+  const body = { resume: vResume, month:monthReport, body:window.VIEWS.bodyProgress, exos: vExos, cal: vCal, chiffres: vChiffres, badges: vBadges }[tab]();
+  return `<div class="kicker">Mon espace</div><h1>Progrès</h1><div class="seg scrollseg" style="margin:12px 0">${tabs.map(([k, l]) => `<button class="${tab === k ? 'sel' : ''}" data-jr="tab" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
 };
 
 /* ---------- image à partager (story 1080×1920) ---------- */
@@ -286,5 +298,4 @@ document.addEventListener('click', e => {
   }
   C().render();
 });
-AFTER.progress = () => { };
 }

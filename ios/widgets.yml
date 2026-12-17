@@ -1,0 +1,29 @@
+# Variante optionnelle, à générer uniquement avec un profil autorisant App Groups.
+include:
+  - preview.yml
+name: CarnetWidgets
+targets:
+  CarnetSport:
+    entitlements:
+      path: TestPlists/CarnetSport/Group.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.nathfun.carnettest
+  CarnetWidget:
+    entitlements:
+      path: TestPlists/CarnetWidget/Group.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.nathfun.carnettest
+  CarnetWatch:
+    entitlements:
+      path: TestPlists/CarnetWatch/Group.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.nathfun.carnettest
+  CarnetComplication:
+    entitlements:
+      path: TestPlists/CarnetComplication/Group.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.nathfun.carnettest

@@ -16,7 +16,10 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
         last = s
         guard WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isWatchAppInstalled, let data = s.encoded() else { return }
-        let msg: [String: Any] = ["state": data]
+        let msg: [String: Any]
+        if data.count > 24000, let packed=try? (data as NSData).compressed(using:.lzfse) {
+            msg=["compressed":packed as Data]
+        } else {msg=["state":data]}
         try? WCSession.default.updateApplicationContext(msg)           // la montre l'aura au prochain réveil
         if WCSession.default.isReachable {
             WCSession.default.sendMessage(msg, replyHandler: nil, errorHandler: nil)   // tout de suite si elle est allumée
@@ -30,7 +33,7 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
         if let a = m["action"] as? String {
             DispatchQueue.main.async { NativeBridge.shared.perform(action: a) }
         }
-        if m["hello"] != nil, let s = last { DispatchQueue.main.async { self.send(s) } }
+        if m["hello"] != nil { DispatchQueue.main.async { if let s=self.last { self.send(s) } } }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) { handle(context) }

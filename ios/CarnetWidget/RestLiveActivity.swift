@@ -5,7 +5,7 @@ import WidgetKit
 
 @main
 struct CarnetWidgetBundle: WidgetBundle {
-    var body: some Widget { RestLiveActivity() }
+    var body: some Widget { RestLiveActivity(); NextWidget() }
 }
 
 private let flame = Color(red: 1, green: 0.30, blue: 0.18)

@@ -6,9 +6,19 @@ struct ContentView: View {
     @ObservedObject private var model = WatchModel.shared
     @ObservedObject private var keeper = WorkoutKeeper.shared
 
+    func indoor(_ id:String,_ name:String) {
+        let row=WristSet(kg:"",r:"1",t:"",ok:false)
+        let ex=WristExercise(id:id,n:name,reps:"1",rest:0,sets:[row],skipped:false)
+        model.begin(WristPlan(sid:id,name:name,ex:[ex],exRest:0))
+    }
+
     var body: some View {
         if model.state.active {
+            if model.state.indoor {
+                IndoorView(state:model.state,bpm:keeper.heartRate)
+            } else {
             WorkoutView(s: model.state, bpm: keeper.heartRate, send: { model.send($0) })
+            }
         } else {
             List {
                 Text("Carnet").font(.headline).foregroundStyle(flame)
@@ -22,6 +32,10 @@ struct ContentView: View {
                             }
                         }
                     }
+                    Section("Cardio en salle") {
+                        Button("Tapis de course") { indoor("indoor-run","Tapis de course") }
+                        Button("Vélo en salle") { indoor("indoor-bike","Vélo en salle") }
+                    }
                 } else { Text("Ouvre Carnet sur l’iPhone pour importer tes séances.") }
             }
         }
@@ -33,7 +47,8 @@ private struct WorkoutView: View {
     @State private var editing = false
     @State private var ending = false
     @State private var load = 0.0
-    @State private var count = 10
+    @State private var count = 10.0
+    @State private var counting = false
     let bpm: Double
     let send: (String) -> Void
 
@@ -83,16 +98,22 @@ private struct WorkoutView: View {
                 if s.exDone != true && (s.setCount ?? 0) > 0 {
                 Button("Modifier kg / reps") {
                     load = Double((s.kg ?? "").replacingOccurrences(of: ",", with: ".")) ?? 0
-                    count = Int(s.reps ?? "") ?? 10
+                    count = Double(s.reps ?? "") ?? 10; counting=false
                     editing = true
                 }
                 .sheet(isPresented: $editing) {
                     ScrollView {
-                        Stepper("\(load, specifier: "%.2f") kg", value: $load, in: 0...1500, step: 0.5)
-                        Stepper("\(count) reps", value: $count, in: 1...999)
+                        if counting {
+                            Text("\(Int(count)) reps").font(.title2).focusable()
+                                .digitalCrownRotation($count,from:1,through:999,by:1,sensitivity:.low)
+                        } else {
+                            Text("\(load,specifier:"%.2f") kg").font(.title2).focusable()
+                                .digitalCrownRotation($load,from:0,through:1500,by:0.25,sensitivity:.medium)
+                        }
+                        Button(counting ? "Changer la charge" : "Changer les reps") { counting.toggle() }
                         Button("Valider la série") {
                             editing = false
-                            WatchModel.shared.send("validate", kg: String(load), reps: String(count))
+                            WatchModel.shared.send("validate", kg: String(load), reps: String(Int(count)))
                         }.tint(flame)
                     }
                 }
@@ -122,6 +143,29 @@ private struct WorkoutView: View {
                 }
             }
             .padding(.horizontal, 2)
+        }
+    }
+}
+
+private struct IndoorView:View {
+    let state:WorkoutState
+    let bpm:Double
+    @State private var distance=0.0
+    @State private var confirm=false
+    var body:some View {
+        ScrollView {
+            Text(state.session ?? "Cardio").font(.headline).foregroundStyle(flame)
+            if let t=state.start {
+                Text(Date(timeIntervalSince1970:t/1000),style:.timer).font(.title).monospacedDigit()
+            }
+            if bpm>0 { Label("\(Int(bpm)) bpm",systemImage:"heart.fill").foregroundStyle(.red) }
+            Text("\(distance,specifier:"%.1f") km").font(.title3).focusable()
+                .digitalCrownRotation($distance,from:0,through:300,by:0.1,sensitivity:.medium)
+            Text("Distance à la couronne").font(.caption2)
+            Button("Terminer"){confirm=true}.tint(flame)
+                .confirmationDialog("Terminer ?",isPresented:$confirm) {
+                    Button("Enregistrer"){WatchModel.shared.send("finish",kg:String((distance*10).rounded()/10))}
+                }
         }
     }
 }

@@ -6,11 +6,11 @@ const VIEWS = window.VIEWS = window.VIEWS || {}, AFTER = window.AFTER = window.A
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fr = (v, d = 0) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const dFr = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
-let meSub = 'corps', range = 'mois';
+let meSub = 'profil', range = 'mois';
 const MEAS = [['bras', 'Tour de bras'], ['taille', 'Tour de taille'], ['cuisses', 'Tour de cuisses'], ['poitrine', 'Tour de poitrine']];
 const THEMES = [['chrono', 'Le Chrono', 'Clair, net, graphique'], ['aurore', "L'Aurore", 'Dégradés rose et violet'], ['terre', 'La Salle', 'Blanc et rouge, noir en mode sombre'], ['profondeurs', 'Les Profondeurs', 'Sombre, profond, calme']];
 
-function weightChart(ws) {
+function weightChart(ws,unit='kg') {
   const now = Date.now(), from = range === 'mois' ? now - 31 * 864e5 : range === 'annee' ? now - 366 * 864e5 : 0;
   const pts = ws.filter(w => w.t >= from);
   if (pts.length < 2) return `<div class="wchart empty">${pts.length ? 'Encore une pesée pour voir la courbe' : 'Pas de pesée sur cette période'}</div>`;
@@ -19,12 +19,12 @@ function weightChart(ws) {
   const d = pts.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ',' + y(p.kg).toFixed(1)).join('');
   const area = d + `L${x(t1).toFixed(1)},${H - py}L${x(t0).toFixed(1)},${H - py}Z`;
   const last = pts.at(-1);
-  return `<svg class="wchart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Courbe de poids"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".25"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs>
+  return `<svg class="wchart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Évolution en ${unit}"><defs><linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--acc)" stop-opacity=".25"/><stop offset="1" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs>
     ${[0, .5, 1].map(k => `<line x1="${px}" x2="${W - px}" y1="${py + k * (H - 2 * py)}" y2="${py + k * (H - 2 * py)}" stroke="currentColor" opacity=".08"/>`).join('')}
     <path d="${area}" fill="url(#wg)"/><path class="draw" d="${d}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
     ${pts.map(p => `<circle cx="${x(p.t)}" cy="${y(p.kg)}" r="4" fill="var(--card)" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}
-    <text x="${px}" y="14" font-size="13" fill="currentColor" opacity=".55">${fr(mx - .4, 1)} kg</text><text x="${px}" y="${H - 4}" font-size="13" fill="currentColor" opacity=".55">${fr(mn + .4, 1)} kg</text></svg>
-    <p class="tiny">Dernière pesée : ${fr(last.kg, 1)} kg le ${dFr(last.t)}</p>`;
+    <text x="${px}" y="14" font-size="13" fill="currentColor" opacity=".55">${fr(mx - .4, 1)} ${unit}</text><text x="${px}" y="${H - 4}" font-size="13" fill="currentColor" opacity=".55">${fr(mn + .4, 1)} ${unit}</text></svg>
+    <p class="tiny">Dernière mesure · ${fr(last.kg, 1)} ${unit} le ${dFr(last.t)}</p>`;
 }
 function vCorps() {
   const S = C().S(), B = C().body(), ws = [...(S.body.weights || [])].sort((a, b) => a.t - b.t), last = ws.at(-1);
@@ -33,7 +33,7 @@ function vCorps() {
   const delta = (a, b) => a && b && a !== b ? `${b.kg - a.kg >= 0 ? '+' : '−'}${fr(Math.abs(b.kg - a.kg), 1)} kg` : '';
   const ms = S.body.meas || [], lastM = k => { for (let i = ms.length - 1; i >= 0; i--) if (ms[i][k]) return ms[i]; return null; };
   const imc = last ? last.kg / Math.pow(B.h / 100, 2) : 0;
-  return `<p class="sub2">Tout reste sur ton téléphone. Ton poids sert au calcul des calories et des records en « × ton poids ».</p><button class="p wide" data-m="newmeas">+ Nouvelle mesure</button>
+  return `<p class="sub2">Ton poids sert au calcul des calories et des records en « × ton poids ».</p><button class="p wide" data-m="newmeas">+ Nouvelle mesure</button>
   <div class="corps-grid">
     <div class="tcard"><div class="eyebrow">Poids</div>
       ${last ? `<div class="bignum">${fr(last.kg, 1)}<small>kg</small></div><p class="tiny">Pesée du ${dFr(last.t)}</p>
@@ -48,6 +48,10 @@ function vCorps() {
   </div>
   <div class="tcard"><div class="eyebrow">Mensurations</div><p class="tiny">Mètre ruban, le matin, au même endroit.</p>
     <div class="meas4">${MEAS.map(([k, l]) => { const m = lastM(k); return `<div class="mini"><small>${l}</small><b>${m ? fr(m[k], 1) + ' cm' : '—'}</b>${m ? `<span class="tiny">${dFr(m.t)}</span>` : ''}</div>`; }).join('')}</div></div>
+  ${MEAS.map(([k,label])=>{
+    const series=ms.filter(m=>m[k]).map(m=>({t:m.t,kg:m[k]})).sort((a,b)=>a.t-b.t);
+    return series.length>1?`<details class="tcard"><summary>${label}</summary>${weightChart(series,'cm')}</details>`:'';
+  }).join('')}
   <div class="tcard"><div class="between"><div class="eyebrow" style="margin:0">Photos avant / après</div><label class="btn sm">+ Photo<input type="file" accept="image/*" hidden data-bodyph="1"></label></div>
     <p class="tiny">Une photo par mois, même endroit, même lumière, même tenue. Elles restent sur ton téléphone.</p><div id="bphotos"><p class="tiny">Chargement…</p></div></div>
   ${ws.length ? `<details class="tcard"><summary>Toutes mes mesures</summary>${[...ws].reverse().map(w => `<div class="between small" style="padding:6px 0;border-top:1px solid var(--line)"><span>${dFr(w.t)}</span><b>${fr(w.kg, 1)} kg</b><button class="sm ghost" data-m="delw" data-t2="${w.t}">Retirer</button></div>`).join('')}</details>` : ''}`;
@@ -69,11 +73,12 @@ function vApparence() {
   <div class="tcard"><h3>Mode salle</h3><div class="pills">${[['theme', 'Aux couleurs du thème'], ['dark', 'Sombre classique']].map(([k, l]) => `<button class="${(st.gym || 'dark') === k ? 'sel' : ''}" data-m="gym" data-v="${k}">${l}</button>`).join('')}</div>
     <p class="tiny">Pour l'écran pendant la séance. « Sombre classique » garde le noir, plus lisible et plus économe en batterie.</p></div>`;
 }
+VIEWS.bodyProgress=vCorps;
 VIEWS.me = () => {
-  const tabs = [['corps', 'Mon corps'], ['apparence', 'Apparence'], ['reglages', 'Réglages']];
-  const body = meSub === 'corps' ? vCorps() : meSub === 'apparence' ? vApparence() : C().settingsHtml();
+  const tabs = [['profil','Profil'],['corps', 'Progrès'], ['apparence', 'Apparence'], ['reglages', 'Réglages']];
+  const body = meSub === 'profil' ? (window.SOCIAL?.profileCard()||'<p>Profil local</p>') : meSub === 'corps' ? vCorps() : meSub === 'apparence' ? vApparence() : C().settingsHtml();
   setTimeout(() => window.SOCIAL && window.SOCIAL.refreshMe(), 0);
-  return `${window.SOCIAL ? window.SOCIAL.profileCard() : ''}<div class="mepriv"><span>🔒</span><div><b>Privé</b><small>Visible seulement par toi</small></div></div><div class="seg" style="margin:10px 0 14px">${tabs.map(([k, l]) => `<button class="${meSub === k ? 'sel' : ''}" data-m="sub" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
+  return `<h1>Moi</h1><div class="seg scrollseg" style="margin:10px 0 14px">${tabs.map(([k, l]) => `<button class="${meSub === k ? 'sel' : ''}" data-m="sub" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
 };
 VIEWS.meGoto = k => { meSub = k; };
 
@@ -117,17 +122,104 @@ document.addEventListener('change', e => {
 });
 const $v = id => (document.getElementById(id) || {}).value || '';
 const num = v => parseFloat(String(v || '').replace(',', '.')) || 0;
-let cmpI = null;
+async function pose(previous) {
+  const c=C();
+  if (!navigator.mediaDevices?.getUserMedia) { c.toast('Caméra indisponible ici. Utilise + Photo.'); return; }
+  let stream;
+  try { stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}); }
+  catch (_) { c.toast('Caméra indisponible. Utilise + Photo.'); return; }
+  c.sheet(`<h2>Reprendre ma pose</h2><div style="position:relative;max-height:55vh;aspect-ratio:3/4;margin:auto;overflow:hidden">
+    <video id="poseCamera" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover"></video>
+    <img alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.34" src="${previous}"></div>
+    <p class="tiny">Seule la nouvelle photo sera enregistrée.</p>
+    <button id="poseShoot" class="p wide">Prendre la photo</button><button data-close class="wide">Annuler</button>`);
+  const v=document.getElementById('poseCamera');
+  const stop=()=>{stream.getTracks().forEach(t=>t.stop()); observer.disconnect(); window.removeEventListener('pagehide',stop);};
+  const observer=new MutationObserver(()=>{if(!v.isConnected)stop();});
+  observer.observe(document.getElementById('sheetBody'),{childList:true});
+  window.addEventListener('pagehide',stop,{once:true});
+  v.srcObject=stream;
+  document.getElementById('poseShoot').onclick=()=>{
+    if(!v.videoWidth) return;
+    const canvas=document.createElement('canvas'), w=Math.min(v.videoWidth,v.videoHeight*.75),h=w/.75;
+    canvas.width=w; canvas.height=h;
+    canvas.getContext('2d').drawImage(v,(v.videoWidth-w)/2,(v.videoHeight-h)/2,w,h,0,0,w,h);
+    stop(); c.closeSheet();
+    canvas.toBlob(async blob=>{
+      if(!blob) return;
+      const ok=await c.media.tx(st=>st.add({ex:'body',private:true,blob,type:blob.type,t:Date.now()}));
+      if(ok){cmpI=null;c.render();}
+    },'image/jpeg',.9);
+  };
+}
+async function clip(box) {
+  const images=Array.from(box.querySelectorAll('.bacmp img')).reverse();
+  if(images.length!==2 || !window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+    C().toast('Export vidéo indisponible sur cet appareil.');return;
+  }
+  await Promise.all(images.map(i=>i.decode()));
+  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=960;
+  const ctx=canvas.getContext('2d'),chunks=[], stream=canvas.captureStream(24);
+  const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const rec=new MediaRecorder(stream,type?{mimeType:type}:{});
+  rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
+  rec.onstop=()=>{
+    stream.getTracks().forEach(t=>t.stop());
+    const blob=new Blob(chunks,{type:rec.mimeType});
+    if(!blob.size){C().toast('Échec de la création de la vidéo');return;}
+    const link=document.createElement('a');
+    link.download='progression.'+(rec.mimeType.includes('mp4')?'mp4':'webm');
+    link.href=URL.createObjectURL(blob); link.className='btn wide'; link.textContent='Enregistrer la vidéo';
+    box.append(link);
+  };
+  rec.start();
+  for(let n=0;n<96;n++){
+    ctx.fillStyle='#111'; ctx.fillRect(0,0,720,960);
+    const x=Math.min(1,Math.max(0,(n-30)/36));
+    images.forEach((img,i)=>{
+      const scale=Math.min(720/img.naturalWidth,960/img.naturalHeight);
+      const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+      ctx.save();
+      if(i){ctx.beginPath();ctx.rect(0,0,720*x,960);ctx.clip();ctx.fillRect(0,0,720,960);}
+      ctx.drawImage(img,(720-w)/2,(960-h)/2,w,h);ctx.restore();
+    });
+    await new Promise(resolve=>setTimeout(resolve,42));
+  }
+  rec.stop();
+}
+
+let cmpI = null, beforeI=0;
+const photoURLs=new Map();
+function cleanupPhotos(){
+  for(const u of photoURLs.values()) URL.revokeObjectURL(u);
+  photoURLs.clear();
+}
+window.addEventListener('pagehide',cleanupPhotos);
+new MutationObserver(()=>{if(!document.getElementById('bphotos'))cleanupPhotos();})
+  .observe(document.getElementById('app'),{childList:true});
 AFTER.me = async () => {
   const box = document.getElementById('bphotos'); if (!box || !C().media) return;
   await C().media.ready(); const L = (await C().media.list('body')).sort((a, b) => (a.t || a.k) - (b.t || b.k));
   if (!L.length) { box.innerHTML = '<p class="tiny">Pas encore de photo. Ajoute ta première : elle servira de point de départ.</p>'; return; }
-  const url = m => { const u = URL.createObjectURL(m.blob); return u; }, d = m => new Date(m.t || Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' });
-  const a = L[0], b = L[cmpI !== null && L[cmpI] ? cmpI : L.length - 1];
+  const url = m => { if(!photoURLs.has(m.k))photoURLs.set(m.k,URL.createObjectURL(m.blob));return photoURLs.get(m.k); }, d = m => new Date(m.t || Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' });
+  const a = L[beforeI]||L[0], b = L[cmpI !== null && L[cmpI] ? cmpI : L.length - 1];
   box.innerHTML = (L.length > 1 ? `<div class="bacmp" style="--x:50%"><img src="${url(b)}" alt="Après"><div class="ba-before"><img src="${url(a)}" alt="Avant"></div><span class="ba-l">${d(a)}</span><span class="ba-r">${d(b)}</span><i class="ba-h"></i><input type="range" min="0" max="100" value="50" aria-label="Comparer avant et après" data-bacmp="1"></div>` : '')
     + `<div class="bph">${L.map((x, i) => `<figure class="${x === b ? 'sel' : ''}"><img src="${url(x)}" alt="Photo du ${d(x)}" data-bpsel="${i}"><figcaption>${d(x)}</figcaption><button data-bpdel="${x.k}" aria-label="Supprimer">✕</button></figure>`).join('')}</div>`;
+  const guide=document.createElement('button');
+  guide.textContent='Reprendre la pose'; guide.onclick=()=>pose(url(L.at(-1))); box.append(guide);
+  if(L.length>1){
+    const movie=document.createElement('button'); movie.textContent='Créer une vidéo';
+    movie.onclick=async()=>{movie.disabled=true; movie.textContent='Création…'; try { await clip(box); } catch(_){C().toast('Export indisponible');} finally { movie.disabled=false; movie.textContent='Créer une vidéo'; }};
+    box.append(movie);
+  }
 };
+document.addEventListener('change',e=>{
+  if(e.target.id==='compareFrom') beforeI=+e.target.value;
+  else if(e.target.id==='compareTo') cmpI=+e.target.value;
+  else return;
+  AFTER.me();
+});
 document.addEventListener('input', e => { if (e.target.dataset.bacmp) e.target.parentElement.style.setProperty('--x', e.target.value + '%'); });
-document.addEventListener('change', async e => { const t = e.target; if (!t.dataset.bodyph || !t.files[0] || !window.CARNET) return; await C().media.ready(); await C().media.tx(st => st.add({ ex: 'body', blob: t.files[0], type: t.files[0].type, t: Date.now() })); C().toast('Photo ajoutée'); cmpI = null; C().render(); });
+document.addEventListener('change', async e => { const t = e.target; if (!t.dataset.bodyph || !t.files[0] || !window.CARNET) return; await C().media.ready(); await C().media.tx(st => st.add({ ex: 'body', private:true, blob: t.files[0], type: t.files[0].type, t: Date.now() })); C().toast('Photo ajoutée'); cmpI = null; C().render(); });
 document.addEventListener('click', async e => { const s = e.target.closest('[data-bpsel]'), d = e.target.closest('[data-bpdel]'); if (s) { cmpI = +s.dataset.bpsel; AFTER.me(); } if (d) { if (!d.dataset.sure) { d.dataset.sure = 1; d.textContent = 'Sûr ?'; return; } await C().media.tx(st => st.delete(+d.dataset.bpdel)); cmpI = null; AFTER.me(); } });
 }

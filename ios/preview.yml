@@ -78,3 +78,12 @@ targets:
       properties:
         CFBundleDisplayName: Carnet Test
         WKCompanionAppBundleIdentifier: com.nathfun.carnettest
+
+  CarnetComplication:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnettest.watchkitapp.complication
+    info:
+      path: TestPlists/Complication/Info.plist
+      properties:
+        CFBundleDisplayName: Carnet Test

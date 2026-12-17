@@ -4,6 +4,7 @@ import Foundation
 /// Les dates sont en millisecondes depuis 1970, comme en JavaScript.
 struct WorkoutState: Codable, Equatable {
     var active: Bool
+    var brief: Brief?
     var owner, workoutID: String?
     var plans: [WristPlan]?
     var current: WristPlan?
@@ -27,6 +28,7 @@ struct WorkoutState: Codable, Equatable {
     var next: String?
     var restMsg: String?
 
+    var indoor: Bool { current?.sid == "indoor-run" || current?.sid == "indoor-bike" }
     static let idle = WorkoutState(active: false)
 
     var restEndDate: Date? { restEnd.map { Date(timeIntervalSince1970: $0 / 1000) } }
@@ -86,6 +88,6 @@ struct WristEvent: Codable {
     var plan: WristPlan?
     var index, row: Int?
     var exercise, kg, reps: String?
-    var bpm: Int?
+    var bpm, kcal: Int?
     var since: Double?
 }

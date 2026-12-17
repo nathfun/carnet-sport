@@ -8,12 +8,11 @@ struct CarnetSportApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WebContainer()
-                .ignoresSafeArea()
+            PhoneRoot()
                 .background(Color.black)
         }
         .onChange(of: phase) { _, p in
-            if p == .active { NativeBridge.shared.flush() }
+            if p == .active { NativeBridge.shared.flush(); Task { await HealthImport.shared.sync(request:false) } }
         }
     }
 }

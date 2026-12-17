@@ -45,7 +45,7 @@ async function addToState(env, u, entries, removeIds = []) {
   const d = cur.data || {}; d.log = d.log || []; d._ldel = d._ldel || []; d._mt = d._mt || {};
   const del = new Set(d._ldel); let n = 0;
   for (const id of removeIds) { const i = d.log.findIndex(l => l.id === id); if (i >= 0) { d.log.splice(i, 1); n++; } if (!del.has(id)) d._ldel.push(id); }
-  for (const e of entries) { if (!e || del.has(e.id)) continue; const i = d.log.findIndex(l => l.id === e.id); if (i >= 0) d.log[i] = { ...d.log[i], ...e }; else d.log.push(e); n++; }
+  for (const e of entries) { if (!e || del.has(e.id) || d.log.some(l=>l.health && l.kind===e.kind && Math.abs(l.start-e.start)<120000)) continue; const i = d.log.findIndex(l => l.id === e.id); if (i >= 0) d.log[i] = { ...d.log[i], ...e }; else d.log.push(e); n++; }
   if (!n) return 0;
   d.log.sort((a, b) => a.start - b.start); d._mt.log = Date.now();
   await env.KV.put(stKey(u), JSON.stringify({ rev: cur.rev + 1, at: Date.now(), data: d }));

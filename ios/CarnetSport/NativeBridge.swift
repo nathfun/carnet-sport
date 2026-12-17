@@ -60,11 +60,31 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         #endif
     }
 
+    func invoke(_ function: String, _ payload: [String:Any]) {
+        guard pageReady, let url = webView.url, url.scheme == Self.appURL.scheme, url.host == Self.appURL.host,
+              url.path == Self.appURL.path, let data = try? JSONSerialization.data(withJSONObject:payload),
+              let json = String(data:data,encoding:.utf8) else { return }
+        webView.evaluateJavaScript("window.CARNET_NATIVE?.\(function)?.(\(json))")
+    }
+
     // MARK: messages venant de native.js
 
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        guard message.frameInfo.isMainFrame, let origin = message.frameInfo.request.url,
+              origin.scheme == Self.appURL.scheme, origin.host == Self.appURL.host,
+              origin.path == Self.appURL.path else { return }
         switch type {
+        case "screen":
+            guard let raw=body["screen"], let data=try? JSONSerialization.data(withJSONObject:raw),
+                  let d=try? JSONDecoder().decode(Dashboard.self,from:data) else { return }
+            PhoneUI.shared.dashboard=d
+            if PhoneUI.shared.launchPending { PhoneUI.shared.launch() }
+        case "importResult":
+            PhoneUI.shared.notice = body["message"] as? String ?? ""
+        case "feedback":
+            if body["record"] as? Bool == true { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            else { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
         case "ready":
             pageReady = true
             if let json = inbox { receiveWatch(json) }
@@ -88,13 +108,17 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     private func apply(_ s: WorkoutState) {
         let old = state
         state = s
+        let first = PhoneUI.shared.session.owner != s.owner
+        PhoneUI.shared.session = s
+        Brief.publish(s.brief)
+        if first && s.owner != nil { Task { @MainActor in await HealthImport.shared.sync(request:false) } }
         if s.restEnd != old.restEnd || s.restMsg != old.restMsg {
             if let end = s.restEndDate, end.timeIntervalSinceNow > 3 { Notifier.scheduleRest(at: end, body: s.restMsg ?? "C'est reparti !") }
             else { Notifier.cancelRest() }
         }
         LiveSession.shared.update(s)
         PhoneWatchLink.shared.send(s)
-        if s.active && !old.active { launchWatchApp() }
+        if s.active && !old.active && !s.indoor { launchWatchApp() }
         if !s.active { Notifier.cancelRest() }
     }
 
@@ -110,6 +134,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     // MARK: actions venant de la montre ou de la Live Activity
 
     func perform(action: String) {
+        guard ["validate","plus15","skipRest"].contains(action),!state.indoor else { return }
         let id = UUID().uuidString
         pending.append((id, action))
         // on applique tout de suite pour la montre / la Live Activity, l'app web confirmera

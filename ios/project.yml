@@ -25,6 +25,7 @@ targets:
       - path: CarnetSport
         excludes: [Info.plist]
       - Shared
+      - WidgetShared/Brief.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport
@@ -44,7 +45,9 @@ targets:
         NSSupportsLiveActivities: true
         NSCameraUsageDescription: Pour prendre en photo tes machines et ton évolution.
         NSPhotoLibraryUsageDescription: Pour ajouter des photos et des GIF à tes exercices.
-        NSHealthShareUsageDescription: Pour lancer l'app de ta montre au début d'une séance.
+        NSHealthShareUsageDescription: Importer tes courses, sorties vélo, mesures de poids, cardio et parcours avec ton accord.
+        NSAppleMusicUsageDescription: Choisir une playlist pour ta séance.
+        NSCalendarsWriteOnlyAccessUsageDescription: Ajouter les séances planifiées à ton calendrier.
         NSHealthUpdateUsageDescription: Pour lancer l'app de ta montre au début d'une séance.
         # Domaines où l'app web tourne : obligatoire pour que le mode hors ligne (service worker) marche dans l'app.
         WKAppBoundDomains:
@@ -74,6 +77,7 @@ targets:
     sources:
       - path: CarnetWidget
         excludes: [Info.plist]
+      - WidgetShared
       - path: Shared/RestAttributes.swift
       - path: Shared/CarnetIntent.swift
     settings:
@@ -101,6 +105,7 @@ targets:
     sources:
       - path: CarnetWatch
         excludes: [Info.plist]
+      - WidgetShared/Brief.swift
       - path: Shared/WorkoutState.swift
     settings:
       base:
@@ -124,3 +129,42 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+
+    dependencies:
+      - target: CarnetComplication
+        embed: true
+
+  CarnetComplication:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: WatchWidget
+        excludes: [Info.plist]
+      - WidgetShared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport.watchkitapp.complication
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Carnet
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+schemes:
+  CarnetSport:
+    build:
+      targets:
+        CarnetSport: all
+    run:
+      config: Debug
+  CarnetWatch:
+    build:
+      targets:
+        CarnetWatch: all
+    run:
+      config: Debug
