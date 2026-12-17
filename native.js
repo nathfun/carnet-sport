@@ -125,6 +125,7 @@ function command(m) {
     });
     c.save(); c.render(); sync(); return;
   }
+  if(m.op==='exercise' && c.allEx().has(m.value)){classic=false;window.DESK.openEx(m.value);sync();return;}
   if(m.op==='section'){
     const el=[...document.querySelectorAll('#app [data-pl=sub],#app [data-jr=tab]')].find(x=>x.dataset.v===m.value);
     el?.click(); sync();return;
@@ -459,7 +460,7 @@ function templateEditor(id,change) {
   const revision=JSON.stringify(source||null);
   const library=c.allEx();
   if(!change){
-    const row=(e,i)=>({key:String(i),source:i,id:String(e.id),name:e.n,sets:+e.sets||3,reps:String(e.reps||'10'),rest:+e.rest||90});
+    const row=(e,i)=>({muscle:c.metaOf(e.id)?.m||'',equipment:window.EQUIP?.[c.metaOf(e.id)?.eq]||'Perso',key:String(i),source:i,id:String(e.id),name:e.n,sets:+e.sets||3,reps:String(e.reps||'10'),rest:+e.rest||90});
     return JSON.stringify({revision,name:source?.name||'',sub:source?.sub||'',rows:(source?.ex||[]).map(row),library:[...library.values()].map(e=>row(e,-1))});
   }
   if(change.revision!==revision)return false;
@@ -479,7 +480,41 @@ function templateEditor(id,change) {
   }
   c.save();c.render();sync();return true;
 }
-window.CARNET_NATIVE = { templateEditor, action, receive, command, health };
+// Miniatures locales pour les cartes SwiftUI. Les médias originaux restent dans IndexedDB.
+async function thumbnail(id,groups,color) {
+  function raster(url,anatomy) {
+    return new Promise(resolve=>{
+      const img=new Image();
+      img.onerror=()=>resolve(null);
+      img.onload=()=>{
+        try {
+          const canvas=document.createElement('canvas');
+          canvas.width=240;canvas.height=250;
+          const ctx=canvas.getContext('2d');
+          const scale=(anatomy?Math.min:Math.max)(240/img.naturalWidth,250/img.naturalHeight);
+          const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+          ctx.drawImage(img,(240-w)/2,(250-h)/2,w,h);
+          resolve(canvas.toDataURL('image/png').split(',')[1]);
+        } catch {resolve(null)}
+      };
+      img.src=url;
+    });
+  }
+  if(id && C().allEx().has(id)){
+    await C().media.ready();
+    const item=(await C().media.list(id)).find(m=>m.blob?.type.startsWith('image/'));
+    if(item){
+      const url=URL.createObjectURL(item.blob);
+      try {const png=await raster(url,false);if(png)return png} finally {URL.revokeObjectURL(url)}
+    }
+  }
+  const accent=/^#[0-9a-f]{6}$/i.test(color)?color:'#ff7137';
+  const svg=window.bodySvg(groups.filter(x=>window.BODY_MUSCLES.includes(x)))
+    .replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="250" ')
+    .replace('</svg>',`<style>.mbody{fill:#62646a}.mbody line{stroke:#62646a;stroke-linecap:round}.mz{fill:#bcbec4;stroke:#252324;stroke-width:1}.hot{fill:${accent}}</style></svg>`);
+  return raster('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),true);
+}
+window.CARNET_NATIVE = { thumbnail, templateEditor, action, receive, command, health };
 if (on) {
   document.documentElement.classList.add('native');
   const sheet = document.getElementById('sheet');

@@ -50,3 +50,9 @@ Dans **Progrès → Historique**, recherche une date, un nom ou un exercice. Tou
 - Dans les réglages de l’accueil, désactiver Mode salle simplifié puis activer Tableau SwiftUI en essai. La coche valide la ligne, le bouton d’enregistrement corrige une série validée. Les valeurs en cours de saisie sont locales jusqu’à validation. Le numéro de série ouvre le menu du type, de l’annulation ou de la suppression. Les médias et l’aide aux charges utilisent encore le mode complet. Pour retrouver le tableau natif, réduire la séance et la reprendre.
 - Dans Progrès, choisir 4, 8 ou 12 semaines calendaires, semaine actuelle incluse. Le total des séances inclut les sorties. Le lien Historique permet les corrections et suppressions. Journal détaillé ouvre les autres analyses.
 - Le bilan affiche le travail enregistré des 72 dernières heures par groupe musculaire principal. Les délais proviennent du journal et ne mesurent pas la récupération physiologique. Les propositions de hausse sont locales. Elles sont suspendues après une séance difficile ou épuisante, en décharge ou avec des séries de travail incomplètes, spéciales ou à charges différentes. Aucun appel à un service d’IA.
+
+## Modèles et bibliothèque illustrés
+
+Mes modèles affiche les muscles sollicités de face et de dos. Dans Modifier, le résumé des muscles et des séries suit le brouillon. Une miniature de la première image locale disponible remplace la silhouette de l’exercice. Les GIF sont fixes dans la grille. Les médias originaux restent accessibles dans la fiche complète.
+
+Dans Séances → Exercices, filtrer par silhouette, matériel ou texte et toucher une carte pour ouvrir la fiche. Vue complète donne accès à la bibliothèque historique. Dans l’éditeur, Ajouter un exercice utilise la même grille, chaque appui ajoute une occurrence au brouillon. Revenir au modèle pour enregistrer ou annuler.

@@ -112,6 +112,7 @@ struct PhoneRoot: View {
                 navigation.environment(\.colorScheme,.dark)
             }
         }
+        .environment(\.locale,Locale(identifier:"fr_FR"))
         .sheet(isPresented:$model.openSettings) { Connections(theme:$theme, accent:accent, backdrop:backdrop).preferredColorScheme(.dark) }
         .onChange(of:theme) { _, value in model.command("palette",String(value)) }
         .onChange(of:model.dashboard?.view) { _,v in if v != "home" { choosing=false } }
@@ -135,7 +136,7 @@ struct PhoneRoot: View {
                         Button("Plus tard"){seen=true}.font(.caption)
                     }.panel()
                 }
-                Text(Date.now,format:.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier:"fr_FR"))).textCase(.uppercase).tracking(2).font(.caption.bold()).foregroundStyle(.secondary)
+                Text(verbatim:Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier:"fr_FR")))).textCase(.uppercase).tracking(2).font(.caption.bold()).foregroundStyle(.secondary)
                 VStack(alignment:.leading,spacing:16) {
                     Text(live ? "EN COURS" : d.planned.isEmpty ? "SUGGESTION" : "AUJOURD’HUI").font(.caption.bold()).tracking(1.7).foregroundStyle(accent)
                     Text(live ? model.session.session ?? "Séance" : suggested?.name ?? "Ma séance")
@@ -174,7 +175,7 @@ struct PhoneRoot: View {
                         HStack {
                             VStack(alignment:.leading) {
                                 Text(item.name).bold()
-                                Text(Date(timeIntervalSince1970:item.at/1000),style:.date).font(.caption).foregroundStyle(.secondary)
+                                Text(verbatim:Date(timeIntervalSince1970:item.at/1000).formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier:"fr_FR")))).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Text(item.km > 0 ? "\(item.km) km" : "\(item.volume) kg").monospacedDigit()
@@ -205,7 +206,7 @@ struct PhoneRoot: View {
                         if i > 0 { Divider() }
                         Button { model.command("calendar",slot.pid ?? "",extra:["at":slot.at]) } label: {
                             HStack {
-                                Text(date,format:.dateTime.weekday(.abbreviated).day().locale(Locale(identifier:"fr_FR")))
+                                Text(verbatim:date.formatted(.dateTime.weekday(.abbreviated).day().locale(Locale(identifier:"fr_FR"))))
                                     .foregroundStyle(accent).frame(minWidth:62,alignment:.leading)
                                 Text(slot.name).fontWeight(.semibold)
                                 Spacer()
@@ -410,6 +411,7 @@ private struct LibraryScreen: View {
     let active:Bool
     let accent:Color
     private struct Selection:Identifiable { let id:String }
+    @State private var browsing=false
     @State private var editing:Selection?
     @State private var filter=""
     private var phone:PhoneUI { .shared }
@@ -434,7 +436,7 @@ private struct LibraryScreen: View {
                     Spacer()
                     Button("Calendrier"){phone.command("calendar")}
                     Spacer()
-                    Button("Exercices"){phone.command("section","exos")}
+                    Button("Exercices"){browsing=true}
                 }.font(.subheadline.bold()).minimumScaleFactor(0.75)
                 TextField("Modèle ou muscle",text:$filter).textFieldStyle(.roundedBorder)
                 if active { Button("Reprendre ma séance"){phone.command("view","workout")}.buttonStyle(.borderedProminent).foregroundStyle(.black) }
@@ -443,10 +445,13 @@ private struct LibraryScreen: View {
                     VStack(alignment:.leading,spacing:10) {
                         if planned==plan.id { Text("AUJOURD’HUI").font(.caption.bold()).tracking(1).foregroundStyle(accent) }
                         Button {action("open",plan.id)} label:{
-                            VStack(alignment:.leading,spacing:6) {
+                            HStack(spacing:12) {
+                                MusclePicture(groups:plan.muscles).frame(width:78,height:88)
+                                VStack(alignment:.leading,spacing:6) {
                                 Text(plan.name).font(.title2.bold())
                                 Text("\(plan.count) exercices · \(plan.sets) séries · ≈ \(plan.minutes) min").font(.subheadline)
                                 if !plan.muscles.isEmpty {Text(plan.muscles).font(.footnote).foregroundStyle(.secondary)}
+                                }
                             }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                         Divider()
@@ -463,11 +468,12 @@ private struct LibraryScreen: View {
                     }.panel().background(planned==plan.id ? accent.opacity(0.11) : .clear,in:RoundedRectangle(cornerRadius:23))
                 }
                 Button("Créer un programme personnalisé"){action("generate")}
-                Button("Modèles illustrés et options avancées"){phone.command("classic")}
+                Button("Ancienne vue et options avancées"){phone.command("classic")}
 
             }.padding(16).padding(.bottom,84)
         }.scrollDismissesKeyboard(.interactively)
-        .sheet(item:$editing){ selection in TemplateEditor(id:selection.id).preferredColorScheme(.dark) }
+        .sheet(isPresented:$browsing){ ExerciseBrowser().preferredColorScheme(.dark).tint(accent) }
+        .sheet(item:$editing){ selection in TemplateEditor(id:selection.id,accent:accent).preferredColorScheme(.dark).tint(accent) }
     }
 }
 
@@ -548,7 +554,7 @@ private struct JournalScreen:View {
                         HStack {
                             VStack(alignment:.leading){
                                 Text(item.name).bold()
-                                Text(Date(timeIntervalSince1970:item.at/1000),style:.date).font(.caption).foregroundStyle(.secondary)
+                                Text(verbatim:Date(timeIntervalSince1970:item.at/1000).formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier:"fr_FR")))).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Text(item.km>0 ? item.km.formatted()+" km" : "\(item.volume) kg")
@@ -682,6 +688,7 @@ private struct SeriesLine:View {
 private struct TemplateDraft:Codable {
     struct Row:Codable {
         var key:String
+        let muscle,equipment:String
         let source:Int
         let id,name:String
         var sets:Int
@@ -697,11 +704,12 @@ private struct TemplateDraft:Codable {
 
 private struct TemplateEditor:View {
     let id:String
+    let accent:Color
     @Environment(\.dismiss) private var dismiss
     @State private var draft=TemplateDraft(revision:"",name:"",sub:"",rows:[],library:[])
     @State private var busy=false
     @State private var error=""
-    @State private var search=""
+
     @State private var deleting=false
     private var valid:Bool {
         !busy && !draft.name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
@@ -734,10 +742,20 @@ private struct TemplateEditor:View {
                 if !error.isEmpty { Text(error).foregroundStyle(.red) }
                 if draft.revision.isEmpty { if error.isEmpty {ProgressView()} }
                 else {
-                    Section("Modèle"){
-                        TextField("Nom",text:$draft.name)
-                        TextField("Description",text:$draft.sub,axis:.vertical)
-                    }
+                    Section {
+                        HStack(spacing:14){
+                            MusclePicture(groups:groups).frame(width:93,height:106)
+                            VStack(alignment:.leading,spacing:8){
+                                TextField("Nom du modèle",text:$draft.name).font(.title2.bold())
+                                TextField("Description",text:$draft.sub,axis:.vertical).font(.subheadline)
+                                Text("\(draft.rows.count) exercices · \(total) séries").font(.footnote.bold()).foregroundStyle(accent)
+                            }
+                        }.padding(.vertical,8)
+                        if !groups.isEmpty {Text(groups).font(.footnote).foregroundStyle(.secondary)}
+                    }.listRowBackground(accent.opacity(0.10))
+                    Section {
+                        NavigationLink(destination:library){Label("Ajouter un exercice",systemImage:"plus.circle.fill").foregroundStyle(accent).font(.headline)}
+                    }.listRowBackground(Color.white.opacity(0.075))
                     Section("Exercices"){
                         ForEach($draft.rows,id:\.key){ $item in
                             DisclosureGroup {
@@ -745,40 +763,42 @@ private struct TemplateEditor:View {
                                 TextField("Répétitions",text:$item.reps).accessibilityLabel("Répétitions")
                                 Stepper("Repos · \(item.rest) s",value:$item.rest,in:0...max(600,item.rest),step:15)
                             } label:{
-                                VStack(alignment:.leading){
-                                    Text(item.name).foregroundStyle(.primary)
-                                    Text("\(item.sets) × \(item.reps) · \(item.rest) s").font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                                HStack(spacing:12) {
+                                    MusclePicture(groups:item.muscle,exercise:item.id).frame(width:60,height:72)
+                                    VStack(alignment:.leading,spacing:5){
+                                        Text(item.muscle+" · "+item.equipment).font(.caption).foregroundStyle(accent)
+                                        Text(item.name).foregroundStyle(.white).font(.headline)
+                                        Text("\(item.sets) × \(item.reps) · \(item.rest) s de repos").font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                }.padding(.vertical,5)
+                            }.listRowBackground(Color.white.opacity(0.065))
                         }.onDelete{draft.rows.remove(atOffsets:$0)}.onMove{draft.rows.move(fromOffsets:$0,toOffset:$1)}
-                        NavigationLink("Ajouter un exercice"){ library }
+
                     }
                     if !id.isEmpty {
                         Button("Dupliquer"){Task{await request("copy")}}.disabled(!valid)
                         Button("Supprimer le modèle",role:.destructive){deleting=true}
                     }
                 }
-            }.navigationTitle(id.isEmpty ? "Nouveau modèle":"Modifier").navigationBarTitleDisplayMode(.inline)
+            }.scrollContentBackground(.hidden).background(studioBackground).navigationTitle(id.isEmpty ? "Nouveau modèle":"Modifier").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction){Button("Annuler"){dismiss()}.disabled(busy)}
                 ToolbarItem(placement:.primaryAction){EditButton()}
-                ToolbarItem(placement:.confirmationAction){Button("OK"){Task{await request("save")}}.disabled(!valid)}
+                ToolbarItem(placement:.confirmationAction){Button("Enregistrer"){Task{await request("save")}}.disabled(!valid)}
             }.task{await request(nil)}
             .confirmationDialog("Supprimer aussi ses créneaux planifiés ?",isPresented:$deleting,titleVisibility:.visible){
                 Button("Supprimer",role:.destructive){Task{await request("delete")}}
             }
         }.interactiveDismissDisabled(busy)
     }
+    private var groups:String { Set(draft.rows.map(\.muscle).filter{!$0.isEmpty}).sorted().joined(separator:" · ") }
+    private var total:Int { draft.rows.reduce(0){$0+$1.sets} }
     private var library:some View {
-        List(draft.library.filter{search.isEmpty || $0.name.localizedStandardContains(search)},id:\.id){ item in
-            Button {
-                var row=item
-                row.key=UUID().uuidString
-                draft.rows.append(row)
-            } label:{
-                HStack {Text(item.name); Spacer(); Image(systemName:"plus.circle")}
-            }
-        }.navigationTitle("Exercices · \(draft.rows.count)").searchable(text:$search)
+        ExerciseGrid(items:draft.library,selected:draft.rows.map(\.id),adding:true){ item in
+            var row=item
+            row.key=UUID().uuidString
+            withAnimation {draft.rows.append(row)}
+        }
     }
 }
 
@@ -812,6 +832,134 @@ private struct DropEditor:View {
                         dismiss()
                     }.disabled(!valid)
                 }
+            }
+        }
+    }
+}
+
+private struct MusclePicture:View {
+    let groups:String
+    var exercise=""
+    @AppStorage("finishStyle") private var theme=0
+    @State private var image:UIImage?
+    private static let cache=NSCache<NSString,UIImage>()
+    private var key:String {"\(theme)-\(groups)-\(exercise)"}
+    var body:some View {
+        ZStack {
+            if let image { Image(uiImage:image).resizable().scaledToFit() }
+            else {Image(systemName:"dumbbell.fill").foregroundStyle(.secondary)}
+        }.clipShape(RoundedRectangle(cornerRadius:12)).accessibilityHidden(true)
+        .task(id:key){
+            let name=key as NSString
+            image=Self.cache.object(forKey:name)
+            if image != nil {return}
+            let colors=["#ff7137","#62e1c9","#ffd54a"]
+            let args:[String:Any]=["id":exercise,"groups":groups.components(separatedBy:" · "),"color":colors[theme]]
+            let raw=try? await NativeBridge.shared.webView.callAsyncJavaScript("return await window.CARNET_NATIVE.thumbnail(id,groups,color)",arguments:args,in:nil,contentWorld:.page)
+            guard !Task.isCancelled,let string=raw as? String,let data=Data(base64Encoded:string),let result=UIImage(data:data) else{return}
+            if exercise.isEmpty {Self.cache.setObject(result,forKey:name)}
+            image=result
+        }
+    }
+}
+
+private struct ExerciseGrid:View {
+    let items:[TemplateDraft.Row]
+    let selected:[String]
+    let adding:Bool
+    let choose:(TemplateDraft.Row)->Void
+    @State private var query=""
+    @State private var muscle=""
+    @State private var gear=""
+    private var results:[TemplateDraft.Row] {
+        items.filter { row in
+            (muscle.isEmpty || muscle==row.muscle) && (gear.isEmpty || gear==row.equipment) &&
+            (query.isEmpty || (row.name+" "+row.muscle+" "+row.equipment).localizedStandardContains(query))
+        }
+    }
+    var body:some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:14){
+                TextField("Nom, muscle ou matériel",text:$query).textFieldStyle(.roundedBorder)
+                ScrollView(.horizontal,showsIndicators:false){
+                    HStack {
+                        ForEach([""]+Set(items.map(\.muscle).filter{!$0.isEmpty}).sorted(),id:\.self){ group in
+                            Button {withAnimation{muscle=group}} label:{
+                                VStack {
+                                    MusclePicture(groups:group).frame(width:58,height:62)
+                                    Text(group.isEmpty ? "Tous":group).font(.caption.bold())
+                                }.padding(9).background(muscle==group ? studioColor.opacity(0.18):Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:16))
+                            }.foregroundStyle(muscle==group ? studioColor:Color.white)
+                        }
+                    }
+                }
+                HStack{
+                    Text("\(results.count) exercices").font(.headline)
+                    Spacer()
+                    Picker("Matériel",selection:$gear){
+                        Text("Tout matériel").tag("")
+                        ForEach(Set(items.map(\.equipment)).sorted(),id:\.self){Text($0).tag($0)}
+                    }
+                }
+                if results.isEmpty {Button("Effacer les filtres"){gear="";muscle="";query=""}}
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:148),spacing:12)],spacing:12){
+                    ForEach(results,id:\.id){ item in
+                        Button {choose(item)} label:{
+                            VStack(alignment:.leading,spacing:8){
+                                MusclePicture(groups:item.muscle,exercise:item.id).frame(height:110).frame(maxWidth:.infinity)
+                                    .overlay(alignment:.topTrailing){
+                                        Image(systemName:adding ? (selected.contains(item.id) ? "checkmark.circle.fill":"plus.circle.fill"):"arrow.up.right.circle")
+                                            .foregroundStyle(studioColor).font(.title2)
+                                    }
+                                Text(item.name).font(.subheadline.bold()).fixedSize(horizontal:false,vertical:true)
+                                Text(item.muscle+" · "+item.equipment).font(.caption).foregroundStyle(.secondary)
+                            }.frame(maxWidth:.infinity,alignment:.leading).padding(12)
+                                .background(.white.opacity(0.065),in:RoundedRectangle(cornerRadius:19))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }.padding(16)
+        }.scrollDismissesKeyboard(.interactively)
+        .navigationTitle(adding ? "Exercices · \(selected.count)":"Exercices")
+        .navigationBarTitleDisplayMode(.inline)
+        .background(studioBackground)
+    }
+}
+
+private var studioColor:Color {
+    [Color(red:1,green:0.44,blue:0.21),.mint,.yellow][UserDefaults.standard.integer(forKey:"finishStyle")]
+}
+private var studioBackground:some View {
+    LinearGradient(colors:[studioColor.opacity(0.12),.black],startPoint:.topLeading,endPoint:.bottomTrailing)
+        .background(.black).ignoresSafeArea()
+}
+
+private struct ExerciseBrowser:View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var rows:[TemplateDraft.Row]?
+    @State private var failed=false
+    var body:some View {
+        NavigationStack {
+            Group {
+                if let rows {
+                    ExerciseGrid(items:rows,selected:[],adding:false){row in
+                        dismiss()
+                        PhoneUI.shared.command("exercise",row.id)
+                    }
+                } else if failed {Text("Bibliothèque indisponible")}
+                else {ProgressView()}
+            }.toolbar {
+                ToolbarItem(placement:.cancellationAction){Button("Fermer"){dismiss()}}
+                ToolbarItem(placement:.primaryAction){Button("Vue complète"){
+                    dismiss()
+                    PhoneUI.shared.command("section","exos")
+                }}
+            }.task {
+                do {
+                    let raw=try await NativeBridge.shared.webView.callAsyncJavaScript("return window.CARNET_NATIVE.templateEditor('')",arguments:[:],in:nil,contentWorld:.page)
+                    guard let text=raw as? String else {failed=true;return}
+                    rows=try JSONDecoder().decode(TemplateDraft.self,from:Data(text.utf8)).library
+                } catch {failed=true}
             }
         }
     }
