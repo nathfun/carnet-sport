@@ -139,6 +139,7 @@ VIEWS.exo = () => {
   const vars = all().filter(x => x.id !== id && meta(x.id).m === m.m).sort((a, b) => (meta(b.id).eq === m.eq) - (meta(a.id).eq === m.eq)).slice(0, 8);
   const toc = [['guide', 'Mon guide'], ['muscles', 'Muscles travaillés'], ['chiffres', 'Mes chiffres'], ['historique', 'Historique'], ['variantes', 'Variantes'], ['claude', 'Demander à Claude']];
   return `${pickBar()}<nav class="crumb"><button data-lib="home">Exercices</button><span>›</span>${m.m ? `<button data-lib="m" data-v="${esc(m.m)}">${esc(m.m)}</button><span>›</span>` : ''}<b>${esc(e.n)}</b></nav>
+  <select id="exerciseJump" aria-label="Aller à une rubrique de l’exercice"><option value="">Aller à une rubrique…</option>${toc.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
   <div class="exo-head">
     <div class="eh-t"><div class="kicker">${esc([m.m, (window.EQUIP || {})[m.eq]].filter(Boolean).join(' · '))}</div><h1 class="bigt">${esc(e.n)}</h1>
       ${m.tip ? `<p class="lead">${esc(m.tip)}</p>` : ''}
@@ -166,6 +167,11 @@ AFTER.exo = () => {
   freeUrls(); fillThumbs();
   const box = document.querySelector('.eh-media [data-media]');
   if (box) { const upd = () => { const has = !!box.querySelector('img,video'), em = document.querySelector('[data-exempty]'); box.hidden = !has; if (em) em.hidden = has; }; upd(); new MutationObserver(upd).observe(box, { childList: true, subtree: true }); window.CARNET_fillMedia(exoId); }
+  document.getElementById('exerciseJump')?.addEventListener('change', e => {
+    const target = document.getElementById('s-' + e.target.value);
+    e.target.selectedIndex = 0;
+    if (target) { target.tabIndex = -1; target.focus({preventScroll:true}); target.scrollIntoView({block:'start'}); }
+  });
   const links = [...document.querySelectorAll('[data-toc]')];
   if (links.length && 'IntersectionObserver' in window) {
     const io = new IntersectionObserver(ents => { for (const en of ents) if (en.isIntersecting) for (const l of links) l.classList.toggle('on', l.dataset.toc === en.target.id.slice(2)); }, { rootMargin: '-30% 0px -60% 0px' });

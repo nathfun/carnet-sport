@@ -145,5 +145,22 @@
   CARNET_NATIVE.receive([standalone,{...standalone,key:'discard-end',action:'discard'}]);
   CARNET_NATIVE.receive([standalone]);
   assert(!s.draft && s.log.length===n,'Abandon montre et renvoi');
+  DESK.openEx(s.program[0].ex[0].id);
+  const jump=document.querySelector('#exerciseJump');
+  assert(jump?.options.length===7 && [...jump.options].slice(1).every(opt=>document.getElementById('s-'+opt.value)),'Sommaire exercice');
+  send({op:'settings'});
+  click('[data-sync="login"]');
+  assert(document.querySelector('#au-u') && document.querySelector('#au-p'),'Connexion depuis le mode local');
+  click('[data-au="local"]');
+  assert(s.log.length===n,'Retour sans compte');
+  if(location.protocol==='file:' && !window.webkit.messageHandlers.carnetAPI){
+    window.webkit.messageHandlers.carnetAPI={postMessage:async p=>{
+      assert(p.path==='/auth/login' && p.method==='POST' && JSON.parse(p.body).u==='test','Transport connexion');
+      return {status:401,type:'application/json',body:JSON.stringify({error:'Test local'})};
+    }};
+    const reply=await SYNC.request('/auth/login',{method:'POST',body:JSON.stringify({u:'test'})});
+    assert(reply.status===401 && (await reply.json()).error==='Test local','Erreur serveur');
+    delete window.webkit.messageHandlers.carnetAPI;
+  }
   document.title='SUITE_OK';
 })().catch(e=>{document.title='FAIL '+e.message});

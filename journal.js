@@ -91,7 +91,8 @@ function actLine(l) {
   const k = KIND(l);
   if (k === 'run') return `${fr(l.km, 1)} km · ${mm(paceOf(l))}/km · ${hm(durS(l))}`;
   if (k === 'bike') return `${fr(l.km, 1)} km · ${fr(kmhOf(l), 1)} km/h${l.elev ? ' · ' + l.elev + ' m D+' : ''}`;
-  return `${(l.ex || []).reduce((a, e) => a + e.sets.length, 0)} séries · ${fr(l.vol || 0)} kg · ${mmin(l)} min${(l.prs || []).length ? ' · ' + l.prs.length + ' PR' : ''}`;
+  const count = (l.ex || []).reduce((a, e) => a + e.sets.length, 0);
+  return `${count} série${count>1?'s':''} · ${fr(l.vol || 0)} kg · ${mmin(l)} min${(l.prs || []).length ? ' · ' + l.prs.length + ' PR' : ''}`;
 }
 const actRow = l => `<button class="arow" data-jr="detail" data-v="${esc(l.id)}"><span class="a-ic" style="--c:${COL[KIND(l)]}">${ICO[KIND(l)]}</span><span class="a-t"><b>${esc(l.name)}</b><small>${new Date(l.start).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${actLine(l)}</small></span><span class="mer-go">›</span></button>`;
 /* graphique en colonnes (HTML, lisible sur téléphone) */
@@ -148,7 +149,7 @@ window.historyTools=historyTools;
 function historyList() {
   const logs=[...C().S().log].sort((a,b)=>b.start-a.start);
   return `<label class="history-filter">Rechercher une séance<input type="search" placeholder="Nom, exercice ou date" id="historyQuery"></label>
-    <p class="tiny" id="historyCount">${logs.length} séance(s)</p>
+    <p class="tiny" id="historyCount">${logs.length} séance${logs.length>1?'s':''}</p>
     ${logs.map(l=>`<article class="tcard history-item" data-search="${esc([l.name,new Date(l.start).toLocaleDateString('fr-FR'),dL(l.start),...(l.ex||[]).map(e=>e.n)].join(' '))}">${actRow(l)}${historyTools(l)}</article>`).join('')}`;
 }
 document.addEventListener('input',e=>{
@@ -158,7 +159,7 @@ document.addEventListener('input',e=>{
   document.querySelectorAll('.history-item').forEach(el=>{
     el.hidden=!clean(el.dataset.search).includes(clean(e.target.value.trim())); if(!el.hidden)n++;
   });
-  document.getElementById('historyCount').textContent=n+' séance(s)';
+  document.getElementById('historyCount').textContent=n+(n>1?' séances':' séance');
 });
 function updateHistory(source,replacement) {
   const c=C(), S=c.S(), old=S.log;
@@ -406,7 +407,7 @@ function monthReport() {
   const weeks=Array.from({length:5},(_,i)=>logs.filter(l=>Math.floor((new Date(l.start).getDate()-1)/7)===i).reduce((a,l)=>a+(+l.vol||0),0));
   const ws=(S.body.weights||[]).filter(w=>w.t>=start);
   return `<section class="tcard"><div class="eyebrow">Bilan de ${now.toLocaleString('fr-FR',{month:'long'})}</div>
-    <h2>${logs.length} séance(s) · ${fr(weeks.reduce((a,b)=>a+b,0))} kg</h2>
+    <h2>${logs.length} séance${logs.length>1?'s':''} · ${fr(weeks.reduce((a,b)=>a+b,0))} kg</h2>
     <p class="tiny">${logs.reduce((a,l)=>a+(l.prs||[]).length,0)} record(s) · Volume par tranche de 7 jours</p>
     <div style="display:flex;gap:6px;align-items:end;height:76px">${weeks.map((v,i)=>`<div style="flex:1;text-align:center" class="tiny">${fr(v)}<div style="margin-top:4px;background:var(--acc);border-radius:5px;height:${2+46*v/Math.max(1,...weeks)}px"></div>J${7*i+1}</div>`).join('')}</div>
     ${ws.length>1?`<p>Poids · ${ws[0].kg} → ${ws.at(-1).kg} kg</p>`:''}</section>`;

@@ -942,12 +942,12 @@ button.danger,#sheet [data-act=abort]{color:#ce392c;background:color-mix(in srgb
 .preferences .trio{align-items:flex-end}
 
 /* Studio — navigation, modèles et séance complète */
-:root[data-studio="1"][data-th] body:is([data-view=program],[data-view=workout],[data-view=progress],[data-view=tools],[data-view=me]){
+:root[data-studio="1"][data-th] body:is([data-view=program],[data-view=workout],[data-view=progress],[data-view=tools],[data-view=me],[data-view=exo],[data-view=lib],[data-view=ana],[data-view=auth]){
   --bgimg:linear-gradient(145deg,var(--tint),#030303 90%);
   --action:var(--signal);
   --planned:linear-gradient(135deg,color-mix(in srgb,var(--signal) 17%,var(--surface)),var(--surface));
 }
-:root[data-studio="1"]:not([data-palette="1"],[data-palette="2"]) body:is([data-view=program],[data-view=workout],[data-view=progress],[data-view=tools],[data-view=me]){
+:root[data-studio="1"]:not([data-palette="1"],[data-palette="2"]) body:is([data-view=program],[data-view=workout],[data-view=progress],[data-view=tools],[data-view=me],[data-view=exo],[data-view=lib],[data-view=ana],[data-view=auth]){
   --tint:#1c1312;--signal:#ff672f;--action:#ff7137;--acc-ink:#ff824c;
   --planned:linear-gradient(135deg,#47291c,#211b19);
 }
@@ -1023,4 +1023,55 @@ button.danger,#sheet [data-act=abort]{color:#ce392c;background:color-mix(in srgb
   & .preferences :is(input:not([type=checkbox]),select){margin-top:6px;background:#ffffff0d;border-color:#ffffff12}
   & .preferences :is(input,select):focus{outline:2px solid var(--action)}
   & :is(.jgrid2,.preferences) button.p{border-radius:24px;background:var(--action)}
+}
+
+/* Fiches, historique, analyses et outils — Studio */
+#exerciseJump{margin:4px 0 16px}
+.exo-main section{scroll-margin-top:calc(12px + var(--safe-t))}
+@media(min-width:1100px){#exerciseJump{display:none}}
+:root[data-studio="1"] #app{
+  & :is(.exo-head,.exo-main,.tool,.history-item,.cgrid,.au,.med-head,.medlist){min-width:0}
+  & :is(.tool .tcard,.exo-main .tcard,.eh-media,.history-item,.cgrid .tcard,.med-head,.au-card,.kt>div,.xcard,.kpis>div){
+    background:#ffffff10;border:1px solid #ffffff14;border-radius:21px;box-shadow:none
+  }
+  & :is(.tool,.exo-main,.exo-head,.au,.medlist,.history-item,.kt,.cgrid) :is(button,b,h2){letter-spacing:-.015em;font-weight:600}
+  & :is(.exo-head,.au) h1{font-size:clamp(26px,7vw,34px);line-height:1.13;font-weight:700;letter-spacing:-.036em}
+  & .crumb button{min-height:36px;color:var(--acc-ink)}
+  & .eh-t .row{flex-wrap:wrap}
+  & .eh-t .row>*{flex:1 1 200px;min-height:44px}
+  & .eh-t .row label{background:none;border:none;color:var(--acc-ink)}
+  & .eh-t .chip2{background:#ffffff10;font-weight:500}
+  & .eh-empty{padding:14px}
+  & #s-historique{overflow-x:auto}
+  & :is(.exo-head,.exo-main,.au,.tool) button.p{border-radius:24px}
+  & :is(#exerciseJump,.history-filter input,.gxgrid textarea,.au-card input:not([type=radio]),.tool select,.tool input:not([type=radio],[type=checkbox],[type=range])){
+    background:#ffffff0e;border:1px solid #ffffff14;border-radius:14px;min-height:44px
+  }
+  & #exerciseJump{color:var(--acc-ink);font-weight:550}
+  & .history-item{padding:4px 14px 6px}
+  & .history-filter input{margin-top:7px}
+  & .history-tools{margin:0;gap:8px;padding-top:5px;border-top:1px solid var(--line)}
+  & .history-tools button{border:none;background:none;min-height:44px}
+  & .history-tools [data-history=edit]{color:var(--acc-ink)}
+  & .history-tools button:active{background:#ffffff12}
+  & .history-item .a-t{min-width:0;overflow-wrap:anywhere}
+  & .medlist{background:#ffffff10;border:1px solid #ffffff14;gap:0;border-radius:22px;overflow:hidden}
+  & .medlist .merow{background:none;border:none;border-radius:0;padding:12px}
+  & .medlist .merow+.merow{border-top:1px solid var(--line)}
+  & .medlist .merow:active{background:#ffffff0d}
+  & :is(.kt,.kpis)>div{border-radius:16px;padding:13px}
+  & :is(.kt,.kpis) b{font-size:clamp(20px,5.8vw,26px);font-weight:700;letter-spacing:-.025em;overflow-wrap:anywhere}
+  & .sportseg button{border:1px solid #ffffff14;min-height:54px;background:#ffffff0b}
+  & .sportseg button span{display:none}
+  & .sportseg button.sel{background:color-mix(in srgb,var(--signal) 13%,transparent);color:var(--acc-ink);border-color:transparent}
+  & .tool .seg{background:#ffffff10;border-radius:15px}
+  & .tool .seg button{min-height:40px;border-radius:12px}
+  & .tool .seg button.sel{background:#ffffff24;color:var(--ink)}
+  & .tool :is(.hero-cm,.hero-al,.hero-cal){background:var(--planned);border-color:color-mix(in srgb,var(--signal) 25%,transparent)}
+  & .tool :is(.hero-cm,.hero-al,.hero-cal) :is(.eyebrow,.unit-l,.bignum small){color:var(--acc-ink)}
+  & .tool .hero-cm .bignum{color:var(--ink)}
+  & .tool .chips12 button{border-radius:14px;min-height:42px}
+  & .tool .chips12 button.sel{background:var(--signal);color:#161210}
+  & .tool .cbtns button{min-height:48px;border-radius:24px}
+  & .tool .pills button{min-height:40px}
 }

@@ -1,6 +1,18 @@
 import SwiftUI
 
-private let flame = Color(red: 1, green: 0.30, blue: 0.18)
+private let flame = Color(red: 1, green: 0.445, blue: 0.216)
+private let surface = Color.white.opacity(0.095)
+
+private struct PrimaryAction: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.headline,design:.rounded).weight(.semibold))
+            .lineLimit(1).minimumScaleFactor(0.78)
+            .frame(maxWidth:.infinity,minHeight:44)
+            .foregroundStyle(.black)
+            .background(flame.opacity(configuration.isPressed ? 0.72 : 1),in:Capsule())
+    }
+}
 
 struct ContentView: View {
     @ObservedObject private var model = WatchModel.shared
@@ -21,20 +33,33 @@ struct ContentView: View {
             }
         } else {
             List {
-                Text("Carnet").font(.headline).foregroundStyle(flame)
-                if model.waiting { Text("En attente de synchro").font(.footnote) }
+                Label("Carnet",systemImage:"flame.fill")
+                    .font(.system(.title3,design:.rounded).bold()).foregroundStyle(flame)
+                    .listRowBackground(Color.clear)
+                if model.waiting { Label("En attente de synchro",systemImage:"arrow.triangle.2.circlepath").font(.footnote) }
                 if let plans = model.state.plans, !plans.isEmpty {
-                    ForEach(plans, id: \.sid) { plan in
-                        Button { model.begin(plan) } label: {
-                            VStack(alignment: .leading) {
-                                Text(plan.name).bold()
-                                Text("\(plan.ex.count) exercices · \(plan.ex.flatMap(\.sets).count) séries").font(.caption2)
+                    Section("Mes modèles") {
+                        ForEach(plans, id: \.sid) { plan in
+                            Button { model.begin(plan) } label: {
+                                VStack(alignment:.leading,spacing:4) {
+                                    HStack {
+                                        Text(plan.name).font(.system(.headline,design:.rounded))
+                                            .fixedSize(horizontal:false,vertical:true)
+                                        Spacer(minLength:4)
+                                        Image(systemName:"play.fill").font(.caption).foregroundStyle(flame)
+                                    }
+                                    Text("\(plan.ex.count) exercices · \(plan.ex.flatMap(\.sets).count) séries")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal:false,vertical:true)
+                                }.padding(.vertical,5)
                             }
+                            .accessibilityHint("Lancer cette séance")
+                            .listRowBackground(RoundedRectangle(cornerRadius:18).fill(surface))
                         }
                     }
                     Section("Cardio en salle") {
-                        Button("Tapis de course") { indoor("indoor-run","Tapis de course") }
-                        Button("Vélo en salle") { indoor("indoor-bike","Vélo en salle") }
+                        Button { indoor("indoor-run","Tapis de course") } label: { Label("Tapis de course",systemImage:"figure.run") }
+                        Button { indoor("indoor-bike","Vélo en salle") } label: { Label("Vélo en salle",systemImage:"figure.indoor.cycle") }
                     }
                 } else { Text("Ouvre Carnet sur l’iPhone pour importer tes séances.") }
             }
@@ -63,8 +88,9 @@ private struct WorkoutView: View {
         GeometryReader { bounds in
             let wide=bounds.size.width>=182
             ViewThatFits(in:.vertical) {
-                main(wide:wide)
-                ScrollView {main(wide:false)}
+                main(wide:wide).fixedSize(horizontal:false,vertical:true)
+                main(wide:false).fixedSize(horizontal:false,vertical:true)
+                ScrollView { main(wide:wide) }
             }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.center)
         }
         .sheet(isPresented:$editing) { CrownEditor(s:s) }
@@ -78,7 +104,7 @@ private struct WorkoutView: View {
                     Text(s.detail).font(.caption).foregroundStyle(.secondary)
                     if !complete {
                         Button("Modifier kg / reps") {optionEdit=true}.sheet(isPresented:$optionEdit){CrownEditor(s:s)}
-                        Button("Valider la série"){options=false;send("validate")}.tint(flame)
+                        Button("Valider la série"){options=false;send("validate")}.buttonStyle(PrimaryAction())
                     }
                     HStack {
                         Button {options=false;send("previous")} label:{Image(systemName:"chevron.left")}
@@ -88,6 +114,7 @@ private struct WorkoutView: View {
                             .disabled((s.exIndex ?? 1)>=(s.exCount ?? 1)).accessibilityLabel("Exercice suivant")
                     }
                     if let n=s.next,!n.isEmpty {Text("Ensuite · "+n).font(.footnote).foregroundStyle(.secondary)}
+                    ProgressView(value:min(1,Double(s.done ?? 0)/Double(max(1,s.total ?? 1)))).tint(flame)
                     Text("\(s.done ?? 0) / \(s.total ?? 0) séries").font(.footnote)
                     Button("Terminer"){ending=true}
                         .confirmationDialog("Terminer la séance ?",isPresented:$ending) {
@@ -105,7 +132,7 @@ private struct WorkoutView: View {
     }
 
     private func main(wide:Bool)->some View {
-        VStack(spacing:wide ? 6:4) {
+        VStack(spacing:wide ? 5:3) {
             HStack(spacing:5) {
                 if bpm>0 {
                     Label("\(Int(bpm))",systemImage:"heart.fill").foregroundStyle(.pink)
@@ -116,42 +143,43 @@ private struct WorkoutView: View {
                 Spacer()
                 Text("\(s.exIndex ?? 1)/\(s.exCount ?? 1)").foregroundStyle(.secondary)
                 Button {options=true} label:{
-                    Image(systemName:"ellipsis").frame(width:40,height:32).background(.white.opacity(0.13),in:Capsule())
+                    Image(systemName:"ellipsis").frame(width:wide ? 46:40,height:wide ? 38:34).background(surface,in:Capsule())
                 }.buttonStyle(.plain).accessibilityLabel("Exercices et fin de séance")
             }.font(.system(size:wide ? 15:13,weight:.semibold,design:.rounded)).monospacedDigit()
-            Text(s.exercise ?? "Séance").font(.system(size:wide ? 19:16,weight:.bold))
+            Text(s.exercise ?? "Séance").font(.system(size:wide ? 19:16,weight:.semibold,design:.rounded))
                 .lineLimit(2).minimumScaleFactor(0.76).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
             TimelineView(.periodic(from:.now,by:1)) { context in
                 if let end=s.restEndDate,end>context.date {
                     VStack(spacing:4) {
-                        Text("REPOS  ·  \(s.detail)").font(.system(size:11,weight:.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                        Text("Repos · \(s.detail)").font(.system(size:wide ? 13:12,weight:.medium)).lineLimit(2).minimumScaleFactor(0.82).multilineTextAlignment(.center)
                         Text(timerInterval:context.date...end,countsDown:true)
                             .font(.system(size:wide ? 42:35,weight:.bold,design:.rounded)).monospacedDigit().foregroundStyle(flame)
                             .multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.72)
                         ProgressView(value:min(1,end.timeIntervalSince(context.date)/max(1,s.restTotal ?? 1))).tint(flame)
                         HStack(spacing:6) {
-                            Button("+15 s"){send("plus15")}
-                            Button("Passer"){send("skipRest")}.tint(flame)
+                            Button("+15 s"){send("plus15")}.accessibilityLabel("Ajouter quinze secondes")
+                            Button("Passer"){send("skipRest")}.buttonStyle(PrimaryAction())
                         }.font(.system(size:wide ? 15:13,weight:.bold))
                     }
                 } else if complete {
                     Label("Exercice terminé",systemImage:"checkmark.circle.fill").font(.footnote).foregroundStyle(flame)
                     Button((s.exIndex ?? 1)<(s.exCount ?? 1) ? "Suivant":"Bilan") {
                         if (s.exIndex ?? 1)<(s.exCount ?? 1){send("next")}else{options=true}
-                    }.tint(flame)
+                    }.buttonStyle(PrimaryAction())
                 } else {
                     VStack(spacing:5) {
-                        Text("SÉRIE \(s.setIndex ?? 1) / \(s.setCount ?? 1)").font(.caption2.bold()).tracking(1).foregroundStyle(.secondary)
+                        Text("Série \(s.setIndex ?? 1) sur \(s.setCount ?? 1)")
+                            .font(.system(size:wide ? 15:13,weight:.medium)).foregroundStyle(.secondary)
                         Button {editing=true} label:{
                             HStack(spacing:5) {
                                 Text(repText).font(.system(size:wide ? 24:20,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.65)
                                 Image(systemName:"pencil").font(.caption).foregroundStyle(flame)
-                            }.frame(maxWidth:.infinity,minHeight:36)
+                            }.padding(.horizontal,6).frame(maxWidth:.infinity,minHeight:wide ? 44:38)
+                                .background(flame.opacity(0.12),in:RoundedRectangle(cornerRadius:16))
                         }.buttonStyle(.plain).accessibilityHint("Modifier avec la couronne")
                         Button {send("validate")} label:{
-                            Label("Valider",systemImage:"checkmark").font(.headline).frame(maxWidth:.infinity,minHeight:wide ? 45:39)
-                                .foregroundStyle(.black).background(flame,in:Capsule())
-                        }.buttonStyle(.plain)
+                            Label("Valider",systemImage:"checkmark")
+                        }.buttonStyle(PrimaryAction())
                     }
                 }
             }
@@ -172,10 +200,10 @@ private struct CrownEditor:View {
     var body:some View {
         VStack(spacing:7){
             if counting {
-                Text("\(Int(count)) rép.").font(.title2.bold()).focusable()
+                Text("\(Int(count)) rép.").font(.system(.title2,design:.rounded).bold()).foregroundStyle(flame).lineLimit(1).minimumScaleFactor(0.72).focusable()
                     .digitalCrownRotation($count,from:1,through:999,by:1,sensitivity:.low)
             } else {
-                Text("\(load,specifier:"%.2f") kg").font(.title2.bold()).focusable()
+                Text("\(load,specifier:"%.2f") kg").font(.system(.title2,design:.rounded).bold()).foregroundStyle(flame).lineLimit(1).minimumScaleFactor(0.72).focusable()
                     .digitalCrownRotation($load,from:0,through:1500,by:0.25,sensitivity:.medium)
             }
             Button(counting ? "Charge · \(load.formatted()) kg":"Répétitions · \(Int(count))") { counting.toggle() }.font(.footnote)
@@ -183,7 +211,7 @@ private struct CrownEditor:View {
                 guard let now=WatchModel.shared.state.workoutID,now==s.workoutID,
                       WatchModel.shared.state.exIndex==s.exIndex,WatchModel.shared.state.setIndex==s.setIndex else{return}
                 WatchModel.shared.send("validate",kg:String(load),reps:String(Int(count)))
-            }.tint(flame)
+            }.buttonStyle(PrimaryAction())
         }.monospacedDigit()
     }
 }
@@ -203,8 +231,8 @@ private struct IndoorView:View {
             if bpm>0 { Label("\(Int(bpm)) bpm",systemImage:"heart.fill").foregroundStyle(.red) }
             Text("\(distance,specifier:"%.1f") km").font(.title3).focusable()
                 .digitalCrownRotation($distance,from:0,through:300,by:0.1,sensitivity:.medium)
-            Text("Distance à la couronne").font(.caption2)
-            Button("Terminer"){confirm=true}.tint(flame)
+            Text("Distance à la couronne").font(.caption2).foregroundStyle(.secondary)
+            Button("Terminer"){confirm=true}.buttonStyle(PrimaryAction())
                 .confirmationDialog("Terminer ?",isPresented:$confirm) {
                     Button("Enregistrer"){WatchModel.shared.send("finish",kg:String((distance*10).rounded()/10))}
                     Button("Abandonner",role:.destructive){discard=true}
