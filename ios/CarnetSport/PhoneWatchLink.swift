@@ -13,9 +13,9 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
     }
 
     func send(_ s: WorkoutState) {
+        last = s
         guard WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isWatchAppInstalled, let data = s.encoded() else { return }
-        last = s
         let msg: [String: Any] = ["state": data]
         try? WCSession.default.updateApplicationContext(msg)           // la montre l'aura au prochain réveil
         if WCSession.default.isReachable {
@@ -24,17 +24,24 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
     }
 
     private func handle(_ m: [String: Any]) {
+        if let data = m["events"] as? Data, let json = String(data: data, encoding: .utf8) {
+            DispatchQueue.main.async { NativeBridge.shared.receiveWatch(json) }
+        }
         if let a = m["action"] as? String {
             DispatchQueue.main.async { NativeBridge.shared.perform(action: a) }
         }
         if m["hello"] != nil, let s = last { DispatchQueue.main.async { self.send(s) } }
     }
 
+    func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) { handle(context) }
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { handle(message) }
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { handle(userInfo) }
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        if activationState == .activated, let s = last { send(s) }
+        if activationState == .activated {
+            handle(session.receivedApplicationContext)
+            DispatchQueue.main.async { if let s = self.last { self.send(s) } }
+        }
     }
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { WCSession.default.activate() }

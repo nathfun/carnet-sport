@@ -142,6 +142,7 @@ function vResume() {
 function sessionSheet(id) {
   const l = C().S().log.find(x => x.id === id); if (!l) return;
   C().sheet(`<div class="tiny">${dL(l.start)} · ${mmin(l)} min</div><h2>${esc(l.name)}</h2>
+    ${window.NATIVE?.cardio?.(l) || ""}
     <div class="chipsrow" style="margin:8px 0"><span class="chip2">${fr(l.vol || 0)} kg soulevés</span>${l.feel ? `<span class="chip2">${esc(l.feel)}</span>` : ''}${(l.prs || []).map(p => `<span class="okchip">PR ${esc(p)}</span>`).join('')}</div>
     ${(l.ex || []).map(e => `<div class="sesex"><b>${esc(e.n)}</b><div>${e.sets.map(s => `<span class="${s.t ? 'st-' + s.t : ''}">${fk(s.kg)} × ${s.r}</span>`).join('')}</div></div>`).join('') || '<p class="tiny">Activité notée sans détail.</p>'}
     ${l.note ? `<p class="small">${esc(l.note)}</p>` : ''}

@@ -51,11 +51,141 @@ function reminders() {
   return out;
 }
 
+function compact(p, live) {
+  return {
+    sid: String(live ? p.sid || '' : p.id), name: p.name || 'Séance',
+    exRest: Number(C().S().set.exRest) || 90,
+    ex: p.ex.map(e => ({
+      id: String(e.id), n: e.n, reps: String(e.reps || ''), rest: +e.rest || 90,
+      skipped: e.state === 'skip',
+      sets: e.sets.map(s => ({
+        kg: String(s.kg ?? ''), r: String(parseInt(s.r || s.hint || e.reps) || 10),
+        t: s.t || '', ok: !!s.ok
+      }))
+    }))
+  };
+}
+let signature, plans, sequence = 0;
+function wristState() {
+  if (window.AUTH?.gate()) return {active:false,plans:[]};
+  const S = C().S(), d = S.draft;
+  const sig = JSON.stringify([S._owner, S.program, S.log.at(-1)?.id, S.set.exRest, S.log.length]);
+  if (sig !== signature) {
+    plans = S.program.filter(p => p.ex?.length).map(p => compact({...p, ex:p.ex.map(C().prepareExercise(p))}, false));
+    signature = sig;
+  }
+  const state = snapshot();
+  state.owner = String(S._owner || '');
+  state.plans = plans;
+  if (state.active) {
+    state.workoutID = d.id;
+    state.current = compact(d, true);
+    const el = document.getElementById('watchPulse'), last = d.pulse?.at(-1);
+    if (el) el.textContent = last && Date.now() - last[0] < 30000 ? '♥ ' + last[1] + ' bpm' : '';
+  }
+  return state;
+}
+function transmit(state, confirmed = []) {
+  sequence = Math.max(Date.now(), sequence + 1);
+  post('state', {state: {...state, confirmed, sentAt: sequence}});
+}
+
+// Les messages peuvent arriver plusieurs fois, y compris après la fin de la séance.
+function receive(events) {
+  if (window.AUTH?.gate()) return;
+  const c = C(), S = c.S(), ack = [];
+  let redraw = false, started = false;
+  for (const m of events) {
+    if (m.owner !== String(S._owner || '')) break;
+    let d = S.draft;
+    const logged = S.log.find(l => l.id === m.id);
+    if (logged) {
+      if (m.action === 'pulse' && m.at <= logged.end) addPulse(logged, m);
+      ack.push(m.key);
+      continue;
+    }
+    if (m.action === 'start' && !d && m.plan?.ex.length) {
+      const p = m.plan;
+      d = S.draft = {id:m.id, name:p.name, sid:p.sid, start:m.at, cur:0, rest:null, note:'', back:false,
+        ex:p.ex.map(e => ({...e, state:'todo', q:e.n + ' technique'}))};
+      started = true;
+    }
+    if (!d || d.id !== m.id) {
+      if (m.action === 'start') { c.toast('Termine la séance iPhone pour importer celle de la montre'); break; }
+      // Une séance abandonnée sur le téléphone ne doit pas être recréée.
+      ack.push(m.key);
+      continue;
+    }
+    if (m.action === 'pulse') {
+      addPulse(d,m);
+      ack.push(m.key);
+      continue;
+    }
+    d.wristKeys ||= [];
+    if (d.wristKeys.includes(m.key)) { ack.push(m.key); continue; }
+    const e = d.ex[m.index], set = e?.sets[m.row];
+    if (m.action === 'validate' && set && e.n === m.exercise && !set.ok) {
+      d.cur = m.index;
+      set.kg = m.kg;
+      set.r = m.reps;
+      e.state = 'todo';
+      press({act:'ck', j:String(m.row)});
+      if (d.rest) d.rest.since = m.at;
+    } else if (m.action === 'move' && e) {
+      d.cur = m.index;
+    } else if (d.rest && d.rest.since === m.since) {
+      if (m.action === 'skipRest') d.rest = null;
+      if (m.action === 'plus15') { d.rest.target += 15; d.rest.dinged = false; }
+    }
+    d.wristKeys.push(m.key);
+    ack.push(m.key);
+    redraw = true;
+    if (m.action === 'finish') {
+      d.watchEnd = m.at;
+      c.finish();
+      started = redraw = false;
+    }
+  }
+  if (!ack.length) return;
+  if (!c.save()) return;
+  if (started) c.go('workout');
+  else if (redraw) c.render();
+  const state = wristState();
+  lastState = JSON.stringify(state);
+  transmit(state, ack);
+}
+function addPulse(d,m) {
+  if (!(m.bpm > 0 && m.bpm < 300)) return;
+  d.pulse ||= [];
+  if (!d.pulse.some(x => x[0] === m.at)) d.pulse.push([m.at,m.bpm,m.index]);
+}
+function cardio(l) {
+  if (!l.pulse?.length) return '';
+  const points = l.pulse, rates = points.map(x => x[1]);
+  const avg = a => Math.round(a.reduce((s,n) => s+n,0)/a.length);
+  const low = Math.min(...rates), high = Math.max(...rates);
+  const zones = window.PROFILE.zones().hr, secs = [0,0,0,0,0];
+  const path = points.map(([t,h],i) => {
+    const dt = ((points[i+1]?.[0] ?? l.end)-t)/1000;
+    if (dt > 0 && dt <= 20) secs[zones.filter(z => h >= z).length] += dt;
+    return (i && t-points[i-1][0] <= 20000 ? 'L' : 'M') +
+      Math.round(300*(t-l.start)/Math.max(1,l.end-l.start)) + ' ' + (66-Math.round(60*(h-low)/Math.max(1,high-low)));
+  }).join(' ');
+  return `<section class="tcard"><b>♥ Cardio · Apple Watch</b>
+    <p>Moyenne ${avg(rates)} bpm · Pic ${high} bpm</p>
+    <svg viewBox="0 0 300 72" width="100%" aria-label="Fréquence cardiaque pendant la séance"><path d="${path}" fill="none" stroke="#ff5747" stroke-width="2"/></svg>
+    <p class="tiny">Temps estimé par zone · ${secs.map((n,i)=>'Z'+(i+1)+' '+Math.floor(n/60)+'m '+Math.floor(n%60)+'s').join(' · ')}</p>
+    ${(l.ex||[]).map(e => {
+      const a = points.filter(x=>x[2]===e.watchIndex).map(x=>x[1]);
+      return a.length ? '<p class="small">'+String(e.n).replaceAll('&','&amp;').replaceAll('<','&lt;')+' · '+avg(a)+' bpm en moyenne · pic '+Math.max(...a)+'</p>' : '';
+    }).join('')}</section>`;
+}
+
 let lastState = '', lastRem = '', remAt = 0;
 function sync() {
   if (!on || !C()) return;
-  const s = JSON.stringify(snapshot());
-  if (s !== lastState) { lastState = s; post('state', { state: JSON.parse(s) }); }
+  const s = JSON.stringify(wristState());
+  if (s !== lastState) { lastState = s; transmit(JSON.parse(s)); }
   const S = C().S(), sig = JSON.stringify([S.plans, S.program.map(p => p.id + p.name), S.log.length, !!S.draft, S.set.goal, new Date().toDateString()]);
   if (sig !== lastRem || Date.now() - remAt > 6 * 36e5) { lastRem = sig; remAt = Date.now(); post('reminders', { items: reminders() }); }
 }
@@ -88,8 +218,8 @@ document.addEventListener('click', e => {
   if (b.dataset.native === 'test') { post('test', {}); C().toast('Verrouille ton iPhone : la notification arrive dans 5 s'); }
 });
 
-window.NATIVE = { on, sync, action, html };
-window.CARNET_NATIVE = { action };
+window.NATIVE = { on, sync, action, html, cardio };
+window.CARNET_NATIVE = { action, receive };
 if (on) {
   document.documentElement.classList.add('native');
   const ready = () => { if (!window.CARNET) return setTimeout(ready, 200); post('ready', {}); sync(); };

@@ -4,6 +4,11 @@ import Foundation
 /// Les dates sont en millisecondes depuis 1970, comme en JavaScript.
 struct WorkoutState: Codable, Equatable {
     var active: Bool
+    var owner, workoutID: String?
+    var plans: [WristPlan]?
+    var current: WristPlan?
+    var confirmed: [String]?
+    var sentAt: Double?
     var session: String?
     var start: Double?
     var exercise: String?
@@ -57,4 +62,30 @@ struct WorkoutState: Codable, Equatable {
         default: break
         }
     }
+}
+
+struct WristSet: Codable, Equatable {
+    var kg, r, t: String
+    var ok: Bool
+}
+struct WristExercise: Codable, Equatable {
+    var id, n, reps: String
+    var rest: Double
+    var sets: [WristSet]
+    var skipped: Bool
+}
+struct WristPlan: Codable, Equatable {
+    var sid, name: String
+    var ex: [WristExercise]
+    var exRest: Double
+}
+struct WristEvent: Codable {
+    var key = UUID().uuidString
+    var owner, id, action: String
+    var at = (Date().timeIntervalSince1970 * 1000).rounded()
+    var plan: WristPlan?
+    var index, row: Int?
+    var exercise, kg, reps: String?
+    var bpm: Int?
+    var since: Double?
 }

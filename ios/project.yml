@@ -22,7 +22,8 @@ targets:
     type: application
     platform: iOS
     sources:
-      - CarnetSport
+      - path: CarnetSport
+        excludes: [Info.plist]
       - Shared
     settings:
       base:
@@ -71,7 +72,8 @@ targets:
     type: app-extension
     platform: iOS
     sources:
-      - CarnetWidget
+      - path: CarnetWidget
+        excludes: [Info.plist]
       - path: Shared/RestAttributes.swift
       - path: Shared/CarnetIntent.swift
     settings:
@@ -97,7 +99,8 @@ targets:
     type: application
     platform: watchOS
     sources:
-      - CarnetWatch
+      - path: CarnetWatch
+        excludes: [Info.plist]
       - path: Shared/WorkoutState.swift
     settings:
       base:

@@ -51,7 +51,11 @@ final class WorkoutKeeper: NSObject, ObservableObject, HKWorkoutSessionDelegate,
         s.end()
         Task { @MainActor in
             try? await b.endCollection(at: Date())
+            #if CARNET_TEST
+            b.discardWorkout()
+            #else
             if save { _ = try? await b.finishWorkout() } else { b.discardWorkout() }
+            #endif
             session = nil
             builder = nil
             running = false
@@ -69,6 +73,6 @@ final class WorkoutKeeper: NSObject, ObservableObject, HKWorkoutSessionDelegate,
         let hr = HKQuantityType(.heartRate)
         guard collectedTypes.contains(hr), let q = workoutBuilder.statistics(for: hr)?.mostRecentQuantity() else { return }
         let bpm = q.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
-        DispatchQueue.main.async { self.heartRate = bpm }
+        DispatchQueue.main.async { self.heartRate = bpm; WatchModel.shared.pulse(bpm) }
     }
 }

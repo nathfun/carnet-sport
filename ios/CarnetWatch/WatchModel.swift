@@ -9,33 +9,82 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     private var activated = false
     private var timers: [Timer] = []
 
+    private struct Storage: Codable {
+        var state: WorkoutState
+        var events: [WristEvent]
+        var stamp: Double
+    }
+    private var queue: [WristEvent] = []
+    private var stamp = 0.0
+    private var lastPulse = 0.0
+    @Published var waiting = false
+
     func activate() {
         guard !activated else { return }
         activated = true
-        if let d = UserDefaults.standard.data(forKey: "state"), let s = WorkoutState.decode(d) { state = s }
+        if let data = UserDefaults.standard.data(forKey: "wrist2"),
+           let saved = try? JSONDecoder().decode(Storage.self, from: data) {
+            queue = saved.events
+            stamp = saved.stamp
+            apply(saved.state)
+        }
         WCSession.default.delegate = self
         WCSession.default.activate()
+        Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { _ in
+            DispatchQueue.main.async { WatchModel.shared.flush() }
+        }
     }
 
-    /// Bouton touché sur la montre.
-    func send(_ action: String) {
-        var s = state
-        s.applyLocally(action)
-        apply(s)
+    func begin(_ plan: WristPlan) {
+        guard !state.active, !plan.ex.isEmpty else { return }
+        enqueue(WristEvent(owner: state.owner ?? "", id: UUID().uuidString, action: "start", plan: plan))
+    }
+
+    func send(_ action: String, kg: String? = nil, reps: String? = nil) {
+        guard let id = state.workoutID else { return }
+        var i = (state.exIndex ?? 1) - 1
+        if action == "next" { i += 1 }
+        if action == "previous" { i -= 1 }
+        let move = action == "next" || action == "previous"
+        let since = state.restEnd.map { $0 - (state.restTotal ?? 0) * 1000 }
+        enqueue(WristEvent(owner: state.owner ?? "", id: id, action: move ? "move" : action,
+                           index: i, row: (state.setIndex ?? 1) - 1, exercise: state.exercise,
+                           kg: kg ?? state.kg, reps: reps ?? state.reps, since: since))
         WKInterfaceDevice.current().play(.click)
-        let session = WCSession.default
-        let msg: [String: Any] = ["action": action]
-        if session.isReachable {
-            session.sendMessage(msg, replyHandler: nil) { _ in session.transferUserInfo(msg) }
-        } else {
-            session.transferUserInfo(msg)   // livré dès que l'iPhone est joignable
-        }
+    }
+
+    func pulse(_ value: Double) {
+        let now = Date().timeIntervalSince1970
+        guard let id = state.workoutID, value > 0, now - lastPulse >= 5 else { return }
+        lastPulse = now
+        enqueue(WristEvent(owner: state.owner ?? "", id: id, action: "pulse",
+                           index: (state.exIndex ?? 1) - 1, bpm: Int(value.rounded())))
+    }
+
+    private func enqueue(_ event: WristEvent) {
+        queue.append(event)
+        var s = state
+        s.record(event)
+        apply(s)
+        flush()
+    }
+
+    private func flush() {
+        let wc = WCSession.default
+        guard !queue.isEmpty, wc.activationState == .activated,
+              let data = try? JSONEncoder().encode(Array(queue.prefix(40))) else { return }
+        let packet = ["events": data]
+        if wc.isReachable { wc.sendMessage(packet, replyHandler: nil, errorHandler: nil) }
+        if wc.applicationContext["events"] as? Data != data { try? wc.updateApplicationContext(packet) }
     }
 
     private func apply(_ s: WorkoutState) {
         let old = state
         state = s
-        if let d = s.encoded() { UserDefaults.standard.set(d, forKey: "state") }
+        waiting = !queue.isEmpty
+        if let data = try? JSONEncoder().encode(Storage(state: s, events: queue, stamp: stamp)) {
+            UserDefaults.standard.set(data, forKey: "wrist2")
+        }
         if s.restEnd != old.restEnd { scheduleHaptics(s) }
         let keeper = WorkoutKeeper.shared
         if s.active && !keeper.running && WKApplication.shared().applicationState == .active { keeper.start(nil) }
@@ -61,16 +110,32 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     private func receive(_ m: [String: Any]) {
         guard let d = m["state"] as? Data, let s = WorkoutState.decode(d) else { return }
-        DispatchQueue.main.async { if s != self.state { self.apply(s) } }
+        DispatchQueue.main.async {
+            guard let sent = s.sentAt, sent > self.stamp else { return }
+            self.stamp = sent
+            let ack = Set(s.confirmed ?? [])
+            self.queue.removeAll { ack.contains($0.key) }
+            if self.queue.isEmpty {
+                self.apply(s)
+                if WCSession.default.applicationContext["events"] != nil {
+                    try? WCSession.default.updateApplicationContext(["empty": true])
+                }
+            } else {
+                self.apply(self.state)
+                if !ack.isEmpty { self.flush() }
+            }
+        }
     }
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         receive(session.receivedApplicationContext)
+        DispatchQueue.main.async { self.flush() }
         if session.isReachable { session.sendMessage(["hello": 1], replyHandler: nil, errorHandler: nil) }
     }
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { receive(message) }
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) { receive(applicationContext) }
     func sessionReachabilityDidChange(_ session: WCSession) {
+        DispatchQueue.main.async { self.flush() }
         if session.isReachable { session.sendMessage(["hello": 1], replyHandler: nil, errorHandler: nil) }
     }
 }

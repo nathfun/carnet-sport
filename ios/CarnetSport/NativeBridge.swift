@@ -6,12 +6,26 @@ import HealthKit
 final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     static let shared = NativeBridge()
 
+    #if CARNET_TEST
+    static let appURL = Bundle.main.url(forResource: "index", withExtension: "html")!
+    #else
     static let appURL = URL(string: "https://nathfun.github.io/carnet-sport/")!
+    #endif
     static let boundHosts: Set<String> = ["nathfun.github.io", "carnet-sport-sync.nathanbouvier45.workers.dev", "www.strava.com", "strava.com"]
 
     let webView: WKWebView
     private(set) var state = WorkoutState.idle
     private var pending: [(id: String, action: String)] = []
+    private var inbox: String?
+    func receiveWatch(_ json: String) {
+        inbox = json
+        guard pageReady, let url = webView.url, url.scheme == Self.appURL.scheme,
+              url.host == Self.appURL.host, url.path == Self.appURL.path else { return }
+        guard let data = try? JSONEncoder().encode(json),
+              let quoted = String(data: data, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("window.CARNET_NATIVE?.receive?.(JSON.parse(\(quoted)))")
+        inbox = nil
+    }
     private var pageReady = false
     private let health = HKHealthStore()
 
@@ -38,7 +52,12 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }   // Safari → Développement → ton iPhone
         #endif
+        #if CARNET_TEST
+        ucc.addUserScript(WKUserScript(source: "if(location.protocol==='file:' && !localStorage.getItem('carnet-sync')) localStorage.setItem('carnet-sync',JSON.stringify({local:true}));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        webView.loadFileURL(Self.appURL, allowingReadAccessTo: Self.appURL.deletingLastPathComponent())
+        #else
         webView.load(URLRequest(url: Self.appURL))
+        #endif
     }
 
     // MARK: messages venant de native.js
@@ -48,6 +67,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         switch type {
         case "ready":
             pageReady = true
+            if let json = inbox { receiveWatch(json) }
             flush()
         case "state":
             guard let raw = body["state"],
@@ -118,6 +138,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         if navigationAction.shouldPerformDownload { decisionHandler(.download); return }
         guard let url = navigationAction.request.url else { decisionHandler(.allow); return }
+        if url == Self.appURL { decisionHandler(.allow); return }
         let scheme = url.scheme ?? ""
         if ["blob", "data", "about"].contains(scheme) { decisionHandler(.allow); return }
         if let f = navigationAction.targetFrame, !f.isMainFrame { decisionHandler(.allow); return }   // vidéos intégrées

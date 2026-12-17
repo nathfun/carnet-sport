@@ -8,21 +8,32 @@ struct ContentView: View {
 
     var body: some View {
         if model.state.active {
-            WorkoutView(s: model.state, bpm: keeper.heartRate, send: model.send)
+            WorkoutView(s: model.state, bpm: keeper.heartRate, send: { model.send($0) })
         } else {
-            VStack(spacing: 10) {
-                Image(systemName: "flame.fill").font(.system(size: 40)).foregroundStyle(flame)
-                Text("Carnet").font(.headline)
-                Text("Lance ta séance sur l'iPhone : le chrono s'affichera ici.")
-                    .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            List {
+                Text("Carnet").font(.headline).foregroundStyle(flame)
+                if model.waiting { Text("En attente de synchro").font(.footnote) }
+                if let plans = model.state.plans, !plans.isEmpty {
+                    ForEach(plans, id: \.sid) { plan in
+                        Button { model.begin(plan) } label: {
+                            VStack(alignment: .leading) {
+                                Text(plan.name).bold()
+                                Text("\(plan.ex.count) exercices").font(.caption2)
+                            }
+                        }
+                    }
+                } else { Text("Ouvre Carnet sur l’iPhone pour importer tes séances.") }
             }
-            .padding()
         }
     }
 }
 
 private struct WorkoutView: View {
     let s: WorkoutState
+    @State private var editing = false
+    @State private var ending = false
+    @State private var load = 0.0
+    @State private var count = 10
     let bpm: Double
     let send: (String) -> Void
 
@@ -69,12 +80,39 @@ private struct WorkoutView: View {
                     }
                 }
 
+                if s.exDone != true && (s.setCount ?? 0) > 0 {
+                Button("Modifier kg / reps") {
+                    load = Double((s.kg ?? "").replacingOccurrences(of: ",", with: ".")) ?? 0
+                    count = Int(s.reps ?? "") ?? 10
+                    editing = true
+                }
+                .sheet(isPresented: $editing) {
+                    ScrollView {
+                        Stepper("\(load, specifier: "%.2f") kg", value: $load, in: 0...1500, step: 0.5)
+                        Stepper("\(count) reps", value: $count, in: 1...999)
+                        Button("Valider la série") {
+                            editing = false
+                            WatchModel.shared.send("validate", kg: String(load), reps: String(count))
+                        }.tint(flame)
+                    }
+                }
+                .onChange(of: [s.exIndex, s.setIndex]) { editing = false }
                 Button { send("validate") } label: {
                     Label("Série validée", systemImage: "checkmark").font(.headline).frame(maxWidth: .infinity)
                 }
                 .tint(flame)
                 .buttonStyle(.borderedProminent)
 
+                }
+                HStack {
+                    Button("Préc.") { send("previous") }.disabled((s.exIndex ?? 0) <= 1)
+                    Button("Suiv.") { send("next") }.disabled((s.exIndex ?? 0) >= (s.exCount ?? 0))
+                }
+                Button("Terminer") { ending = true }
+                    .disabled((s.done ?? 0) == 0)
+                    .confirmationDialog("Terminer la séance ?", isPresented: $ending) {
+                        Button("Enregistrer") { send("finish") }
+                    }
                 if let n = s.next, !n.isEmpty {
                     Text("Ensuite : \(n)").font(.caption2).foregroundStyle(.secondary)
                 }
