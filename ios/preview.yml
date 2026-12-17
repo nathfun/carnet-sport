@@ -82,7 +82,7 @@ targets:
   CarnetComplication:
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnettest.watchkitapp.complication
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnettest.watchkitapp.dialb7e2
     info:
       path: TestPlists/Complication/Info.plist
       properties:
