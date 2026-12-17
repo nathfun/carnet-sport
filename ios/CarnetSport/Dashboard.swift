@@ -4,6 +4,7 @@ import Combine
 struct Dashboard: Codable {
     struct Slot: Codable {
         let sid, name: String
+        var pid: String?
         let at: Double
         let today: Bool
     }
@@ -18,6 +19,7 @@ struct Dashboard: Codable {
     let recent: [Entry]
     var bpm, kcal: Int?
     var pr: Bool?
+    var tab: String?
     var previous: String?
 }
 
@@ -91,6 +93,11 @@ struct PhoneRoot: View {
 
             }
         }
+        .overlay(alignment:.bottom) {
+            if let d = model.dashboard, d.view == "home" || d.tab != nil {
+                navigation.environment(\.colorScheme,.dark)
+            }
+        }
         .sheet(isPresented:$model.openSettings) { Connections(theme:$theme, accent:accent, backdrop:backdrop).preferredColorScheme(.dark) }
         .onChange(of:theme) { _, value in model.command("palette",String(value)) }
         .onChange(of:model.dashboard?.view) { _,v in if v != "home" { choosing=false } }
@@ -116,9 +123,9 @@ struct PhoneRoot: View {
                 }
                 Text(Date.now,format:.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier:"fr_FR"))).textCase(.uppercase).tracking(2).font(.caption.bold()).foregroundStyle(.secondary)
                 VStack(alignment:.leading,spacing:16) {
-                    Text(live ? "EN COURS" : d.planned.isEmpty ? "SUGGESTION" : "AUJOURD’HUI").font(.caption.bold()).tracking(1.7)
+                    Text(live ? "EN COURS" : d.planned.isEmpty ? "SUGGESTION" : "AUJOURD’HUI").font(.caption.bold()).tracking(1.7).foregroundStyle(accent)
                     Text(live ? model.session.session ?? "Séance" : suggested?.name ?? "Ma séance")
-                        .font(.system(size:40,weight:.heavy,design:.rounded)).minimumScaleFactor(0.65)
+                        .font(.system(size:34,weight:.bold)).minimumScaleFactor(0.65)
                     if live { Text(model.session.exercise ?? "").font(.headline) }
                     else if let p=suggested {
                         Text("\(p.ex.count) exercices  ·  \(p.ex.flatMap(\.sets).count) séries").font(.subheadline.bold())
@@ -130,10 +137,11 @@ struct PhoneRoot: View {
                         else { model.command("view","program") }
                     } label: {
                         Label(live ? "Reprendre" : "Lancer ma séance",systemImage:"play.fill").font(.headline)
-                            .frame(maxWidth:.infinity).padding().foregroundStyle(.white).background(.black.opacity(0.88),in:Capsule())
+                            .frame(maxWidth:.infinity).padding().foregroundStyle(.black).background(accent,in:Capsule())
                     }
-                }.padding(22).foregroundStyle(.black)
-                    .background(LinearGradient(colors:[theme == 0 ? Color(red:1,green:0.78,blue:0.43) : accent.opacity(0.85),accent],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:30))
+                }.padding(20)
+                    .background(LinearGradient(colors:[accent.opacity(0.19),.white.opacity(0.055)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:23))
+                    .overlay(RoundedRectangle(cornerRadius:23).stroke(accent.opacity(0.31)))
                 if !live { Button("Choisir une autre séance") { choosing=true }.frame(maxWidth:.infinity).disabled(plans.isEmpty) }
                 VStack(alignment:.leading,spacing:14) {
                     HStack { Text("Cette semaine").font(.headline); Spacer(); Text("\(d.week) / \(d.goal)").bold().monospacedDigit() }
@@ -145,6 +153,7 @@ struct PhoneRoot: View {
                     Spacer()
                     Button("Mes mesures") { model.command("body") }
                 }.font(.subheadline.bold()).panel()
+                if !d.agenda.isEmpty || seen || plans.isEmpty || live { upcoming(d) }
                 if !d.recent.isEmpty { Text("Dernières séances").font(.title2.bold()) }
                 ForEach(d.recent) { item in
                     Button { model.command("detail",item.id) } label: {
@@ -160,19 +169,57 @@ struct PhoneRoot: View {
                     }.buttonStyle(.plain)
                 }
                 Button("Accueil détaillé et conseils") { model.command("classic") }.frame(maxWidth:.infinity)
-            }.padding(20)
-        }.safeAreaInset(edge:.bottom) {
-            HStack {
-                nav("Accueil","house.fill","home"); nav("Séances","dumbbell","program")
-                nav("Progrès","chart.line.uptrend.xyaxis","progress"); nav("Outils","square.grid.2x2","tools"); nav("Moi","person","me")
-            }.padding(.vertical,12).background(.ultraThinMaterial)
+            }.padding(.horizontal,16).padding(.top,12).padding(.bottom,84)
         }
     }
 
+    private func upcoming(_ d:Dashboard) -> some View {
+        let slots = Array(d.agenda.filter { !$0.today }.sorted { $0.at < $1.at }.prefix(3))
+        return VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Text("À venir").font(.title2.bold())
+                Spacer()
+                Button("Calendrier") { model.command("calendar") }
+            }
+            if slots.isEmpty {
+                Button("Planifier ma semaine") { routine=true }.panel()
+            } else {
+                VStack(spacing:0) {
+                    ForEach(slots.indices,id:\.self) { i in
+                        let slot = slots[i]
+                        let date = Date(timeIntervalSince1970:slot.at/1000)
+                        if i > 0 { Divider() }
+                        Button { model.command("calendar",slot.pid ?? "",extra:["at":slot.at]) } label: {
+                            HStack {
+                                Text(date,format:.dateTime.weekday(.abbreviated).day().locale(Locale(identifier:"fr_FR")))
+                                    .foregroundStyle(accent).frame(minWidth:62,alignment:.leading)
+                                Text(slot.name).fontWeight(.semibold)
+                                Spacer()
+                                Text(date,style:.time).foregroundStyle(.secondary)
+                                Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }.frame(minHeight:46).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }.panel()
+            }
+        }
+    }
+
+    private var navigation:some View {
+            HStack(spacing:0) {
+                nav("Accueil","house.fill","home"); nav("Séances","dumbbell","program")
+                nav("Progrès","chart.line.uptrend.xyaxis","progress"); nav("Outils","square.grid.2x2","tools"); nav("Moi","person","me")
+            }.frame(height:60).background(.ultraThinMaterial)
+                .overlay(alignment:.top){ Divider() }
+    }
+
     func nav(_ text:String,_ icon:String,_ view:String) -> some View {
-        Button { model.command("view",view) } label: {
-            VStack(spacing:6) { Image(systemName:icon); Text(text).font(.caption2.bold()) }.frame(maxWidth:.infinity)
-        }.foregroundStyle(view == "home" ? accent : .secondary)
+        let selected = (model.dashboard?.tab ?? "home") == view
+        return Button { model.command("view",view) } label: {
+            VStack(spacing:6) { Image(systemName:icon); Text(text).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.72) }
+                .frame(maxWidth:.infinity,minHeight:56).contentShape(Rectangle())
+        }.foregroundStyle(selected ? accent : Color.secondary)
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

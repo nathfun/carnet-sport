@@ -145,6 +145,12 @@
   CARNET_NATIVE.receive([standalone,{...standalone,key:'discard-end',action:'discard'}]);
   CARNET_NATIVE.receive([standalone]);
   assert(!s.draft && s.log.length===n,'Abandon montre et renvoi');
+  document.documentElement.classList.add('swift-tabs');
+  send({op:'calendar',value:''});
+  assert(document.querySelector('.week') && document.querySelector('.main-switch .sel').dataset.v==='cal','Calendrier depuis accueil');
+  assert(mockPackets.filter(p=>p.type==='screen').at(-1).screen.tab==='program','Onglet natif');
+  send({op:'view',value:'program'});
+  assert(document.querySelector('.model-stack'),'Retour aux modèles');
   DESK.openEx(s.program[0].ex[0].id);
   const jump=document.querySelector('#exerciseJump');
   assert(jump?.options.length===7 && [...jump.options].slice(1).every(opt=>document.getElementById('s-'+opt.value)),'Sommaire exercice');

@@ -83,6 +83,12 @@ VIEWS.seances = () => {
   return tabs + seg2() + (mode === 'semaine' ? vWeek() : vMonth()) + `<div id="sdet">${detail()}</div>`;
 };
 const seg2 = () => `<div class="seg mini2" style="margin-bottom:10px">${[['semaine', 'Semaine'], ['mois', 'Mois']].map(([k, l]) => `<button class="${mode === k ? 'sel' : ''}" data-pl="mode" data-v="${k}">${l}</button>`).join('')}</div>`;
+VIEWS.calendarAt = (at,pid) => {
+  const date = day0(Number.isFinite(at) ? at : Date.now());
+  sub='cal'; mode='semaine'; wk=mon(date); monthT=date;
+  const item = pid && plansOn(date).find(p=>String(p.id)===pid);
+  sel=item ? {date,pid:item.id} : null;
+};
 VIEWS.seancesSub = k => { sub = k; };
 AFTER.program = () => { if (sel) { const el = document.getElementById('sdet'); if (el && el.firstElementChild && window.innerWidth < 900 && pendingScroll) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } } pendingScroll = false; bindSlides(); };
 let pendingScroll = false;

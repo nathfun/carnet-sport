@@ -54,7 +54,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         #endif
         #if CARNET_TEST
         ucc.addScriptMessageHandler(CarnetAPI(), contentWorld: .page, name: "carnetAPI")
-        ucc.addUserScript(WKUserScript(source: "if(location.protocol==='file:' && !localStorage.getItem('carnet-sync')) localStorage.setItem('carnet-sync',JSON.stringify({local:true}));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.addUserScript(WKUserScript(source: "document.addEventListener('DOMContentLoaded',()=>document.documentElement.classList.add('swift-tabs')); if(location.protocol==='file:' && !localStorage.getItem('carnet-sync')) localStorage.setItem('carnet-sync',JSON.stringify({local:true}));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.loadFileURL(Self.appURL, allowingReadAccessTo: Self.appURL.deletingLastPathComponent())
         #else
         webView.load(URLRequest(url: Self.appURL))

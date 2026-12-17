@@ -1075,3 +1075,9 @@ button.danger,#sheet [data-act=abort]{color:#ce392c;background:color-mix(in srgb
   & .tool .cbtns button{min-height:48px;border-radius:24px}
   & .tool .pills button{min-height:40px}
 }
+
+/* CarnetTest utilise la même barre SwiftUI sur les cinq onglets. */
+.swift-tabs body:is([data-view=home],[data-view=program],[data-view=progress],[data-view=tools],[data-view=me]):has(#sheet[hidden]):not(:has(.endscreen)) #dock{
+  bottom:calc(60px + var(--safe-b));padding-bottom:0;border:0
+}
+.swift-tabs body:is([data-view=home],[data-view=program],[data-view=progress],[data-view=tools],[data-view=me]):has(#sheet[hidden]):not(:has(.endscreen)) #nav{display:none}

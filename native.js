@@ -63,14 +63,16 @@ function dashboard() {
       const plan = S.program.find(x=>x.id===p.sid);
       if (p.kind !== 'muscu' || !plan) continue;
       const at = new Date(day); at.setHours(p.hour ?? ({matin:8,midi:12,apm:17,soir:19})[p.moment] ?? 17);
-      agenda.push({name:plan.name,sid:String(plan.id),at:+at,today:!i});
+      agenda.push({pid:String(p.id),name:plan.name,sid:String(plan.id),at:+at,today:!i});
     }
   }
   const start = new Date(now); start.setDate(now.getDate()-(now.getDay()+6)%7); start.setHours(0,0,0,0);
   const recent = [...S.log].sort((a,b)=>b.start-a.start).slice(0,6).map(l=>({id:String(l.id),name:l.name||'Séance',at:+l.start,volume:Math.round(l.vol||0),km:+l.km||0}));
   const current=d?.ex[d.cur], history=current ? c.lastSets(current.id)?.filter(x=>x.t!=='e') : null;
   const previous=history?.map(x=>(x.kg?Number(x.kg)+' kg × ':'')+x.r).join('   ·   ');
-  return {previous,view:classic || document.querySelector('.endscreen') || d?.back || (view==='workout' && !d?.ex.length) ? 'classic' : view,
+  const rootTab = ['home','program','progress','tools','me'].includes(view);
+  const tab = document.documentElement.classList.contains("swift-tabs") && rootTab && document.getElementById('sheet')?.hidden && !document.querySelector('.endscreen') ? view : undefined;
+  return {tab,previous,view:classic || !document.getElementById("sheet")?.hidden || document.querySelector('.endscreen') || d?.back || (view==='workout' && !d?.ex.length) ? 'classic' : view,
     week:window.weekCountNow?.()||0,goal:+S.set.goal||1,flame:c.streak?.().n||0,
     volume:Math.round(S.log.filter(l=>l.start>=+start).reduce((a,l)=>a+(+l.vol||0),0)),
     agenda,recent,planned:agenda.find(x=>x.today)?.sid||'',bpm:d?.pulse?.at(-1)?.[0]>Date.now()-30000?d.pulse.at(-1)[1]:0,
@@ -108,6 +110,11 @@ function command(m) {
       S.plans.push({id:'routine_'+n,kind:'muscu',sid:templates[i%templates.length].id,name:'',days:[n],repeat:'week',from:new Date().setHours(0,0,0,0),moment:m.hour<11?'matin':m.hour<14?'midi':m.hour<18?'apm':'soir',hour:m.hour,quickSetup:true});
     });
     c.save(); c.render(); sync(); return;
+  }
+  if (m.op==='calendar') {
+    classic=false; window.VIEWS.calendarAt(m.at,m.value); c.go('program');
+    if(m.value) requestAnimationFrame(()=>document.getElementById('sdet')?.scrollIntoView());
+    sync(); return;
   }
   if (m.op==='classic') { classic=true; refreshScreen(); return; }
   classic=false;
@@ -409,6 +416,8 @@ window.NATIVE = { on, sync, action, html, cardio };
 window.CARNET_NATIVE = { action, receive, command, health };
 if (on) {
   document.documentElement.classList.add('native');
+  const sheet = document.getElementById('sheet');
+  if (sheet) new MutationObserver(refreshScreen).observe(sheet,{attributes:true,attributeFilter:['hidden']});
   const ready = () => { if (!window.CARNET) return setTimeout(ready, 200); post('ready', {}); sync(); };
   ready();
 }
