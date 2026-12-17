@@ -25,12 +25,13 @@ window.AUTH = {
 };
 async function checkStatus() {
   try {
-    const rr = await fetch(SY().base() + '/auth/status', { cache: 'no-store' });
+    const rr = await SY().request('/auth/status', { cache: 'no-store' });
     if (!rr.ok) { setTimeout(checkStatus, 15000); return; }
     const r = await rr.json(); claimable = !!r.claimable;
-    if (invite) { const i = await fetch(SY().base() + '/invite/' + encodeURIComponent(invite), { cache: 'no-store' }); const j = await i.json().catch(() => ({})); inviter = j.ok ? j.by : ''; if (!j.ok) { invite = null; sessionStorage.removeItem('carnet-invite'); } }
+    if (invite) { const i = await SY().request('/invite/' + encodeURIComponent(invite), { cache: 'no-store' }); const j = await i.json().catch(() => ({})); inviter = j.ok ? j.by : ''; if (!j.ok) { invite = null; sessionStorage.removeItem('carnet-invite'); } }
   } catch (e) { setTimeout(checkStatus, 15000); return; }
-  if (needAuth()) C().render();
+  if (needAuth() && !busy && !document.querySelector('.au input:focus') &&
+      ![...document.querySelectorAll('.au input')].some(input => input.value)) C().render();
 }
 
 function authHtml() {
@@ -88,7 +89,7 @@ document.addEventListener('click', async e => {
   try {
     const path = a === 'claim' ? '/auth/claim' : a === 'register' ? '/auth/register' : '/auth/login';
     if (a === 'claim') body.key = SY().cfg().key; if (a === 'register') body.invite = invite;
-    const r = await fetch(SY().base() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await SY().request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
     if (a === 'register') { sessionStorage.removeItem('carnet-invite'); invite = null; }
     await SY().signIn({ ...j, claimed: a === 'claim' });

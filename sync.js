@@ -32,8 +32,23 @@ function track(S) {
 const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 
 /* ---------- appels au serveur ---------- */
+async function request(path, opt = {}) {
+  const bridge = window.webkit?.messageHandlers?.carnetAPI;
+  if (!bridge || location.protocol !== 'file:' || base() !== SERVER) return fetch(base() + path, opt);
+  let body = opt.body ?? null;
+  const binary = body instanceof Blob;
+  if (binary) body = await new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(body);
+  });
+  const reply = await bridge.postMessage({path,method:opt.method || 'GET',headers:opt.headers || {},binary,body});
+  const data = reply.binary ? Uint8Array.from(atob(reply.body), c => c.charCodeAt(0)) : reply.body;
+  return new Response([204,205,304].includes(reply.status) ? null : data, {status:reply.status,headers:{'Content-Type':reply.type}});
+}
 async function api(path, opt = {}) {
-  const r = await fetch(base() + path, { ...opt, cache: 'no-store', headers: { ...(cfg.token ? { Authorization: 'Bearer ' + cfg.token } : {}), ...(opt.headers || {}) } });
+  const r = await request(path, { ...opt, cache: 'no-store', headers: { ...(cfg.token ? { Authorization: 'Bearer ' + cfg.token } : {}), ...(opt.headers || {}) } });
   if (r.status === 401 && cfg.token && !opt.noLogout) { cfg.token = null; cfg.expired = true; saveCfg(); setTimeout(() => C() && C().render(), 0); throw new Error('cle'); }
   return r;
 }
@@ -227,5 +242,5 @@ setTimeout(() => run(), 1500);
 new MutationObserver(() => { const st = document.getElementById('stravast'); if (st && !st.dataset.done) { st.dataset.done = 1; stravaBox(); } }).observe(document.body, { childList: true, subtree: true });
 if (/[?&]strava=/.test(location.search)) history.replaceState(null, '', location.pathname);
 
-window.SYNC = { track, run, html, on, uid, api, base, post, signIn, wipe, cfg: () => cfg, saveCfg: () => saveCfg(), setLocal: x => { cfg.local = x; saveCfg(); }, get: async path => { const r = await api(path); if (!r.ok) throw new Error('http ' + r.status); return r.json(); }, tomb: u => { const S = C() && C().S(); if (S && u) { S._mdel = S._mdel || []; if (!S._mdel.includes(u)) S._mdel.push(u); dirty = true; C().save(); } } };
+window.SYNC = { track, run, html, on, uid, api, request, base, post, signIn, wipe, cfg: () => cfg, saveCfg: () => saveCfg(), setLocal: x => { cfg.local = x; saveCfg(); }, get: async path => { const r = await api(path); if (!r.ok) throw new Error('http ' + r.status); return r.json(); }, tomb: u => { const S = C() && C().S(); if (S && u) { S._mdel = S._mdel || []; if (!S._mdel.includes(u)) S._mdel.push(u); dirty = true; C().save(); } } };
 })();

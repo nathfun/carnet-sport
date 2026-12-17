@@ -53,6 +53,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         if #available(iOS 16.4, *) { webView.isInspectable = true }   // Safari → Développement → ton iPhone
         #endif
         #if CARNET_TEST
+        ucc.addScriptMessageHandler(CarnetAPI(), contentWorld: .page, name: "carnetAPI")
         ucc.addUserScript(WKUserScript(source: "if(location.protocol==='file:' && !localStorage.getItem('carnet-sync')) localStorage.setItem('carnet-sync',JSON.stringify({local:true}));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.loadFileURL(Self.appURL, allowingReadAccessTo: Self.appURL.deletingLastPathComponent())
         #else
@@ -233,3 +234,54 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 }
 
 private final class TaskBox { var id: UIBackgroundTaskIdentifier = .invalid }
+
+#if CARNET_TEST
+// L'interface embarquée n'a pas l'origine HTTPS du site. Seul index.html
+// peut appeler cette API fixe, sans cookies, cache ni redirection.
+private final class CarnetAPI: NSObject, WKScriptMessageHandlerWithReply, URLSessionTaskDelegate {
+    private static let server = "https://carnet-sport-sync.nathanbouvier45.workers.dev"
+    private let session = URLSession(configuration: .ephemeral)
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
+    @MainActor func userContentController(_ controller: WKUserContentController,
+        didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame,
+              let origin = message.frameInfo.request.url, origin.isFileURL,
+              origin.standardizedFileURL.path == NativeBridge.appURL.standardizedFileURL.path,
+              let packet = message.body as? [String:Any],
+              let path = packet["path"] as? String, path.hasPrefix("/"), !path.hasPrefix("//"),
+              let url = URL(string: Self.server + path), url.host == URL(string:Self.server)?.host,
+              let method = packet["method"] as? String, ["GET","POST","PUT","DELETE"].contains(method)
+        else { replyHandler(nil,"Requête Carnet refusée."); return }
+        var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:45)
+        request.httpMethod = method
+        request.httpShouldHandleCookies = false
+        for (key,value) in packet["headers"] as? [String:String] ?? [:] {
+            guard ["authorization","content-type","x-ex","x-t","x-base"].contains(key.lowercased()),
+                  !value.contains("\r"), !value.contains("\n") else { continue }
+            request.setValue(value,forHTTPHeaderField:key)
+        }
+        if let text = packet["body"] as? String {
+            request.httpBody = packet["binary"] as? Bool == true ? Data(base64Encoded:text) : Data(text.utf8)
+            guard request.httpBody != nil else { replyHandler(nil,"Média illisible."); return }
+        }
+        Task {
+            do {
+                let (data,reply) = try await session.data(for:request,delegate:self)
+                guard let response = reply as? HTTPURLResponse, !(300..<400).contains(response.statusCode)
+                else { replyHandler(nil,"Réponse inattendue du serveur Carnet."); return }
+                let mime = response.value(forHTTPHeaderField:"Content-Type") ?? "application/octet-stream"
+                let binary = !mime.lowercased().contains("json")
+                let body = binary ? data.base64EncodedString() : String(decoding:data,as:UTF8.self)
+                replyHandler(["status":response.statusCode,"type":mime,"binary":binary,"body":body],nil)
+            } catch { replyHandler(nil,"Serveur Carnet inaccessible. Vérifie ta connexion internet.") }
+        }
+    }
+}
+#endif
