@@ -92,6 +92,7 @@ struct PhoneRoot: View {
     @AppStorage("routineSeen") private var seen=false
     // Accueil, Séances et Progrès en SwiftUI : désactivés tant qu'ils ne sont pas refaits d'après les maquettes Verre.
     @AppStorage("nativeScreens") private var natives=false
+    @State private var splash=true
     private var accent: Color { Color(red:1,green:0.416,blue:0.239) }
     private var base: Color { Color(red:0.29,green:0.13,blue:0.086) }
     private var backdrop: LinearGradient { LinearGradient(colors:[base,Color(red:0.055,green:0.047,blue:0.07),Color(red:0.055,green:0.047,blue:0.07)],startPoint:.topTrailing,endPoint:.bottomLeading) }
@@ -123,6 +124,12 @@ struct PhoneRoot: View {
                 }
                 .sheet(isPresented:$routine){WeeklyRoutine().preferredColorScheme(.dark)}
 
+            }
+        }
+        .overlay {
+            if splash {
+                SplashView().transition(.opacity.combined(with:.scale(scale:1.08)))
+                    .task { try? await Task.sleep(nanoseconds:900_000_000); withAnimation(.spring(response:0.5,dampingFraction:0.85)) { splash=false } }
             }
         }
         .overlay(alignment:.bottom) {
@@ -1190,5 +1197,18 @@ private struct LocalDateField:View {
         DatePicker(label,selection:Binding(get:{formatter.date(from:initial) ?? Date()},set:{
             PhoneUI.shared.command("pageInput",token,extra:["text":formatter.string(from:$0)])
         }),displayedComponents:time ? [.date,.hourAndMinute]:[.date])
+    }
+}
+
+
+/// Écran d'ouverture : même fond et même logo que l'écran de lancement d'iOS, puis le logo « respire » avant de s'effacer.
+struct SplashView: View {
+    @State private var beat=false
+    var body: some View {
+        ZStack {
+            LinearGradient(colors:[Color(red:1,green:0.62,blue:0.33),Color(red:1,green:0.4,blue:0.22),Color(red:0.86,green:0.12,blue:0.24)],startPoint:.topLeading,endPoint:.bottomTrailing)
+            Image("LaunchLogo").scaleEffect(beat ? 1.06 : 1)
+                .animation(.easeInOut(duration:0.45).repeatForever(autoreverses:true),value:beat)
+        }.ignoresSafeArea().onAppear { beat=true }
     }
 }
