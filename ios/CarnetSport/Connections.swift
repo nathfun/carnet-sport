@@ -49,7 +49,7 @@ struct Connections: View {
                 }
                 Section("Ambiance") {
                     Picker("Ambiance",selection:$theme) {
-                        Text("Braise").tag(0); Text("Lagune").tag(1); Text("Graphite").tag(2)
+                        Text("Verre").tag(0); Text("Lagune").tag(1); Text("Graphite").tag(2)
                     }.pickerStyle(.segmented)
                     Button { dismiss();model.command("appearance") } label:{Label("Thèmes et mode nuit",systemImage:"paintpalette")}
                 }
@@ -86,6 +86,7 @@ struct Connections: View {
                     }.onChange(of:weeks){ _,v in reminder("photo",v*7,"Prendre ta photo de progrès") }
                 }
                 Section("Compte et données") {
+                    Button { dismiss();model.command("settings","") } label:{Label("Tous les réglages de l’app",systemImage:"gearshape")}
                     Button { dismiss();model.command("settings","account") } label:{Label("Compte, synchronisation et Strava",systemImage:"person.crop.circle")}
                     Button { dismiss();model.command("settings","backup") } label:{Label("Sauvegarde et import",systemImage:"externaldrive")}
                 }

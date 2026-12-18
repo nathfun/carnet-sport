@@ -163,6 +163,7 @@ function command(m) {
   }
   if(m.op==='exercise' && c.allEx().has(m.value)){classic=false;window.DESK.openEx(m.value);sync();return;}
   if(m.op==='section'){
+    if(m.value==='body'){c.go('me');sync();return;}
     const el=[...document.querySelectorAll('#app [data-pl=sub],#app [data-jr=tab]')].find(x=>x.dataset.v===m.value);
     el?.click(); sync();return;
   }
@@ -185,13 +186,13 @@ function command(m) {
   if (m.op==='start') {
     const p=S.program.find(x=>String(x.id)===m.value);
     if (p && !d) c.start(p.id); else if(d) c.go('workout');
-  } else if (m.op==='view') { if(m.value==='me')window.VIEWS.meGoto('profil'); c.openSection(m.value); }
+  } else if (m.op==='view') { c.openSection(m.value); }
   else if (m.op==='detail') { window.VIEWS.anaOpen(m.value); c.go('ana'); }
   else if (m.op==='nutrition') press({act:'tool',k:'nutri'});
-  else if (m.op==='body') { window.VIEWS.meGoto('corps'); c.go('me'); }
-  else if (m.op==='appearance') { window.VIEWS.meGoto('apparence'); c.go('me'); }
+  else if (m.op==='body') { c.go('me'); }
+  else if (m.op==='appearance') { window.VIEWS.settingsGoto('apparence'); c.go('settings'); }
   else if (m.op==='settings') {
-    window.VIEWS.meGoto('reglages'); c.go('me');
+    window.VIEWS.settingsGoto('reglages'); c.go('settings');
     if(['account','backup'].includes(m.value)) {classic=true;refreshScreen();}
     if(['account','backup'].includes(m.value)) requestAnimationFrame(()=>document.getElementById('prefs-'+m.value)?.scrollIntoView());
   }

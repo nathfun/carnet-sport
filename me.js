@@ -8,7 +8,7 @@ const fr = (v, d = 0) => Number(v).toLocaleString('fr-FR', { minimumFractionDigi
 const dFr = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 let meSub = 'profil', range = 'mois';
 const MEAS = [['bras', 'Tour de bras'], ['taille', 'Tour de taille'], ['cuisses', 'Tour de cuisses'], ['poitrine', 'Tour de poitrine']];
-const THEMES = [['studio','Carnet','Palette de l’accueil et du mode salle'],['chrono', 'Le Chrono', 'Clair, net, graphique'], ['aurore', "L'Aurore", 'Dégradés rose et violet'], ['terre', 'La Salle', 'Blanc et rouge, noir en mode sombre'], ['profondeurs', 'Les Profondeurs', 'Sombre, profond, calme']];
+const THEMES = [['verre','Verre','Sombre, cartes en verre, flamme orange'],['athlete','Athlète','Noir profond, gros chiffres'],['clair','Clair','Crème et blanc, très lisible'],['chrono', 'Le Chrono', 'Clair, net, graphique'], ['aurore', "L'Aurore", 'Dégradés rose et violet'], ['terre', 'La Salle', 'Blanc et rouge, noir en mode sombre'], ['profondeurs', 'Les Profondeurs', 'Sombre, profond, calme']];
 
 function weightChart(ws,unit='kg') {
   const now = Date.now(), from = range === 'mois' ? now - 31 * 864e5 : range === 'annee' ? now - 366 * 864e5 : 0;
@@ -74,20 +74,66 @@ function vApparence() {
     <p class="tiny">Pour l'écran pendant la séance. « Sombre classique » garde le noir, plus lisible et plus économe en batterie.</p></div>`;
 }
 VIEWS.bodyProgress=vCorps;
+/* Moi = le profil + le vrai suivi de l'évolution (photos, poids, mensurations, succès).
+   Les réglages et l'apparence ont leur propre page, ouverte depuis l'accueil. */
+function vSucces() {
+  const S = C().S(), all = window.BADGES2 || [], won = all.filter(b => S.badges[b.id]).sort((a, b) => S.badges[b.id] - S.badges[a.id]).slice(0, 2);
+  const next = all.find(b => !S.badges[b.id]);
+  if (!won.length && !next) return '';
+  return `<div class="tcard"><div class="between"><div class="eyebrow" style="margin:0">Succès récents</div><button class="sm ghost" data-m="allbadges">Tous ›</button></div>
+    <div class="evo-badges">${won.map(b => `<div><span>${b.i}</span>${esc(b.n)}</div>`).join('')}${next ? `<div class="todo"><span>${next.i}</span>Prochain : ${esc(next.n)}</div>` : ''}</div></div>`;
+}
+function vEvolution() {
+  const S = C().S(), B = C().body(), ws = [...(S.body.weights || [])].sort((a, b) => a.t - b.t), last = ws.at(-1), first = ws[0];
+  const ms = S.body.meas || [], lastM = k => { for (let i = ms.length - 1; i >= 0; i--) if (ms[i][k]) return ms[i]; return null; };
+  const firstM = k => ms.find(m => m[k]);
+  const imc = last ? last.kg / Math.pow(B.h / 100, 2) : 0;
+  const delta = (a, b, u) => a && b && a !== b ? `<span class="okchip">${b - a >= 0 ? '+' : '−'}${fr(Math.abs(b - a), 1)} ${u}</span>` : '';
+  return `<h2 class="evo-h">Mon évolution</h2>
+  <div class="tcard today evo-photos"><div class="between"><div class="eyebrow" style="margin:0">Photos de progrès</div><span class="ev-next" id="evNext"></span></div>
+    <div id="bphotos"><p class="tiny">Chargement…</p></div>
+    <div class="row" style="margin-top:10px"><label class="btn p grow">+ Photo<input type="file" accept="image/*" hidden data-bodyph="1"></label></div>
+    <p class="tiny">Une photo par mois, même endroit, même lumière, même tenue. Elles restent privées.</p></div>
+  <div class="tcard"><div class="between"><div class="eyebrow" style="margin:0">Poids</div><button class="sm" data-m="newmeas">+ Pesée</button></div>
+    ${last ? `<div class="bignum">${fr(last.kg, 1)}<small>kg</small> ${delta(first && first.kg, last.kg, 'kg')}</div>
+    <div class="seg" style="margin:12px 0 6px">${[['mois', 'Mois'], ['annee', 'Année'], ['tout', 'Tout']].map(([k, l]) => `<button class="${range === k ? 'sel' : ''}" data-m="range" data-v="${k}">${l}</button>`).join('')}</div>${weightChart(ws)}`
+    : `<p class="tiny">Aucune pesée pour l'instant.</p>`}
+  </div>
+  <div class="tcard"><div class="between"><div class="eyebrow" style="margin:0">Mensurations</div><button class="sm" data-m="newmeas">+ Mesure</button></div>
+    <div class="meas4">${MEAS.map(([k, l]) => { const m = lastM(k), f = firstM(k); return `<div class="mini"><small>${l.replace('Tour de ', '')}</small><b>${m ? fr(m[k], 1) + ' cm' : '—'}</b>${m ? delta(f && f[k], m[k], 'cm') : ''}</div>`; }).join('')}</div>
+    ${MEAS.map(([k, label]) => { const series = ms.filter(m => m[k]).map(m => ({ t: m.t, kg: m[k] })).sort((a, b) => a.t - b.t); return series.length > 1 ? `<details><summary>${label}</summary>${weightChart(series, 'cm')}</details>` : ''; }).join('')}</div>
+  <div class="tcard"><div class="eyebrow">Mes infos</div><div class="evo-info">
+    <label><small>Taille</small><div class="unit"><input inputmode="numeric" data-b="h" value="${esc(B.h)}" aria-label="Taille"><span>cm</span></div></label>
+    <label><small>Naissance</small><div class="unit"><input inputmode="numeric" data-b="birth" value="${esc(S.body.birth)}" aria-label="Année de naissance"></div></label>
+    <div><small>IMC</small><b>${imc ? fr(imc, 1) : '—'}</b></div></div></div>
+  ${vSucces()}
+  ${ws.length ? `<details class="tcard"><summary>Toutes mes pesées</summary>${[...ws].reverse().map(w => `<div class="between small" style="padding:6px 0;border-top:1px solid var(--line)"><span>${dFr(w.t)}</span><b>${fr(w.kg, 1)} kg</b><button class="sm ghost" data-m="delw" data-t2="${w.t}">Retirer</button></div>`).join('')}</details>` : ''}`;
+}
 VIEWS.me = () => {
-  const tabs = [['profil','Profil'],['corps', 'Progrès'], ['apparence', 'Apparence'], ['reglages', 'Réglages']];
-  const body = meSub === 'profil' ? (window.SOCIAL?.profileCard()||'<p>Profil local</p>') : meSub === 'corps' ? vCorps() : meSub === 'apparence' ? vApparence() : C().settingsHtml();
   setTimeout(() => window.SOCIAL && window.SOCIAL.refreshMe(), 0);
-  return `<h1>Moi</h1><div class="seg scrollseg profile-switch" style="margin:10px 0 14px">${tabs.map(([k, l]) => `<button class="${meSub === k ? 'sel' : ''}" data-m="sub" data-v="${k}">${l}</button>`).join('')}</div>${body}`;
+  return `${window.SOCIAL ? window.SOCIAL.profileCard() : '<h1>Moi</h1>'}${vEvolution()}`;
 };
-VIEWS.meGoto = k => { meSub = k; };
+let setSub = 'reglages';
+VIEWS.settings = () => {
+  const tabs = [['reglages', 'Réglages'], ['apparence', 'Apparence']];
+  return `<button class="section-back" data-act="goto" data-v="home">‹ Accueil</button><h1>Réglages</h1>
+  <div class="seg" style="margin:10px 0 14px">${tabs.map(([k, l]) => `<button class="${setSub === k ? 'sel' : ''}" data-m="ssub" data-v="${k}">${l}</button>`).join('')}</div>
+  ${setSub === 'apparence' ? vApparence() : C().settingsHtml()}`;
+};
+VIEWS.meGoto = k => { if (k === 'reglages' || k === 'apparence') setSub = k; };
+VIEWS.settingsGoto = k => { setSub = k || 'reglages'; };
 
 /* thème appliqué à la racine */
 window.applyTheme = () => {
   const st = (window.CARNET && C().S().set) || {}, dark = st.autoNight && matchMedia('(prefers-color-scheme: dark)').matches;
-  const th = dark ? (st.night && st.night !== 'same' ? st.night : (st.theme || 'chrono')) : (st.theme || 'chrono');
+  // nouveau style par défaut : Verre (une seule fois, les autres thèmes restent au choix)
+  if (window.CARNET && st && !st.themeV3) { st.themeV3 = 1; st.theme = 'verre'; C().save(); }
+  if (st.theme === 'studio') st.theme = 'verre';
+  const base = st.theme || 'verre', darkTh = ['verre', 'athlete'].includes(base);
+  const th = dark && !darkTh ? (st.night && st.night !== 'same' ? st.night : base) : base;
   document.documentElement.dataset.th = th;
-  document.documentElement.dataset.studio = th==='studio' || (th==='chrono' && st.studioDefault!==false && window.NATIVE?.on) ? '1':'0'; document.documentElement.dataset.night = dark && th !== 'profondeurs' ? '1' : '';
+  document.documentElement.dataset.studio = '0';
+  document.documentElement.dataset.night = (darkTh || (dark && th !== 'profondeurs')) && th !== 'clair' ? '1' : '';
   document.documentElement.dataset.gym = st.gym || 'dark';
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#ededef';
 };
@@ -98,6 +144,8 @@ document.addEventListener('click', e => {
   const S = C().S(), v = b.dataset.v;
   switch (b.dataset.m) {
     case 'sub': meSub = v; break;
+    case 'ssub': setSub = v; break;
+    case 'allbadges': C().go('progress'); setTimeout(() => document.querySelector('[data-jr=tab][data-v=badges]')?.click(), 0); return;
     case 'range': range = v; break;
     case 'newmeas': measSheet(); return;
     case 'savemeas': {
@@ -201,6 +249,8 @@ new MutationObserver(()=>{if(!document.getElementById('bphotos'))cleanupPhotos()
 AFTER.me = async () => {
   const box = document.getElementById('bphotos'); if (!box || !C().media) return;
   await C().media.ready(); const L = (await C().media.list('body')).sort((a, b) => (a.t || a.k) - (b.t || b.k));
+  const nx = document.getElementById('evNext');
+  if (nx) { const lastT = L.length ? (L.at(-1).t || 0) : 0, days = lastT ? Math.ceil((lastT + 30 * 864e5 - Date.now()) / 864e5) : 0; nx.textContent = !L.length ? '' : days > 0 ? `prochaine dans ${days} j` : 'c\'est le moment d\'en prendre une'; }
   if (!L.length) { box.innerHTML = '<p class="tiny">Pas encore de photo. Ajoute ta première : elle servira de point de départ.</p>'; return; }
   const url = m => { if(!photoURLs.has(m.k))photoURLs.set(m.k,URL.createObjectURL(m.blob));return photoURLs.get(m.k); }, d = m => new Date(m.t || Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' });
   const a = L[beforeI]||L[0], b = L[cmpI !== null && L[cmpI] ? cmpI : L.length - 1];

@@ -1081,3 +1081,74 @@ button.danger,#sheet [data-act=abort]{color:#ce392c;background:color-mix(in srgb
   bottom:calc(60px + var(--safe-b));padding-bottom:0;border:0
 }
 .swift-tabs body:is([data-view=home],[data-view=program],[data-view=progress],[data-view=tools],[data-view=me]):has(#sheet[hidden]):not(:has(.endscreen)) #nav{display:none}
+
+/* ===================== Style A « Verre » (défaut) + thèmes Athlète et Clair =====================
+   Les variables sont posées sur body pour primer aussi sur le mode salle. */
+:root[data-th=verre]{background:#0e0c12}
+:root[data-th=verre] body,:root[data-th=verre] body[data-view=workout]{color-scheme:dark;
+  --bg:#0e0c12;--bgimg:radial-gradient(120% 45% at 90% 0%,rgba(110,48,28,.85) 0,transparent 62%),radial-gradient(90% 40% at 0% 38%,rgba(48,34,70,.8) 0,transparent 66%);
+  --card:rgba(255,255,255,.07);--card2:rgba(255,255,255,.1);--line:rgba(255,255,255,.14);--ink:#f4f1f6;--mute:#bfb6c8;
+  --acc:#ff6a3d;--acc-ink:#ffb38a;--ok:#2fbf71;--fire:#ff6a3d;--track:rgba(255,255,255,.12);
+  --cm:#c4b5fd;--cm-bg:linear-gradient(150deg,rgba(124,92,255,.24),rgba(255,255,255,.05));--cal:#ff8a5c;--cal-bg:linear-gradient(150deg,rgba(255,110,60,.24),rgba(255,255,255,.05));--al:#5ee0a8;--al-bg:linear-gradient(150deg,rgba(47,191,113,.22),rgba(255,255,255,.05));
+  --on-acc:#1a0d08;--glow:0 10px 30px rgba(255,106,61,.4);--rad:24px;--blur:blur(18px) saturate(140%);
+  --fnum:'Space Grotesk',ui-rounded,-apple-system,system-ui,sans-serif;--ftxt:'Inter',-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+:root[data-th=athlete]{background:#000}
+:root[data-th=athlete] body,:root[data-th=athlete] body[data-view=workout]{color-scheme:dark;
+  --bg:#000;--bgimg:none;--card:#111;--card2:#1c1c1c;--line:#2a2a2a;--ink:#f5f5f5;--mute:#a3a3a3;
+  --acc:#ff5a1f;--acc-ink:#ff8a5c;--ok:#2fbf71;--fire:#ff5a1f;--track:#262626;
+  --cm:#c4b5fd;--cm-bg:#14121c;--cal:#ff8a5c;--cal-bg:#1a110c;--al:#5ee0a8;--al-bg:#0c1a13;
+  --on-acc:#000;--glow:none;--rad:14px;--blur:none;
+  --fnum:'Barlow Condensed',ui-sans-serif,system-ui,sans-serif;--ftxt:'Inter',-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+:root[data-th=clair]{background:#f6f3ee}
+:root[data-th=clair] body{color-scheme:light;
+  --bg:#f6f3ee;--bgimg:none;--card:#fff;--card2:#f1ece4;--line:#e7e2da;--ink:#1c1917;--mute:#57534e;
+  --acc:#ea580c;--acc-ink:#c2410c;--ok:#15803d;--fire:#ea580c;--track:#f1ece4;
+  --on-acc:#fff;--glow:0 8px 22px rgba(234,88,12,.25);--rad:24px;--blur:none;
+  --fnum:'Manrope',-apple-system,system-ui,sans-serif;--ftxt:'Manrope',-apple-system,system-ui,sans-serif}
+
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) body{font-family:var(--ftxt)}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) :is(h1,h2,h3,.num,.bignum,.bigt,.big,.gtime,#grT){font-family:var(--fnum);letter-spacing:-.01em}
+:root[data-th=athlete] :is(h1,h2,.bignum,.bigt){text-transform:uppercase;font-weight:800;letter-spacing:0}
+
+/* cartes */
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) :is(.card,.tcard,.today,.mepro,.dlcard){border-radius:var(--rad);box-shadow:none}
+:root[data-th=verre] :is(.card,.tcard,.today,.mepro,.dlcard,.seg,#sheet .sheet-in,.gcard-in){backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+:root[data-th=verre] .today:not(.done):not(.rest),:root[data-th=verre] #grest{background:linear-gradient(150deg,rgba(255,110,60,.28),rgba(255,255,255,.06) 70%);border-color:rgba(255,160,120,.38);box-shadow:0 20px 50px -20px rgba(255,90,40,.35)}
+:root[data-th=clair] :is(.card,.tcard,.today,.mepro){border-color:transparent;box-shadow:0 2px 12px rgba(28,25,23,.07)}
+
+/* boutons : ressort à l'appui */
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) :is(button,.btn){transition:transform .18s cubic-bezier(.3,1.6,.5,1),background-color .2s,border-color .2s}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) :is(button,.btn):active{transform:scale(.96)}
+:root[data-th=verre] :is(button,.btn){border-radius:22px}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) :is(.p,button.p,.btn.p){background:var(--acc);border-color:var(--acc);color:var(--on-acc);font-weight:700;box-shadow:var(--glow)}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) :is(.seg button.sel,.pills button.sel){background:var(--acc);color:var(--on-acc);border-color:transparent}
+:root[data-th=verre] .seg{border-radius:22px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+:root[data-th=verre] .seg button{border-radius:18px}
+:root[data-th=verre] :is(input,select,textarea){background:rgba(255,255,255,.06);border-color:var(--line);color:var(--ink);border-radius:14px}
+:root:is([data-th=verre],[data-th=athlete]) :is(.eyebrow,.kicker){color:var(--acc-ink)}
+
+/* barre du bas en pilule de verre (site et web) */
+:root[data-th=verre] #dock{left:12px;right:12px;bottom:calc(10px + var(--safe-b));border-radius:30px;border:1px solid var(--line);background:rgba(30,26,36,.72);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);box-shadow:0 10px 30px rgba(0,0,0,.45);padding-bottom:0}
+:root[data-th=verre] #nav button.sel{color:var(--acc-ink)}
+:root[data-th=verre] body[data-view=workout] #dock{background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+@media (min-width:1000px){:root[data-th=verre] #dock{left:0;right:auto;top:0;bottom:0;border-radius:0;border-width:0 1px 0 0}}
+
+/* séries du mode salle */
+:root[data-th=verre] .gset .gin input{border-radius:14px;font-family:var(--fnum);font-weight:700}
+:root[data-th=verre] .gset.ok .gck{background:var(--ok);border-color:var(--ok);color:#06140c}
+:root[data-th=verre] .gdrops{background:rgba(255,106,61,.08);border:1px solid rgba(255,140,100,.25);border-left-width:1px;border-radius:16px}
+
+@media (prefers-reduced-motion: reduce){:root :is(button,.btn){transition:none}}
+
+/* ---------- page Moi : profil + évolution ---------- */
+.evo-h{margin:22px 0 4px}
+.evo-photos .ev-next{font-size:13px;color:var(--mute)}
+.evo-badges{display:flex;gap:12px;margin-top:6px}
+.evo-badges div{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:12px;color:var(--mute)}
+.evo-badges span{width:52px;height:52px;border-radius:26px;display:flex;align-items:center;justify-content:center;font-size:24px;background:linear-gradient(135deg,#ffc24a,#ff7a1a)}
+.evo-badges .todo span{background:var(--card2);border:1px dashed var(--line);filter:grayscale(1);opacity:.7}
+.evo-info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.evo-info b{display:block;font-family:var(--fnum,inherit);font-size:22px}
+.evo-info small{color:var(--mute);font-size:12px}
+.set-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) .chips12 button.sel{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}

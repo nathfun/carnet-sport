@@ -74,8 +74,9 @@ final class PhoneUI: ObservableObject {
 private struct Panel: ViewModifier {
     func body(content: Content) -> some View {
         content.padding(18).frame(maxWidth:.infinity,alignment:.leading)
-            .background(.white.opacity(0.065),in:RoundedRectangle(cornerRadius:23))
-            .overlay(RoundedRectangle(cornerRadius:23).stroke(.white.opacity(0.09)))
+            .background(.ultraThinMaterial.opacity(0.55),in:RoundedRectangle(cornerRadius:24))
+            .background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:24))
+            .overlay(RoundedRectangle(cornerRadius:24).stroke(.white.opacity(0.14)))
     }
 }
 private extension View { func panel() -> some View { modifier(Panel()) } }
@@ -89,9 +90,9 @@ struct PhoneRoot: View {
 
     @State private var routine=false
     @AppStorage("routineSeen") private var seen=false
-    private var accent: Color { [Color(red:1,green:0.36,blue:0.13),Color.mint,Color.yellow][theme] }
-    private var base: Color { [Color(red:0.11,green:0.075,blue:0.07),Color(red:0.025,green:0.12,blue:0.14),Color(white:0.055)][theme] }
-    private var backdrop: LinearGradient { LinearGradient(colors:[base,.black],startPoint:.topLeading,endPoint:.bottomTrailing) }
+    private var accent: Color { [Color(red:1,green:0.416,blue:0.239),Color.mint,Color.yellow][theme] }
+    private var base: Color { [Color(red:0.29,green:0.13,blue:0.086),Color(red:0.025,green:0.12,blue:0.14),Color(white:0.055)][theme] }
+    private var backdrop: LinearGradient { LinearGradient(colors:[base,Color(red:0.055,green:0.047,blue:0.07),Color(red:0.055,green:0.047,blue:0.07)],startPoint:.topTrailing,endPoint:.bottomLeading) }
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
@@ -176,7 +177,7 @@ struct PhoneRoot: View {
                 VStack(alignment:.leading,spacing:14) {
                     HStack { Text("Cette semaine").font(.headline); Spacer(); Text("\(d.week) / \(d.goal)").bold().monospacedDigit() }
                     ProgressView(value:min(1,Double(d.week)/Double(max(d.goal,1)))).tint(accent)
-                    HStack { Label("\(d.volume) kg",systemImage:"dumbbell.fill"); Spacer(); Label("\(d.flame) sem.",systemImage:"flame.fill") }.font(.subheadline.bold())
+                    HStack { Label("\(d.volume) kg",systemImage:"dumbbell.fill"); Spacer(); Label("\(d.flame) semaine\(d.flame > 1 ? "s" : "") de suite",systemImage:"flame.fill").foregroundStyle(accent) }.font(.subheadline.bold())
                 }.panel()
                 HStack {
                     Button("Nutrition") { model.command("nutrition") }

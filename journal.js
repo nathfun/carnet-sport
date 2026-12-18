@@ -415,7 +415,7 @@ function monthReport() {
 AFTER.progress=()=>{ if(tab==='body') window.AFTER.me(); };
 VIEWS.progressHome=()=>{tab='resume';exOpen=null;};
 VIEWS.journal = () => {
-  const groups=[['resume','Journal',['history','cal','month']],['chiffres','Performances',['exos','badges']],['body','Corps',[]]];
+  const groups=[['resume','Journal',['history','cal','month']],['chiffres','Performances',['exos','badges']]];
   const labels={history:'Historique',month:'Bilan du mois',cal:'Calendrier',exos:'Par exercice',badges:'Badges'};
   const [parent,title,links]=groups.find(([k,,subs])=>k===tab||subs.includes(tab))||groups[0];
   const body={resume:vResume,history:historyList,month:monthReport,body:VIEWS.bodyProgress,exos:vExos,cal:vCal,chiffres:vChiffres,badges:vBadges}[tab]();

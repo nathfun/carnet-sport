@@ -579,7 +579,7 @@ function saveAct() {
   S.log.push(e); S.log.sort((a, b) => a.start - b.start); save(); closeSheet(); render(); toast(kind === 'run' ? `Course enregistrée : ${mmP(e.pace)}/km` : `Sortie enregistrée : ${e.kmh.toString().replace('.', ',')} km/h`);
   try { const fresh = checkBadges(); if (fresh.length) window.showBadge(fresh); save(); } catch (_) { }
 }
-function settingsSheet() { go('me'); window.VIEWS.meGoto('reglages'); render(); }
+function settingsSheet() { window.VIEWS.settingsGoto('reglages'); go('settings'); }
 function settingsInner() {
   const sp = window.PROFILE.sports();
   return (`${window.NATIVE?.on?'<button class="p wide native-settings" data-pref-native>Réglages iPhone et Apple Watch</button>':''}${window.NATIVE?.on && window.SYNC && !window.SYNC.on()?'<button class="p wide" data-sync="login">Me connecter à Carnet</button>':''}<div class="tcard preferences">
