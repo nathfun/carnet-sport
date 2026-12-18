@@ -1,18 +1,47 @@
 import SwiftUI
 
-private let flame = Color(red: 1, green: 0.445, blue: 0.216)
-private let surface = Color.white.opacity(0.095)
+// Style A « Verre » : fond noir (OLED), lueur orange, cartes en verre, très gros chiffres.
+private let flame = Color(red: 1, green: 0.416, blue: 0.239)
+private let surface = Color.white.opacity(0.08)
+private let glow = RadialGradient(colors:[Color(red:0.24,green:0.105,blue:0.067),.black],center:.top,startRadius:0,endRadius:230)
 
 private struct PrimaryAction: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.headline,design:.rounded).weight(.semibold))
+            .font(.system(.headline,design:.rounded).weight(.bold))
             .lineLimit(1).minimumScaleFactor(0.78)
-            .frame(maxWidth:.infinity,minHeight:44)
-            .foregroundStyle(.black)
-            .background(flame.opacity(configuration.isPressed ? 0.72 : 1),in:Capsule())
+            .frame(maxWidth:.infinity,minHeight:48)
+            .foregroundStyle(Color(red:0.1,green:0.05,blue:0.03))
+            .background(flame.opacity(configuration.isPressed ? 0.75 : 1),in:Capsule())
+            .shadow(color:flame.opacity(0.45),radius:8,y:3)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response:0.25,dampingFraction:0.55),value:configuration.isPressed)
     }
 }
+
+private struct SecondaryAction: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.subheadline,design:.rounded).weight(.semibold))
+            .lineLimit(1).minimumScaleFactor(0.78)
+            .frame(maxWidth:.infinity,minHeight:42)
+            .foregroundStyle(.white)
+            .background(Color.white.opacity(configuration.isPressed ? 0.18 : 0.1),in:Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.18)))
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response:0.25,dampingFraction:0.55),value:configuration.isPressed)
+    }
+}
+
+private struct Glass: ViewModifier {
+    var hot = false
+    func body(content: Content) -> some View {
+        content
+            .background(hot ? AnyShapeStyle(LinearGradient(colors:[flame.opacity(0.3),Color.white.opacity(0.05)],startPoint:.topLeading,endPoint:.bottomTrailing)) : AnyShapeStyle(surface),in:RoundedRectangle(cornerRadius:20))
+            .overlay(RoundedRectangle(cornerRadius:20).stroke(hot ? flame.opacity(0.55) : Color.white.opacity(0.16),lineWidth:hot ? 1.5 : 1))
+    }
+}
+private extension View { func glass(hot: Bool = false) -> some View { modifier(Glass(hot: hot)) } }
 
 struct ContentView: View {
     @ObservedObject private var model = WatchModel.shared
@@ -25,6 +54,10 @@ struct ContentView: View {
     }
 
     var body: some View {
+        Group { screen }.background(glow.ignoresSafeArea())
+    }
+
+    @ViewBuilder private var screen: some View {
         if model.state.active {
             if model.state.indoor {
                 IndoorView(state:model.state,bpm:keeper.heartRate)
@@ -38,12 +71,12 @@ struct ContentView: View {
                     .listRowBackground(Color.clear)
                 if model.waiting { Label("En attente de synchro",systemImage:"arrow.triangle.2.circlepath").font(.footnote) }
                 if let plans = model.state.plans, !plans.isEmpty {
-                    Section("Mes modèles") {
-                        ForEach(plans, id: \.sid) { plan in
+                    Section("Mes séances") {
+                        ForEach(Array(plans.enumerated()), id: \.element.sid) { index, plan in
                             Button { model.begin(plan) } label: {
                                 VStack(alignment:.leading,spacing:4) {
                                     HStack {
-                                        Text(plan.name).font(.system(.headline,design:.rounded))
+                                        Text(plan.name).font(.system(index == 0 ? .title3 : .headline,design:.rounded).weight(.bold))
                                             .fixedSize(horizontal:false,vertical:true)
                                         Spacer(minLength:4)
                                         Image(systemName:"play.fill").font(.caption).foregroundStyle(flame)
@@ -54,10 +87,10 @@ struct ContentView: View {
                                 }.padding(.vertical,5)
                             }
                             .accessibilityHint("Lancer cette séance")
-                            .listRowBackground(RoundedRectangle(cornerRadius:18).fill(surface))
+                            .listRowBackground(Color.clear.glass(hot: index == 0))
                         }
                     }
-                    Section("Cardio en salle") {
+                    Section("Cardio en salle · sans l’iPhone") {
                         Button { indoor("indoor-run","Tapis de course") } label: { Label("Tapis de course",systemImage:"figure.run") }
                         Button { indoor("indoor-bike","Vélo en salle") } label: { Label("Vélo en salle",systemImage:"figure.indoor.cycle") }
                     }
@@ -98,8 +131,17 @@ private struct WorkoutView: View {
         .sheet(isPresented:$options) {
             ScrollView {
                 VStack(spacing:9) {
-                    Text(s.session ?? "Séance").font(.headline)
-                    if let start=s.start { Text(Date(timeIntervalSince1970:start/1000),style:.timer).font(.title3).monospacedDigit() }
+                    Text(s.session ?? "Séance").font(.system(.title3,design:.rounded).bold()).foregroundStyle(flame)
+                    HStack(spacing:6) {
+                        VStack(spacing:0) {
+                            if let start=s.start { Text(Date(timeIntervalSince1970:start/1000),style:.timer).font(.system(.headline,design:.rounded).bold()).monospacedDigit() }
+                            Text("durée").font(.caption2).foregroundStyle(.secondary)
+                        }.frame(maxWidth:.infinity,minHeight:48).glass()
+                        VStack(spacing:0) {
+                            Text("\(s.done ?? 0)/\(s.total ?? 0)").font(.system(.headline,design:.rounded).bold()).monospacedDigit()
+                            Text("séries").font(.caption2).foregroundStyle(.secondary)
+                        }.frame(maxWidth:.infinity,minHeight:48).glass()
+                    }
                     Text(s.exercise ?? "").font(.subheadline.bold()).multilineTextAlignment(.center)
                     Text(s.detail).font(.caption).foregroundStyle(.secondary)
                     if !complete {
@@ -115,8 +157,7 @@ private struct WorkoutView: View {
                     }
                     if let n=s.next,!n.isEmpty {Text("Ensuite · "+n).font(.footnote).foregroundStyle(.secondary)}
                     ProgressView(value:min(1,Double(s.done ?? 0)/Double(max(1,s.total ?? 1)))).tint(flame)
-                    Text("\(s.done ?? 0) / \(s.total ?? 0) séries").font(.footnote)
-                    Button("Terminer"){ending=true}
+                    Button("Terminer la séance"){ending=true}.buttonStyle(SecondaryAction())
                         .confirmationDialog("Terminer la séance ?",isPresented:$ending) {
                             if (s.done ?? 0)>0 { Button("Enregistrer"){options=false;send("finish")} }
                             Button("Abandonner",role:.destructive){discard=true}
@@ -131,59 +172,85 @@ private struct WorkoutView: View {
         }
     }
 
+    private var kgText: String {
+        let kg = s.kg?.replacingOccurrences(of:".",with:",") ?? ""
+        return kg.isEmpty ? "—" : kg
+    }
+
     private func main(wide:Bool)->some View {
-        VStack(spacing:wide ? 5:3) {
+        VStack(spacing:wide ? 7:5) {
             HStack(spacing:5) {
+                Text("\(s.setIndex ?? 1)/\(s.setCount ?? 1)").foregroundStyle(flame)
+                Spacer()
                 if bpm>0 {
-                    Label("\(Int(bpm))",systemImage:"heart.fill").foregroundStyle(.pink)
+                    Label("\(Int(bpm))",systemImage:"heart.fill").foregroundStyle(Color(red:1,green:0.42,blue:0.5))
                         .accessibilityLabel("\(Int(bpm)) battements par minute")
                 } else if let start=s.start {
-                    Text(Date(timeIntervalSince1970:start/1000),style:.timer).fixedSize()
+                    Text(Date(timeIntervalSince1970:start/1000),style:.timer).fixedSize().foregroundStyle(.secondary)
                 }
-                Spacer()
-                Text("\(s.exIndex ?? 1)/\(s.exCount ?? 1)").foregroundStyle(.secondary)
                 Button {options=true} label:{
-                    Image(systemName:"ellipsis").frame(width:wide ? 46:40,height:wide ? 38:34).background(surface,in:Capsule())
+                    Image(systemName:"ellipsis").frame(width:wide ? 44:38,height:wide ? 34:30).background(surface,in:Capsule())
                 }.buttonStyle(.plain).accessibilityLabel("Exercices et fin de séance")
             }.font(.system(size:wide ? 15:13,weight:.semibold,design:.rounded)).monospacedDigit()
-            Text(s.exercise ?? "Séance").font(.system(size:wide ? 19:16,weight:.semibold,design:.rounded))
-                .lineLimit(2).minimumScaleFactor(0.76).multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+            Text(s.exercise ?? "Séance").font(.system(size:wide ? 20:17,weight:.bold,design:.rounded))
+                .lineLimit(2).minimumScaleFactor(0.76).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
             TimelineView(.periodic(from:.now,by:1)) { context in
                 if let end=s.restEndDate,end>context.date {
-                    VStack(spacing:4) {
-                        Text("Repos · \(s.detail)").font(.system(size:wide ? 13:12,weight:.medium)).lineLimit(2).minimumScaleFactor(0.82).multilineTextAlignment(.center)
-                        Text(timerInterval:context.date...end,countsDown:true)
-                            .font(.system(size:wide ? 42:35,weight:.bold,design:.rounded)).monospacedDigit().foregroundStyle(flame)
-                            .multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.72)
-                        ProgressView(value:min(1,end.timeIntervalSince(context.date)/max(1,s.restTotal ?? 1))).tint(flame)
+                    let left=end.timeIntervalSince(context.date), total=max(1,s.restTotal ?? 1)
+                    VStack(spacing:7) {
+                        HStack(spacing:8) {
+                            ZStack {
+                                Circle().stroke(Color.white.opacity(0.14),lineWidth:wide ? 9:7)
+                                Circle().trim(from:0,to:min(1,left/total))
+                                    .stroke(flame,style:StrokeStyle(lineWidth:wide ? 9:7,lineCap:.round))
+                                    .rotationEffect(.degrees(-90))
+                                    .animation(.linear(duration:1),value:left)
+                                VStack(spacing:0) {
+                                    Text("REPOS").font(.system(size:9,weight:.semibold)).foregroundStyle(.secondary)
+                                    Text(timerInterval:context.date...end,countsDown:true)
+                                        .font(.system(size:wide ? 27:22,weight:.bold,design:.rounded)).monospacedDigit()
+                                        .multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.6)
+                                }.padding(.horizontal,8)
+                            }.frame(width:wide ? 94:78,height:wide ? 94:78)
+                            VStack(alignment:.leading,spacing:3) {
+                                Text("Puis").font(.caption2).foregroundStyle(.secondary)
+                                Text(s.detail).font(.system(size:wide ? 14:12,weight:.semibold,design:.rounded))
+                                    .lineLimit(3).minimumScaleFactor(0.75)
+                            }.frame(maxWidth:.infinity,alignment:.leading)
+                        }
                         HStack(spacing:6) {
-                            Button("+15 s"){send("plus15")}.accessibilityLabel("Ajouter quinze secondes")
-                            Button("Passer"){send("skipRest")}.buttonStyle(PrimaryAction())
-                        }.font(.system(size:wide ? 15:13,weight:.bold))
+                            Button("+15 s"){send("plus15")}.buttonStyle(SecondaryAction()).accessibilityLabel("Ajouter quinze secondes")
+                            Button("Passer"){send("skipRest")}.buttonStyle(SecondaryAction())
+                        }
                     }
                 } else if complete {
-                    Label("Exercice terminé",systemImage:"checkmark.circle.fill").font(.footnote).foregroundStyle(flame)
-                    Button((s.exIndex ?? 1)<(s.exCount ?? 1) ? "Suivant":"Bilan") {
-                        if (s.exIndex ?? 1)<(s.exCount ?? 1){send("next")}else{options=true}
-                    }.buttonStyle(PrimaryAction())
+                    VStack(spacing:8) {
+                        Label("Exercice terminé",systemImage:"checkmark.circle.fill").font(.footnote.bold()).foregroundStyle(flame)
+                        Button((s.exIndex ?? 1)<(s.exCount ?? 1) ? "Exercice suivant":"Bilan de la séance") {
+                            if (s.exIndex ?? 1)<(s.exCount ?? 1){send("next")}else{options=true}
+                        }.buttonStyle(PrimaryAction())
+                    }
                 } else {
-                    VStack(spacing:5) {
-                        Text("Série \(s.setIndex ?? 1) sur \(s.setCount ?? 1)")
-                            .font(.system(size:wide ? 15:13,weight:.medium)).foregroundStyle(.secondary)
+                    VStack(spacing:7) {
                         Button {editing=true} label:{
-                            HStack(spacing:5) {
-                                Text(repText).font(.system(size:wide ? 24:20,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.65)
-                                Image(systemName:"pencil").font(.caption).foregroundStyle(flame)
-                            }.padding(.horizontal,6).frame(maxWidth:.infinity,minHeight:wide ? 44:38)
-                                .background(flame.opacity(0.12),in:RoundedRectangle(cornerRadius:16))
-                        }.buttonStyle(.plain).accessibilityHint("Modifier avec la couronne")
+                            HStack(spacing:6) {
+                                VStack(spacing:0) {
+                                    Text(kgText).font(.system(size:wide ? 30:25,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.55)
+                                    Text("kg · couronne").font(.system(size:10,weight:.medium)).foregroundStyle(flame)
+                                }.frame(maxWidth:.infinity,minHeight:wide ? 60:52).glass(hot:true)
+                                VStack(spacing:0) {
+                                    Text(s.reps ?? "—").font(.system(size:wide ? 30:25,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.55)
+                                    Text("rép.").font(.system(size:10,weight:.medium)).foregroundStyle(.secondary)
+                                }.frame(maxWidth:.infinity,minHeight:wide ? 60:52).glass()
+                            }
+                        }.buttonStyle(.plain).accessibilityLabel("Charge \(kgText) kilos, \(s.reps ?? "") répétitions").accessibilityHint("Modifier avec la couronne")
                         Button {send("validate")} label:{
-                            Label("Valider",systemImage:"checkmark")
+                            Label("Série validée",systemImage:"checkmark")
                         }.buttonStyle(PrimaryAction())
                     }
                 }
             }
-        }.padding(.horizontal,4)
+        }.padding(.horizontal,4).monospacedDigit()
     }
 }
 
@@ -200,10 +267,10 @@ private struct CrownEditor:View {
     var body:some View {
         VStack(spacing:7){
             if counting {
-                Text("\(Int(count)) rép.").font(.system(.title2,design:.rounded).bold()).foregroundStyle(flame).lineLimit(1).minimumScaleFactor(0.72).focusable()
+                Text("\(Int(count)) rép.").font(.system(size:34,weight:.bold,design:.rounded)).foregroundStyle(flame).lineLimit(1).minimumScaleFactor(0.72).focusable()
                     .digitalCrownRotation($count,from:1,through:999,by:1,sensitivity:.low)
             } else {
-                Text("\(load,specifier:"%.2f") kg").font(.system(.title2,design:.rounded).bold()).foregroundStyle(flame).lineLimit(1).minimumScaleFactor(0.72).focusable()
+                Text("\(load,specifier:"%.2f") kg").font(.system(size:34,weight:.bold,design:.rounded)).foregroundStyle(flame).lineLimit(1).minimumScaleFactor(0.72).focusable()
                     .digitalCrownRotation($load,from:0,through:1500,by:0.25,sensitivity:.medium)
             }
             Button(counting ? "Charge · \(load.formatted()) kg":"Répétitions · \(Int(count))") { counting.toggle() }.font(.footnote)
