@@ -141,16 +141,17 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 /* ---------- page Moi : profil public ---------- */
 let meCache = null; try { meCache = JSON.parse(localStorage.getItem('carnet-socme') || 'null'); } catch (_) { }
 function profileCard() {
-  if (!SY().on()) return `<section class="mepro"><div class="mp-top">${av('?', '?', true)}<div><h1>Moi</h1><small>Sans compte : tout reste sur cet appareil.</small></div></div><button class="p wide" data-sync="login">Créer un compte ou me connecter</button></section>`;
-  const u = SY().cfg().user || {}, m = meCache || {}, P = m.privacy || { vis: 'friends', bio: '' }, S = C().S(), now = new Date();
-  const mo = S.log.filter(l => { const d = new Date(l.start); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear() && !l.hide; }).length;
-  const prs = S.log.reduce((a, l) => a + (l.prs || []).length, 0), nIn = (m.in || []).length;
-  return `<section class="mepro"><div class="mp-top">${av(u.u, u.name, true)}<div class="grow"><h1>${esc(u.name || u.u)}</h1><small>@${esc(u.u)} · ${P.vis === 'public' ? '🌍 Profil public' : P.vis === 'private' ? '🔒 Profil privé' : '👥 Visible par mes amis'}</small></div></div>
-    <p class="mp-bio ${P.bio ? '' : 'mute'}">${P.bio ? esc(P.bio) : 'Pas encore de bio.'}</p>
-    <div class="mp-stats"><button data-so="sub" data-v="friends"><b>${(m.friends || []).length}</b><small>ami${(m.friends || []).length > 1 ? 's' : ''}</small></button><div><b>${mo}</b><small>activités ce mois</small></div><div><b>${prs}</b><small>records</small></div></div>
-    ${nIn ? `<button class="mp-req" data-so="sub" data-v="friends">👋 ${nIn} demande${nIn > 1 ? 's' : ''} d'ami en attente ›</button>` : ''}
-    <div class="row"><button class="p sm grow" data-so="sub" data-v="me">Modifier mon profil public</button><button class="sm grow" data-so="sub" data-v="friends">Mes amis</button><button class="sm grow" data-sync="invite">Inviter</button></div>
-    <button class="link" style="margin-top:8px" data-so="prof" data-u="${esc(u.u)}">Voir mon profil comme mes amis le voient ›</button></section>`;
+  const S = C().S(), on = SY().on(), u = on ? (SY().cfg().user || {}) : {}, m = meCache || {}, P = m.privacy || { vis: 'friends', bio: '' };
+  const n = S.log.filter(l => !l.hide).length, fl = (C().streak && C().streak().n) || 0, fr = (m.friends || []).length, nIn = (m.in || []).length;
+  const stat = (v, l, attr = '') => attr ? `<button ${attr}><b>${v}</b><small>${l}</small></button>` : `<div><b>${v}</b><small>${l}</small></div>`;
+  if (!on) return `<section class="mepro"><div class="mp-top">${av('?', '?', true)}<div class="grow"><h1>Moi</h1><small>Sans compte : tout reste sur cet appareil.</small></div></div>
+    <div class="mp-stats">${stat(n, n > 1 ? 'séances' : 'séance')}${stat(fl, 'sem. de flamme')}</div>
+    <button class="sm wide" data-sync="login">Créer un compte ou me connecter</button></section>`;
+  return `<section class="mepro"><div class="mp-top">${av(u.u, u.name, true)}<div class="grow"><h1>${esc(u.name || u.u)}</h1><small>@${esc(u.u)} · ${P.vis === 'public' ? 'Profil public' : P.vis === 'private' ? 'Profil privé' : 'Visible par mes amis'}</small></div></div>
+    ${P.bio ? `<p class="mp-bio">${esc(P.bio)}</p>` : ''}
+    <div class="mp-stats">${stat(n, n > 1 ? 'séances' : 'séance')}${stat(fr, fr > 1 ? 'amis' : 'ami', 'data-so="sub" data-v="friends"')}${stat(fl, 'sem. de flamme')}</div>
+    ${nIn ? `<button class="mp-req" data-so="sub" data-v="friends">${nIn} demande${nIn > 1 ? 's' : ''} d'ami en attente ›</button>` : ''}
+    <div class="row"><button class="sm grow" data-so="sub" data-v="me">Modifier le profil</button><button class="sm grow" data-so="prof" data-u="${esc(u.u)}">Voir mon profil public</button></div></section>`;
 }
 async function refreshMe() {
   if (!SY().on() || !navigator.onLine) return;

@@ -90,13 +90,15 @@ struct PhoneRoot: View {
 
     @State private var routine=false
     @AppStorage("routineSeen") private var seen=false
+    // Accueil, Séances et Progrès en SwiftUI : désactivés tant qu'ils ne sont pas refaits d'après les maquettes Verre.
+    @AppStorage("nativeScreens") private var natives=false
     private var accent: Color { [Color(red:1,green:0.416,blue:0.239),Color.mint,Color.yellow][theme] }
     private var base: Color { [Color(red:0.29,green:0.13,blue:0.086),Color(red:0.025,green:0.12,blue:0.14),Color(white:0.055)][theme] }
     private var backdrop: LinearGradient { LinearGradient(colors:[base,Color(red:0.055,green:0.047,blue:0.07),Color(red:0.055,green:0.047,blue:0.07)],startPoint:.topTrailing,endPoint:.bottomLeading) }
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
-            if let d = model.dashboard, d.view == "home" || d.login != nil || d.page != nil || (d.view=="program" && d.models != nil) || (d.view=="progress" && d.journal != nil) || (d.view == "workout" && model.session.current != nil && (compact || board || model.session.indoor)) {
+            if let d = model.dashboard, (natives && d.view == "home") || d.login != nil || d.page != nil || (natives && d.view=="program" && d.models != nil) || (natives && d.view=="progress" && d.journal != nil) || (d.view == "workout" && model.session.current != nil && (compact || board || model.session.indoor)) {
                 ZStack {
                     backdrop.ignoresSafeArea()
                     if d.view == "home" { home(d) }
@@ -240,8 +242,12 @@ struct PhoneRoot: View {
             HStack(spacing:0) {
                 nav("Accueil","house.fill","home"); nav("Séances","dumbbell","program")
                 nav("Progrès","chart.line.uptrend.xyaxis","progress"); nav("Outils","square.grid.2x2","tools"); nav("Moi","person","me")
-            }.frame(height:60).background(.ultraThinMaterial)
-                .overlay(alignment:.top){ Divider() }
+            }.frame(height:60).padding(.horizontal,6)
+                .background(.ultraThinMaterial.opacity(0.9),in:Capsule())
+                .background(Color.white.opacity(0.05),in:Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.14),lineWidth:1))
+                .shadow(color:.black.opacity(0.35),radius:18,y:8)
+                .padding(.horizontal,14).padding(.bottom,4)
     }
 
     func nav(_ text:String,_ icon:String,_ view:String) -> some View {
