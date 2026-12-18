@@ -92,7 +92,7 @@ function vEvolution() {
   return `<h2 class="evo-h">Mon évolution</h2>
   <div class="tcard today evo-photos"><div class="between"><div class="eyebrow" style="margin:0">Photos de progrès</div><span class="ev-next" id="evNext"></span></div>
     <div id="bphotos"><p class="tiny">Chargement…</p></div>
-    <div class="row" style="margin-top:10px"><label class="btn p grow">+ Photo<input type="file" accept="image/*" hidden data-bodyph="1"></label></div>
+    <div class="row" style="margin-top:10px"><label class="btn grow">+ Importer une photo<input type="file" accept="image/*" hidden data-bodyph="1"></label></div>
     <p class="tiny">Une photo par mois, même endroit, même lumière, même tenue. Elles restent privées.</p></div>
   <div class="tcard"><div class="between"><div class="eyebrow" style="margin:0">Poids</div><button class="sm" data-m="newmeas">+ Pesée</button></div>
     ${last ? `<div class="bignum">${fr(last.kg, 1)}<small>kg</small> ${delta(first && first.kg, last.kg, 'kg')}</div>
@@ -254,16 +254,53 @@ AFTER.me = async () => {
   if (!L.length) { box.innerHTML = '<p class="tiny">Pas encore de photo. Ajoute ta première : elle servira de point de départ.</p>'; return; }
   const url = m => { if(!photoURLs.has(m.k))photoURLs.set(m.k,URL.createObjectURL(m.blob));return photoURLs.get(m.k); }, d = m => new Date(m.t || Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' });
   const a = L[beforeI]||L[0], b = L[cmpI !== null && L[cmpI] ? cmpI : L.length - 1];
-  box.innerHTML = (L.length > 1 ? `<div class="bacmp" style="--x:50%"><img src="${url(b)}" alt="Après"><div class="ba-before"><img src="${url(a)}" alt="Avant"></div><span class="ba-l">${d(a)}</span><span class="ba-r">${d(b)}</span><i class="ba-h"></i><input type="range" min="0" max="100" value="50" aria-label="Comparer avant et après" data-bacmp="1"></div>` : '')
-    + `<div class="bph">${L.map((x, i) => `<figure class="${x === b ? 'sel' : ''}"><img src="${url(x)}" alt="Photo du ${d(x)}" data-bpsel="${i}"><figcaption>${d(x)}</figcaption><button data-bpdel="${x.k}" aria-label="Supprimer">✕</button></figure>`).join('')}</div>`;
-  const guide=document.createElement('button');
-  guide.textContent='Reprendre la pose'; guide.onclick=()=>pose(url(L.at(-1))); box.append(guide);
-  if(L.length>1){
-    const movie=document.createElement('button'); movie.textContent='Créer une vidéo';
-    movie.onclick=async()=>{movie.disabled=true; movie.textContent='Création…'; try { await clip(box); } catch(_){C().toast('Export indisponible');} finally { movie.disabled=false; movie.textContent='Créer une vidéo'; }};
-    box.append(movie);
-  }
+  box.innerHTML = `<div class="bph">${L.map((x, i) => `<figure class="${i === L.length - 1 ? 'sel' : ''}"><img src="${url(x)}" alt="Photo du ${d(x)}"><figcaption>${d(x)}</figcaption><button data-bpdel="${x.k}" aria-label="Supprimer">✕</button></figure>`).join('')}</div>`;
+  const row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '10px';
+  if (L.length > 1) { const cmp = document.createElement('button'); cmp.className = 'p grow'; cmp.textContent = 'Comparer'; cmp.onclick = () => { cmpA = null; cmpB = null; C().go('compare'); }; row.append(cmp); }
+  const guide = document.createElement('button'); guide.className = 'grow'; guide.textContent = '+ Photo guidée'; guide.onclick = () => pose(url(L.at(-1))); row.append(guide);
+  box.append(row);
 };
+
+/* ---------- Comparer deux dates : photos + écarts ---------- */
+let cmpA = null, cmpB = null, cmpMode = 'curseur';
+VIEWS.compare = () => `<div class="between"><button class="section-back" data-act="goto" data-v="me">‹ Moi</button></div><h1>Comparer</h1><div id="cmpbox"><p class="tiny">Chargement…</p></div>`;
+function nearest(list, t, key) { let best = null; for (const x of list) if (x[key] != null && (!best || Math.abs(x.t - t) < Math.abs(best.t - t))) best = x; return best; }
+AFTER.compare = async () => {
+  const box = document.getElementById('cmpbox'); if (!box || !C().media) return;
+  await C().media.ready(); const L = (await C().media.list('body')).sort((a, b) => (a.t || a.k) - (b.t || b.k));
+  if (L.length < 2) { box.innerHTML = '<p class="tiny">Il faut au moins deux photos pour comparer. Ajoute-en depuis Moi.</p>'; return; }
+  const ia = cmpA ?? 0, ib = cmpB ?? L.length - 1, a = L[ia], b = L[ib];
+  const url = x => { if (!photoURLs.has(x.k)) photoURLs.set(x.k, URL.createObjectURL(x.blob)); return photoURLs.get(x.k); };
+  const d = x => new Date(x.t || Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' });
+  const S = C().S(), ta = a.t || 0, tb = b.t || 0, ws = S.body.weights || [], ms = S.body.meas || [];
+  const diff = (va, vb, u) => va != null && vb != null ? `${vb - va >= 0 ? '+' : '−'}${fr(Math.abs(vb - va), 1)} ${u}` : '—';
+  const wa = nearest(ws, ta, 'kg'), wb = nearest(ws, tb, 'kg'), ba = nearest(ms, ta, 'bras'), bb = nearest(ms, tb, 'bras');
+  const between = S.log.filter(l => l.start > Math.min(ta, tb) && l.start <= Math.max(ta, tb)).length;
+  const opts = sel => L.map((x, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${d(x)}</option>`).join('');
+  const photos = cmpMode === 'cote'
+    ? `<div class="cmp-side"><figure><img src="${url(a)}" alt="Avant"><figcaption>${d(a)}</figcaption></figure><figure><img src="${url(b)}" alt="Après"><figcaption>${d(b)}</figcaption></figure></div>`
+    : `<div class="bacmp" style="--x:50%"><img src="${url(b)}" alt="Après"><div class="ba-before"><img src="${url(a)}" alt="Avant"></div><span class="ba-l">${d(a)}</span><span class="ba-r">${d(b)}</span><i class="ba-h"></i><input type="range" min="0" max="100" value="50" aria-label="Comparer avant et après" data-bacmp="1"></div>`;
+  box.innerHTML = `<div class="cmp-dates"><label><small>Avant</small><select id="cmpFrom">${opts(ia)}</select></label><label><small>Après</small><select id="cmpTo">${opts(ib)}</select></label></div>
+    ${photos}
+    <div class="seg" style="margin:12px 0">${[['curseur', 'Curseur'], ['cote', 'Côte à côte']].map(([k, l]) => `<button class="${cmpMode === k ? 'sel' : ''}" data-cmpm="${k}">${l}</button>`).join('')}<button data-cmpm="video">Vidéo</button></div>
+    <div class="tcard evo-info"><div><b class="okc">${diff(wa && wa.kg, wb && wb.kg, 'kg')}</b><small>poids</small></div><div><b class="okc">${diff(ba && ba.bras, bb && bb.bras, 'cm')}</b><small>tour de bras</small></div><div><b style="color:var(--acc-ink)">${between}</b><small>séances entre</small></div></div>
+    <p class="tiny">Poids et mesures : les relevés les plus proches de chaque photo.</p>`;
+};
+document.addEventListener('change', e => {
+  if (e.target.id === 'cmpFrom') cmpA = +e.target.value; else if (e.target.id === 'cmpTo') cmpB = +e.target.value; else return;
+  AFTER.compare();
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-cmpm]'); if (!b) return;
+  if (b.dataset.cmpm === 'video') {
+    if (cmpMode !== 'curseur') { cmpMode = 'curseur'; await AFTER.compare(); }
+    const box = document.getElementById('cmpbox'), btn = box.querySelector('[data-cmpm=video]');
+    btn.disabled = true; btn.textContent = 'Création…';
+    try { await clip(box); } catch (_) { C().toast('Export indisponible'); } finally { btn.disabled = false; btn.textContent = 'Vidéo'; }
+    return;
+  }
+  cmpMode = b.dataset.cmpm; AFTER.compare();
+});
 document.addEventListener('change',e=>{
   if(e.target.id==='compareFrom') beforeI=+e.target.value;
   else if(e.target.id==='compareTo') cmpI=+e.target.value;

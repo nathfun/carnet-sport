@@ -131,7 +131,10 @@ function openSection(v) {
   if(v==='progress')V.progressHome();
   go(v);
 }
-function go(v) { view = v; render(); window.scrollTo(0, 0); }
+function go(v) {
+  const run = () => { view = v; render(); window.scrollTo(0, 0); };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && v !== view) document.startViewTransition(run); else run();
+}
 function render() {
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('sel', b.dataset.view === view);
   const V = window.VIEWS || {};
@@ -200,7 +203,7 @@ const demoBlock = (id, q, label) => `<details data-mfor="${esc(id)}" ${S.guides[
   <div class="row"><label class="btn sm">Ajouter photo, GIF ou vidéo<input type="file" accept="image/*,video/*" multiple hidden data-add="${esc(id)}"></label><a class="btn sm" href="${yt(q)}" target="_blank" rel="noopener">Vidéos YouTube</a></div></details>`;
 const TECH = ['Dégressive', 'Partielles', 'Tempo', 'Unilatéral', 'Forcées', 'Négatives', 'Explosives', 'Pause', 'Rest-pause', 'Isométrie'];
 let techOpen = false, helpOpen = false, mediaHidden = false;
-function gymMedia(e) { return `<div class="gmedia ${mediaHidden ? 'hid' : ''}"><div class="gm-in gm-empty" data-gm="${esc(e.id)}"><label class="gm-add">${metaOf(e.id).m?window.bodySvg(metaOf(e.id).m,{cls:'mini-body'}):'<span>＋</span>'}<span class="media-caption"><b>${esc(metaOf(e.id).m||'Démonstration')}</b><small>Ajouter un GIF ou une photo</small></span><input type="file" accept="image/*,video/*" hidden data-add="${esc(e.id)}"></label></div><button class="gm-hide" data-act="hidemedia">${mediaHidden ? 'Afficher' : 'Masquer'}</button></div>`; }
+function gymMedia(e) { return `<div class="gmedia ${mediaHidden ? 'hid' : ''}"><div class="gm-in gm-empty" data-gm="${esc(e.id)}"><label class="gm-add">${metaOf(e.id).m?window.bodySvg(metaOf(e.id).m,{cls:'mini-body'}):'<span>＋</span>'}<span class="media-caption"><b>${esc(metaOf(e.id).m||'Démonstration')}</b><small>Ajouter un GIF ou une photo</small></span><input type="file" accept="image/*,video/*" hidden data-add="${esc(e.id)}"></label></div><button class="gm-info" data-act="gyminfo" data-id="${esc(e.id)}" aria-label="Explication de l'exercice"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button><button class="gm-hide" data-act="hidemedia">${mediaHidden ? 'Afficher' : 'Masquer'}</button></div>`; }
 function gymMuscle(e) { const m = metaOf(e.id).m; return m ? `<div class="gmuscle">${window.bodySvg(m, { cls: 'gbody' })}<div><small>Zone travaillée</small><b>${esc(m)}</b></div></div>` : ''; }
 async function fillGymMedia(id) { await idbReady; const box = document.querySelector(`[data-gm="${CSS.escape(id)}"]`); if (!box) return; const list = await mediaFor(id); if (!list.length) return; const m = list[0], u = URL.createObjectURL(m.blob); objUrls.push(u); box.innerHTML = String(m.type).startsWith('video') ? `<video src="${u}" muted loop playsinline autoplay></video>` : `<img src="${u}" alt="${esc(allEx().get(id)?.n || '')}">`; box.classList.add('photo'); box.classList.remove('gm-empty'); }
 function vWorkout() {
@@ -233,6 +236,7 @@ function vWorkout() {
       <button class="gck" data-act="ck" data-j="${j}" aria-label="Valider la série ${j + 1}">${x.pr ? 'PR' : '✓'}</button>
       <button class="gdel" data-act="delset" data-j="${j}" aria-label="Supprimer la série">✕</button></div>${x.t === 'd' ? dropsHtml(x, j) : ''}`).join('')}
       <button class="gadd" data-act="addset">+ Ajouter une série</button></div>
+    ${firstTodo >= 0 ? `<div class="slidev" data-slidev="${firstTodo}" role="group" aria-label="Glisser pour valider"><span class="sv-k" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><span class="sv-t">Glisser pour valider la ${e.sets[firstTodo].t === 'd' ? 'dégressive' : 'série ' + (firstTodo + 1)}</span></div>` : ''}
     <div class="gtech"><div class="between"><b>ϟ Technique</b><small>facultatif</small></div>
       <div class="pills">${(techOpen ? TECH : TECH.slice(0, 4)).map(t => `<button class="${tech.includes(t) ? 'sel' : ''}" data-act="tech" data-v="${t}">${t}</button>`).join('')}${techOpen ? '' : `<button data-act="techmore">+ ${TECH.length - 4} autres</button>`}</div>
       <p class="tiny">ϟ sur une série : E échauffement, D dégressive, F échec.</p></div>
@@ -327,6 +331,23 @@ function vExos() {
   <div class="chips scrollx" style="margin-top:8px">${MU.map(m => `<button class="sm ${xM === m ? 'sel' : ''}" data-act="xm" data-v="${esc(m)}">${esc(m)}</button>`).join('')}</div>
   <div class="chips scrollx" style="margin-top:6px"><button class="sm ${xE === 'G' ? 'sel' : ''}" data-act="xe" data-v="G">Machines guidées</button>${['P', 'H', 'B', 'K', 'E', 'C'].map(k => `<button class="sm ${xE === k ? 'sel' : ''}" data-act="xe" data-v="${k}">${EQ[k]}</button>`).join('')}</div>
   <div class="card" id="xlist" style="padding:4px 12px">${exosList()}</div>`;
+}
+/* Fiche ⓘ du mode salle : muscles, exécution, mes réglages, mon historique */
+function gymInfo(id) {
+  const e = allEx().get(id) || (S.draft && S.draft.ex.find(x => x.id === id)); if (!e) return; const m = metaOf(id), R = REC.get(id);
+  const steps = String(m.tip || '').split(/(?<=[.!])\s+/).map(x => x.trim()).filter(Boolean);
+  const hist = S.log.filter(l => (l.ex || []).some(x => x.id === id)).sort((a, b) => a.start - b.start).slice(-8)
+    .map(l => Math.max(0, ...l.ex.filter(x => x.id === id).flatMap(x => x.sets.filter(s => s.t !== 'e').map(s => +s.kg || 0))));
+  let spark = '';
+  if (hist.length > 1) { const mx = Math.max(...hist), mn = Math.min(...hist), W = 320, H = 64, pts = hist.map((v, i) => `${(i / (hist.length - 1) * (W - 10) + 5).toFixed(1)},${(H - 6 - (mx === mn ? .5 : (v - mn) / (mx - mn)) * (H - 12)).toFixed(1)}`).join(' ');
+    spark = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:64px" role="img" aria-label="Charge max sur les ${hist.length} dernières séances"><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="between tiny"><span>il y a ${hist.length} séances</span><span>dernière : ${String(hist.at(-1)).replace('.', ',')} kg</span></div>`; }
+  sheet(`<div class="eyebrow">Explication</div><h2>${esc(e.n)}</h2>
+    <div class="tcard gi-mus">${m.m ? window.bodySvg(m.m, { cls: 'gbody' }) : ''}<div><b>Principal : ${esc(m.m || '—')}</b><small>Matériel : ${esc((window.EQUIP || {})[m.eq] || '—')}</small><small>${e.sets || ''} séries × ${esc(e.reps || '')} · repos ${e.rest || ''} s</small></div></div>
+    ${steps.length ? `<div class="sec">Exécution</div><ol class="gi-steps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
+    <div class="sec">Mes réglages</div><textarea rows="2" data-guide="${esc(id)}" placeholder="Ex. siège cran 4, poulie tout en haut, corde">${esc(S.guides[id] || '')}</textarea>
+    <div class="tcard"><div class="between"><b>Mon historique</b><span class="acc-ink small">${R ? `Record ${R.kg} kg × ${R.r || 1}` : 'Pas encore de record'}</span></div>${spark || '<p class="tiny">Les courbes apparaissent après deux séances.</p>'}${R ? `<p class="tiny">1RM estimé : ${R.e1} kg</p>` : ''}</div>
+    <button class="ghost wide" data-act="exinfo" data-id="${esc(id)}">Photos, vidéos et options de l'exercice</button>
+    <button class="ghost wide" style="margin-top:8px" data-close>Fermer</button>`);
 }
 function exInfo(id) {
   const e = allEx().get(id); if (!e) return; const m = metaOf(id), R = REC.get(id), l = lastSets(id), D = S.draft;
@@ -666,6 +687,7 @@ document.addEventListener('click', async ev => {
     case 'xm': xM = xM === b.dataset.v ? '' : b.dataset.v; render(); break;
     case 'xe': xE = xE === b.dataset.v ? '' : b.dataset.v; render(); break;
     case 'exinfo': exInfo(b.dataset.id); break;
+    case 'gyminfo': gymInfo(b.dataset.id); break;
     case 'toprog': { const e = allEx().get(b.dataset.id), si = +$('#xsess').value, p = S.program[si]; if (p.ex.some(x => x.id === e.id)) { toast('Déjà dans ' + p.name); break; } const { m, eq, ...r } = e; p.ex.push({ ...r }); save(); toast('Ajouté à ' + p.name); break; }
     case 'ptab': progTab = b.dataset.t; render(); break;
     case 'metric': metric = b.dataset.m; render(); break;
@@ -763,4 +785,27 @@ window.applyTheme && window.applyTheme();
 window.weekCountNow = () => weekCounts().get(monday(Date.now())) || 0;
 setTimeout(() => { try { if (window.AUTH && window.AUTH.gate()) return; window.dailyChecks && window.dailyChecks(); } catch (e) { console.error(e); } }, 1200);
 checkBadges(); save(); render(); if (S.draft) wake();
+}
+
+/* glisser pour valider la série (mode salle) */
+{
+  let drag = null;
+  document.addEventListener('pointerdown', ev => {
+    const k = ev.target.closest('.slidev .sv-k'); if (!k) return;
+    const box = k.parentElement; drag = { box, k, x0: ev.clientX, dx: 0, max: box.clientWidth - k.offsetWidth - 12 };
+    try { k.setPointerCapture(ev.pointerId); } catch (_) { } box.classList.add('drag');
+  });
+  document.addEventListener('pointermove', ev => {
+    if (!drag) return; drag.dx = Math.max(0, Math.min(drag.max, ev.clientX - drag.x0));
+    drag.k.style.transform = `translateX(${drag.dx}px)`; drag.box.style.setProperty('--p', (drag.dx / drag.max).toFixed(2));
+  });
+  const end = () => {
+    if (!drag) return; const { box, k, max, dx } = drag; drag = null; box.classList.remove('drag');
+    if (dx > max * .82) {
+      try { navigator.vibrate && navigator.vibrate(30); } catch (_) { }
+      const b = document.createElement('button'); b.hidden = true; b.dataset.act = 'ck'; b.dataset.j = box.dataset.slidev;
+      document.body.appendChild(b); b.click(); b.remove();
+    } else { k.style.transform = ''; box.style.setProperty('--p', 0); }
+  };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
 }

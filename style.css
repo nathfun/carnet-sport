@@ -1152,3 +1152,26 @@ button.danger,#sheet [data-act=abort]{color:#ce392c;background:color-mix(in srgb
 .evo-info small{color:var(--mute);font-size:12px}
 .set-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 :root:is([data-th=verre],[data-th=athlete],[data-th=clair]) .chips12 button.sel{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+
+/* fiche ⓘ, glisser pour valider, comparer, transitions */
+.gmedia{position:relative}
+.gm-info{position:absolute;top:10px;left:10px;z-index:2;width:44px;height:44px;min-height:44px;padding:0;border-radius:22px;background:rgba(14,12,18,.6);border:1px solid rgba(255,255,255,.22);color:#f4f1f6;justify-content:center}
+.gmedia.hid .gm-info{display:none}
+.gi-mus{display:flex;gap:14px;align-items:center}.gi-mus .gbody{width:90px;height:auto;flex:none}.gi-mus div{display:flex;flex-direction:column;gap:4px}.gi-mus small{color:var(--mute)}
+.gi-steps{margin:6px 0 10px;padding-left:22px;display:flex;flex-direction:column;gap:6px;line-height:1.4}
+.gi-steps li::marker{color:var(--acc);font-weight:800}
+.slidev{--p:0;position:relative;height:60px;margin:14px 0 4px;border-radius:30px;display:flex;align-items:center;padding:6px;gap:12px;touch-action:pan-y;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--acc) calc(18% + var(--p)*40%),transparent),color-mix(in srgb,var(--acc) 12%,transparent));border:1px solid color-mix(in srgb,var(--acc) 45%,transparent)}
+.slidev .sv-k{width:48px;height:48px;border-radius:24px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--acc);color:var(--on-acc,#fff);cursor:grab;touch-action:none;transition:transform .35s cubic-bezier(.3,1.5,.5,1);box-shadow:var(--glow,none);position:relative;z-index:1}
+.slidev.drag .sv-k{transition:none;cursor:grabbing}
+.slidev .sv-t{font-weight:600;font-size:15px;color:var(--acc-ink);opacity:calc(1 - var(--p))}
+.cmp-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 12px}
+.cmp-dates small{display:block;color:var(--mute);font-size:12px;margin-bottom:4px}
+.cmp-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cmp-side figure{margin:0}.cmp-side img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:18px}.cmp-side figcaption{text-align:center;font-size:12px;color:var(--mute);margin-top:4px}
+.okc{color:var(--ok)}
+::view-transition-old(root){animation:.22s ease-out both vt-out}
+::view-transition-new(root){animation:.32s cubic-bezier(.2,.9,.3,1.2) both vt-in}
+@keyframes vt-out{to{opacity:0;transform:scale(.985)}}
+@keyframes vt-in{from{opacity:0;transform:translateY(10px) scale(.99)}}
+@media (prefers-reduced-motion: reduce){::view-transition-old(root),::view-transition-new(root){animation:none}}

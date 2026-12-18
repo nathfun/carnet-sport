@@ -24,7 +24,7 @@ struct Connections: View {
     let backdrop: LinearGradient
     @Environment(\.dismiss) var dismiss
     @ObservedObject var model = PhoneUI.shared
-    @AppStorage("nativeBoard") var board=true
+    @AppStorage("nativeBoard2") var board=false
     @AppStorage("compactWorkout") var compact=false
     @AppStorage("healthGPS") var gps=false
     @AppStorage("healthAuto") var automatic=false

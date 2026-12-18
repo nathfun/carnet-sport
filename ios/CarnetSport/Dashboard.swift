@@ -84,7 +84,7 @@ private extension View { func panel() -> some View { modifier(Panel()) } }
 struct PhoneRoot: View {
     @ObservedObject var model = PhoneUI.shared
     @AppStorage("finishStyle") private var theme = 0
-    @AppStorage("nativeBoard") private var board=true
+    @AppStorage("nativeBoard2") private var board=false
     @AppStorage("compactWorkout") private var compact=false
     @State private var choosing = false
 
