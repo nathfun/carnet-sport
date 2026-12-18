@@ -256,24 +256,44 @@ private struct WorkoutView: View {
 
 private struct CrownEditor:View {
     let s:WorkoutState
-    @State private var counting=false
+    @State private var onReps=false
     @State private var load:Double
     @State private var count:Double
+    @AppStorage("kgStep") private var step=2.5
     init(s:WorkoutState){
         self.s=s
         _load=State(initialValue:Double((s.kg ?? "").replacingOccurrences(of:",",with:".")) ?? 0)
         _count=State(initialValue:Double(s.reps ?? "") ?? 10)
     }
+    private func kg(_ v:Double)->String { v.truncatingRemainder(dividingBy:1)==0 ? String(Int(v)) : String(format:"%.1f",v).replacingOccurrences(of:".",with:",") }
+    private func tile(_ value:String,_ unit:String,_ sel:Bool,_ tap:@escaping()->Void)->some View {
+        Button(action:tap){
+            VStack(spacing:0){
+                Text(value).font(.system(size:30,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(unit).font(.caption2).foregroundStyle(.secondary)
+            }.frame(maxWidth:.infinity).padding(.vertical,6)
+            .background(RoundedRectangle(cornerRadius:14).fill(sel ? flame.opacity(0.22):Color.white.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius:14).stroke(sel ? flame:Color.clear,lineWidth:2))
+        }.buttonStyle(.plain)
+    }
     var body:some View {
-        VStack(spacing:7){
-            if counting {
-                Text("\(Int(count)) rép.").font(.system(size:34,weight:.bold,design:.rounded)).foregroundStyle(flame).lineLimit(1).minimumScaleFactor(0.72).focusable()
-                    .digitalCrownRotation($count,from:1,through:999,by:1,sensitivity:.low)
-            } else {
-                Text("\(load,specifier:"%.2f") kg").font(.system(size:34,weight:.bold,design:.rounded)).foregroundStyle(flame).lineLimit(1).minimumScaleFactor(0.72).focusable()
-                    .digitalCrownRotation($load,from:0,through:1500,by:0.25,sensitivity:.medium)
+        VStack(spacing:6){
+            HStack(spacing:6){
+                tile(kg(load),"kg",!onReps){ onReps=false }
+                tile("\(Int(count))","rép.",onReps){ onReps=true }
             }
-            Button(counting ? "Charge · \(load.formatted()) kg":"Répétitions · \(Int(count))") { counting.toggle() }.font(.footnote)
+            .focusable()
+            .digitalCrownRotation(onReps ? $count : $load,
+                                  from:onReps ? 1 : 0, through:onReps ? 50 : 400,
+                                  by:onReps ? 1 : step, sensitivity:.low,
+                                  isContinuous:false, isHapticFeedbackEnabled:true)
+            HStack(spacing:6){
+                Button{ if onReps { count=max(1,count-1) } else { load=max(0,load-step) } } label:{ Image(systemName:"minus").frame(maxWidth:.infinity) }.buttonStyle(SecondaryAction())
+                Button{ if onReps { count=min(50,count+1) } else { load=min(400,load+step) } } label:{ Image(systemName:"plus").frame(maxWidth:.infinity) }.buttonStyle(SecondaryAction())
+            }
+            if !onReps {
+                Button(step==2.5 ? "Pas : 2,5 kg" : "Pas : 5 kg"){ step = step==2.5 ? 5 : 2.5 }.font(.caption2).buttonStyle(.plain).foregroundStyle(.secondary)
+            }
             Button("Valider la série") {
                 guard let now=WatchModel.shared.state.workoutID,now==s.workoutID,
                       WatchModel.shared.state.exIndex==s.exIndex,WatchModel.shared.state.setIndex==s.setIndex else{return}
