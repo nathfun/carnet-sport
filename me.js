@@ -92,8 +92,7 @@ function vEvolution() {
   return `<h2 class="evo-h">Mon évolution</h2>
   <div class="tcard today evo-photos"><div class="between"><div class="eyebrow" style="margin:0">Photos de progrès</div><span class="ev-next" id="evNext"></span></div>
     <div id="bphotos"><p class="tiny">Chargement…</p></div>
-    <div class="row" style="margin-top:10px"><label class="btn grow">+ Importer une photo<input type="file" accept="image/*" hidden data-bodyph="1"></label></div>
-    <p class="tiny">Une photo par mois, même endroit, même lumière, même tenue. Elles restent privées.</p></div>
+    <input id="bpfile" type="file" accept="image/*" hidden data-bodyph="1"></div>
   <div class="tcard"><div class="between"><div class="eyebrow" style="margin:0">Poids</div><button class="sm" data-m="newmeas">+ Pesée</button></div>
     ${last ? `<div class="bignum">${fr(last.kg, 1)}<small>kg</small> ${delta(first && first.kg, last.kg, 'kg')}</div>
     <div class="seg" style="margin:12px 0 6px">${[['mois', 'Mois'], ['annee', 'Année'], ['tout', 'Tout']].map(([k, l]) => `<button class="${range === k ? 'sel' : ''}" data-m="range" data-v="${k}">${l}</button>`).join('')}</div>${weightChart(ws)}`
@@ -251,15 +250,22 @@ AFTER.me = async () => {
   await C().media.ready(); const L = (await C().media.list('body')).sort((a, b) => (a.t || a.k) - (b.t || b.k));
   const nx = document.getElementById('evNext');
   if (nx) { const lastT = L.length ? (L.at(-1).t || 0) : 0, days = lastT ? Math.ceil((lastT + 30 * 864e5 - Date.now()) / 864e5) : 0; nx.textContent = !L.length ? '' : days > 0 ? `prochaine dans ${days} j` : 'c\'est le moment d\'en prendre une'; }
-  if (!L.length) { box.innerHTML = '<p class="tiny">Pas encore de photo. Ajoute ta première : elle servira de point de départ.</p>'; return; }
+  const row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '12px';
+  const add = document.createElement('button'); add.className = 'grow'; add.textContent = '+ Photo';
+  add.onclick = () => { C().sheet(`<h2>Nouvelle photo</h2><p class="tiny">Une par mois, même endroit, même lumière, même tenue. Elles restent privées, sur ton téléphone.</p><div class="photo-pick"><button class="p wide" data-m="bpguide">Photo guidée<small>La caméra affiche ta dernière photo en transparence</small></button><button class="wide" data-m="bpimport">Importer depuis mes photos</button></div>`); };
+  if (!L.length) { box.innerHTML = '<p class="tiny">Pas encore de photo. Ta première servira de point de départ : une par mois suffit.</p>'; add.className = 'p grow'; row.append(add); box.append(row); return; }
   const url = m => { if(!photoURLs.has(m.k))photoURLs.set(m.k,URL.createObjectURL(m.blob));return photoURLs.get(m.k); }, d = m => new Date(m.t || Date.now()).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' });
-  const a = L[beforeI]||L[0], b = L[cmpI !== null && L[cmpI] ? cmpI : L.length - 1];
-  box.innerHTML = `<div class="bph">${L.map((x, i) => `<figure class="${i === L.length - 1 ? 'sel' : ''}"><img src="${url(x)}" alt="Photo du ${d(x)}"><figcaption>${d(x)}</figcaption><button data-bpdel="${x.k}" aria-label="Supprimer">✕</button></figure>`).join('')}</div>`;
-  const row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '10px';
+  lastPhoto = url(L.at(-1));
+  box.innerHTML = `<div class="bph">${L.map((x, i) => `<figure class="${i === L.length - 1 ? 'sel' : ''}"><img src="${url(x)}" alt="Photo du ${d(x)}"><figcaption>${d(x)}</figcaption><button data-bpdel="${x.k}" aria-label="Supprimer la photo">✕</button></figure>`).join('')}</div>`;
   if (L.length > 1) { const cmp = document.createElement('button'); cmp.className = 'p grow'; cmp.textContent = 'Comparer'; cmp.onclick = () => { cmpA = null; cmpB = null; C().go('compare'); }; row.append(cmp); }
-  const guide = document.createElement('button'); guide.className = 'grow'; guide.textContent = '+ Photo guidée'; guide.onclick = () => pose(url(L.at(-1))); row.append(guide);
-  box.append(row);
+  row.append(add); box.append(row);
 };
+let lastPhoto = null;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-m=bpguide],[data-m=bpimport]'); if (!b) return;
+  C().closeSheet();
+  if (b.dataset.m === 'bpguide') pose(lastPhoto); else document.getElementById('bpfile')?.click();
+});
 
 /* ---------- Comparer deux dates : photos + écarts ---------- */
 let cmpA = null, cmpB = null, cmpMode = 'curseur';

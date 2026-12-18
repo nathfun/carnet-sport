@@ -41,17 +41,9 @@ struct Connections: View {
             List {
                 Section {
                     Button { routine=true } label: { Label("Configurer ma semaine",systemImage:"calendar") }
-                    Button { dismiss(); model.command("settings") } label: { Label("Profil sportif, repos et objectifs",systemImage:"figure.strengthtraining.traditional") }
                     Toggle("Mode salle simplifié",isOn:$compact)
-                    if !compact { Toggle("Tableau SwiftUI",isOn:$board) }
                 } header: { Text("Entraînement") } footer: {
-                    Text(compact ? "Une série à la fois. Désactive cette option pour retrouver le tableau complet." : board ? "Valide chaque ligne pour enregistrer les valeurs. Les médias ouvrent le mode complet." : "Tableau complet, démonstrations, historique, techniques et supersets.").font(.footnote).foregroundStyle(.secondary)
-                }
-                Section("Ambiance") {
-                    Picker("Ambiance",selection:$theme) {
-                        Text("Verre").tag(0); Text("Lagune").tag(1); Text("Graphite").tag(2)
-                    }.pickerStyle(.segmented)
-                    Button { dismiss();model.command("appearance") } label:{Label("Thèmes et mode nuit",systemImage:"paintpalette")}
+                    Text(compact ? "Une série à la fois, en grand. Désactive pour retrouver le tableau complet." : "Tableau complet : démonstrations, historique, techniques et supersets.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
                     Toggle("Inclure le tracé GPS",isOn:$gps)
@@ -85,17 +77,12 @@ struct Connections: View {
                         Text("Désactivé").tag(0); Text("2 semaines").tag(2); Text("4 semaines").tag(4)
                     }.onChange(of:weeks){ _,v in reminder("photo",v*7,"Prendre ta photo de progrès") }
                 }
-                Section("Compte et données") {
-                    Button { dismiss();model.command("settings","") } label:{Label("Tous les réglages de l’app",systemImage:"gearshape")}
-                    Button { dismiss();model.command("settings","account") } label:{Label("Compte, synchronisation et Strava",systemImage:"person.crop.circle")}
-                    Button { dismiss();model.command("settings","backup") } label:{Label("Sauvegarde et import",systemImage:"externaldrive")}
-                }
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(backdrop.ignoresSafeArea())
             .environment(\.defaultMinListRowHeight, 48)
-            .sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Réglages").toolbar { Button("OK"){dismiss()} }
+            .sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Apple Watch et Santé").navigationBarTitleDisplayMode(.inline).toolbar { Button("OK"){dismiss()} }
         }.tint(accent)
     }
     private func reminder(_ id:String,_ days:Int,_ text:String) {

@@ -92,8 +92,8 @@ struct PhoneRoot: View {
     @AppStorage("routineSeen") private var seen=false
     // Accueil, Séances et Progrès en SwiftUI : désactivés tant qu'ils ne sont pas refaits d'après les maquettes Verre.
     @AppStorage("nativeScreens") private var natives=false
-    private var accent: Color { [Color(red:1,green:0.416,blue:0.239),Color.mint,Color.yellow][theme] }
-    private var base: Color { [Color(red:0.29,green:0.13,blue:0.086),Color(red:0.025,green:0.12,blue:0.14),Color(white:0.055)][theme] }
+    private var accent: Color { Color(red:1,green:0.416,blue:0.239) }
+    private var base: Color { Color(red:0.29,green:0.13,blue:0.086) }
     private var backdrop: LinearGradient { LinearGradient(colors:[base,Color(red:0.055,green:0.047,blue:0.07),Color(red:0.055,green:0.047,blue:0.07)],startPoint:.topTrailing,endPoint:.bottomLeading) }
     var body: some View {
         ZStack {

@@ -58,7 +58,7 @@ function dayBlock(t, compact) {
   const ps = plansOn(t), ls = logsOn(t), today = day0(Date.now()) === t;
   const items = ls.map(l => `<button class="ditem done ${sel && sel.lid === l.id ? 'sel' : ''}" data-pl="sellog" data-v="${l.id}" data-d="${t}"><span class="okchip">Faite</span><b>${esc(l.name)}</b><small>${l.ex ? l.ex.length + ' exos · ' + Math.round(l.vol || 0) + ' kg' : (l.km ? l.km + ' km' : '')}</small></button>`)
     .concat(ps.filter(p => !isDone(p, t)).map(p => { const s = p.kind === 'muscu' && tpl(p.sid); return `<button class="ditem k-${p.kind} ${sel && sel.pid === p.id && sel.date === t ? 'sel' : ''}" data-pl="selplan" data-v="${p.id}" data-d="${t}"><span class="momtag">${MOM[p.moment] || ''}</span><b>${esc(planName(p))}</b><small>${s ? s.ex.length + ' exercices · ≈ ' + estimate(s).min + ' min' : KIND[p.kind]}</small></button>`; }));
-  return `<div class="dayrow ${today ? 'today' : ''}"><div class="dlabel"><small>${DN[new Date(t).getDay()]}</small><b>${new Date(t).getDate()}</b></div><div class="ditems">${items.join('') || '<span class="rest">Repos</span>'}<button class="addday" data-pl="new" data-d="${t}">+ Ajouter</button></div></div>`;
+  return `<div class="dayrow ${today ? 'now' : ''}"><div class="dlabel"><small>${DN[new Date(t).getDay()]}</small><b>${new Date(t).getDate()}</b></div><div class="ditems">${items.join('') || '<span class="rest">Repos</span>'}<button class="addday" data-pl="new" data-d="${t}">+ Ajouter</button></div></div>`;
 }
 function vWeek() {
   const days = Array.from({ length: 7 }, (_, i) => addD(wk, i)), end = days[6];
@@ -70,7 +70,7 @@ function vMonth() {
   const cells = Array.from({ length: 42 }, (_, i) => addD(start, i)).filter((t, i) => i < 35 || new Date(addD(start, 35)).getMonth() === mo);
   const selD = sel ? sel.date : day0(Date.now());
   return `<div class="wnav"><button class="sm" data-pl="mprev" aria-label="Mois précédent">‹</button><b>${m.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</b><button class="sm" data-pl="mnext" aria-label="Mois suivant">›</button></div>
-  <div class="mgrid">${DL.map(d => `<small>${d}</small>`).join('')}${cells.map(t => { const ls = logsOn(t), ps = plansOn(t).filter(p => !isDone(p, t)), out = new Date(t).getMonth() !== mo, today = day0(Date.now()) === t; return `<button class="mday ${out ? 'out' : ''} ${today ? 'today' : ''} ${ls.length ? 'done' : ''} ${ps.length && !ls.length ? 'plan' : ''} ${t === selD ? 'sel' : ''}" data-pl="mday" data-d="${t}">${new Date(t).getDate()}${ls.length ? '<i>✓</i>' : ''}</button>`; }).join('')}</div>
+  <div class="mgrid">${DL.map(d => `<small>${d}</small>`).join('')}${cells.map(t => { const ls = logsOn(t), ps = plansOn(t).filter(p => !isDone(p, t)), out = new Date(t).getMonth() !== mo, today = day0(Date.now()) === t; return `<button class="mday ${out ? 'out' : ''} ${today ? 'now' : ''} ${ls.length ? 'done' : ''} ${ps.length && !ls.length ? 'plan' : ''} ${t === selD ? 'sel' : ''}" data-pl="mday" data-d="${t}">${new Date(t).getDate()}${ls.length ? '<i>✓</i>' : ''}</button>`; }).join('')}</div>
   <div class="mlegend"><span><i class="lg-done"></i>faite</span><span><i class="lg-plan"></i>prévue</span><span><i class="lg-today"></i>aujourd'hui</span></div>
   <div class="sec">${fDay(selD)}</div>${dayBlock(selD)}`;
 }

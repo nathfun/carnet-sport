@@ -603,7 +603,7 @@ function saveAct() {
 function settingsSheet() { window.VIEWS.settingsGoto('reglages'); go('settings'); }
 function settingsInner() {
   const sp = window.PROFILE.sports();
-  return (`${window.NATIVE?.on?'<button class="p wide native-settings" data-pref-native>Réglages iPhone et Apple Watch</button>':''}${window.NATIVE?.on && window.SYNC && !window.SYNC.on()?'<button class="p wide" data-sync="login">Me connecter à Carnet</button>':''}<div class="tcard preferences">
+  return (`${window.NATIVE?.on?'<div class="directory-card native-settings"><button data-pref-native><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2h8v4H8zM8 18h8v4H8zM6 6h12v12H6z"/></svg><span><b>Apple Watch et Santé</b><small>Montre, import Santé, calendrier iPhone, Apple Music, rappels</small></span><span aria-hidden="true">›</span></button></div>':''}${window.NATIVE?.on && window.SYNC && !window.SYNC.on()?'<button class="p wide" data-sync="login">Me connecter à Carnet</button>':''}<div class="tcard preferences">
   <div class="sec" style="margin-top:0">Mon profil sportif</div>
   <div class="au-sports">${[['gym', '🏋️', 'Muscu'], ['run', '🏃', 'Course'], ['bike', '🚴', 'Vélo']].map(([k, i, l]) => `<button class="${sp.includes(k) ? 'sel' : ''}" aria-pressed="${sp.includes(k)}" data-act="sport" data-v="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
   <div class="trio" style="margin-top:6px">${sp.includes('run') ? `<label>Objectif d'allure (min/km)<input data-prof="goalPace" value="${S.set.goalPace ? mmP(+S.set.goalPace) : ''}" placeholder="ex. 5:30"></label>` : ''}<label>FC max (bpm)<input data-prof="fcmax" inputmode="numeric" value="${S.set.fcmax || ''}" placeholder="${window.PROFILE.fcmax()} (estimée)"></label></div>

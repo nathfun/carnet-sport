@@ -392,9 +392,9 @@ body[data-view=workout] #dock{background:transparent;border:0;backdrop-filter:no
 .wnav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;gap:8px;margin-bottom:10px}.wnav b{display:block;font-weight:900}.wnav .link{font-size:12px}
 .week{display:grid;gap:6px}
 .dayrow{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px}
-.dayrow.today{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.dayrow.now{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 .dlabel{text-align:center}.dlabel small{display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:var(--mute)}.dlabel b{font-size:22px;font-weight:900}
-.dayrow.today .dlabel b{color:var(--acc)}
+.dayrow.now .dlabel b{color:var(--acc)}
 .ditems{display:grid;gap:6px;align-content:start}
 .ditem{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;border-radius:12px;padding:8px 10px;background:color-mix(in srgb,var(--acc) 9%,var(--card));border:1px solid color-mix(in srgb,var(--acc) 30%,transparent)}
 .ditem b{display:block;font-weight:800}.ditem small{color:var(--mute);font-size:12px}
@@ -408,8 +408,8 @@ body[data-view=workout] #dock{background:transparent;border:0;backdrop-filter:no
 .mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.mgrid>small{font-size:11px;font-weight:800;color:var(--mute);padding:4px 0}
 .mday{position:relative;min-height:44px;padding:0;border-radius:10px;background:var(--card);border-color:var(--line);font-weight:700}
 .mday.out{opacity:.35}.mday.done{background:color-mix(in srgb,var(--ok) 18%,var(--card));border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
-.mday.plan{background:color-mix(in srgb,var(--acc) 12%,var(--card))}.mday.today{background:var(--acc);color:#fff;border-color:var(--acc)}
-.mday.sel{box-shadow:0 0 0 2px var(--ink)}.mday i{position:absolute;bottom:2px;right:5px;font-size:10px;font-style:normal;color:var(--ok)}.mday.today i{color:#fff}
+.mday.plan{background:color-mix(in srgb,var(--acc) 12%,var(--card))}.mday.now{background:var(--acc);color:#fff;border-color:var(--acc)}
+.mday.sel{box-shadow:0 0 0 2px var(--ink)}.mday i{position:absolute;bottom:2px;right:5px;font-size:10px;font-style:normal;color:var(--ok)}.mday.now i{color:#fff}
 .mlegend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin:8px 0}.mlegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .lg-done{background:color-mix(in srgb,var(--ok) 45%,var(--card))}.lg-plan{background:color-mix(in srgb,var(--acc) 35%,var(--card))}.lg-today{background:var(--acc)}
 .sdetail{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-top:14px;animation:up .3s}
@@ -702,7 +702,7 @@ body[data-view=workout] .gm-in .gbody{--body:#e3e5ea;--mz:#cdd1d8;--hot:#e8461b}
 button.rmrow{all:unset;box-sizing:border-box;cursor:pointer;width:100%}
 .calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.calg>small{font-size:11px;font-weight:800;color:var(--mute);padding-bottom:2px}
 .cday{all:unset;box-sizing:border-box;cursor:pointer;aspect-ratio:1/1;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}.cday b{font-size:14px}
-.cday.out{opacity:.35}.cday.today{border:2px solid var(--ink)}.cday.sel{background:var(--ink);color:var(--bg)}.cday.has:not(.sel){background:color-mix(in srgb,var(--acc) 8%,var(--card))}
+.cday.out{opacity:.35}.cday.now{border:2px solid var(--ink)}.cday.sel{background:var(--ink);color:var(--bg)}.cday.has:not(.sel){background:color-mix(in srgb,var(--acc) 8%,var(--card))}
 .cdots{display:flex;gap:3px;height:6px}.cdots i{width:6px;height:6px;border-radius:50%}.cico{display:none;font-size:14px;line-height:1}
 .legend{display:flex;gap:14px;justify-content:center;margin:8px 0 2px;font-size:12px;color:var(--mute)}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .mtiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -1183,3 +1183,56 @@ button.danger,#sheet [data-act=abort]{color:#ce392c;background:color-mix(in srgb
 .mepro .row{gap:8px}
 body[data-view=me] .bignum{font-size:52px;line-height:1}
 .swift-tabs #app{padding-bottom:calc(100px + var(--safe-b))}
+
+/* ===================== Harmonisation Verre (18 déc.) ===================== */
+/* Titres et textes : mêmes tailles que les maquettes */
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) #app h1{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) #app :is(.h2t,.evo-h){font-size:22px;font-weight:700;letter-spacing:-.01em}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) #app :is(.eyebrow,.kicker){font-size:11px;letter-spacing:.14em}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) body{font-size:15px}
+/* Lignes de liste : droites, avec un fin séparateur (plus de bulles qui se chevauchent) */
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) :is(.directory-card button,.arow,button.rmrow,.merow,.lrow,.exrow,.recrow,.xrow){border-radius:0;transform:none}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) :is(.directory-card button,.arow,button.rmrow):active{background:rgba(255,255,255,.05);transform:none}
+.directory-card button+button{border-top:1px solid var(--line)}
+.directory-card{border-radius:var(--rad,22px);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.tool-directory h2{font-size:13px!important;font-family:var(--ftxt)!important;text-transform:uppercase;letter-spacing:.12em!important;color:var(--mute);margin:22px 4px 8px!important;font-weight:700!important}
+.directory-card button{min-height:64px!important;align-items:center}
+.directory-card button b{font-size:16px}
+/* Onglets du haut : toute la largeur, colonnes égales */
+#app .main-switch{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+/* Sous-onglets de Performances : puces discrètes */
+#app .progress-links button{min-height:36px;border-radius:18px;background:transparent;border:1px solid var(--line);font-size:13px;color:var(--mute)}
+/* Liste des 1RM : nom à gauche, valeur à droite */
+button.rmrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+button.rmrow:last-child{border-bottom:0}
+button.rmrow>span:first-child{min-width:0}
+.rmv b{font-family:var(--fnum,inherit);font-size:18px}
+/* Carte « prochaine course » : même carte que les autres */
+.hrun{border-left-width:1px}
+/* Calendriers : aujourd'hui = contour orange, jour choisi = orange plein */
+.cday.now{border:2px solid var(--acc)}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) .cday.sel{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
+.mday.now{background:transparent;color:var(--acc-ink);border:2px solid var(--acc)}
+.mday.now i{color:var(--ok)}
+/* Bien démarrer : moins voyant */
+.starter{border-color:var(--line)}
+/* Photos de progrès */
+.bph{gap:10px}.bph img{width:88px;height:118px;border-radius:14px}
+.bph figure.sel img{border-color:var(--acc)}
+.bph button{top:5px;right:5px;width:22px;min-height:22px;height:22px;border-radius:11px;font-size:10px;background:rgba(14,12,18,.55);opacity:.8}
+.photo-pick{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.photo-pick button{flex-direction:column;min-height:56px;gap:2px}
+.photo-pick small{font-weight:500;font-size:12px;opacity:.75}
+/* Réglages : la ligne Apple Watch et Santé */
+.native-settings.directory-card{margin:0 0 14px}
+.native-settings.directory-card svg{stroke:var(--acc-ink)}
+/* Chiffres en Space Grotesk partout */
+:root[data-th=verre] :is(.mp-stats b,.kt b,.la-k b,.mini b,.big2,.wk-n,.evo-info b){font-family:var(--fnum)}
+.cday{padding:0!important;border-radius:14px!important;transform:none}
+.cday b{line-height:1}
+.mday{border-radius:12px!important}
+:root:is([data-th=verre],[data-th=athlete],[data-th=clair]) button.navcard{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);text-align:left;width:100%;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.nutcard .tiny:first-child{font-size:11px;text-transform:uppercase;letter-spacing:.14em;font-weight:750;color:var(--acc-ink)}
+.cday{display:flex!important;flex-direction:column;justify-content:center!important;align-items:center}
+.genbtn b{font-size:17px!important;font-family:var(--ftxt,inherit)!important;letter-spacing:0!important;font-weight:700!important;line-height:1.25!important}
+.genbtn{text-align:left;border-radius:var(--rad,22px)!important;padding:16px!important;min-height:64px}
