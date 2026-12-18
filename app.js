@@ -236,7 +236,7 @@ function vWorkout() {
       <button class="gck" data-act="ck" data-j="${j}" aria-label="Valider la série ${j + 1}">${x.pr ? 'PR' : '✓'}</button>
       <button class="gdel" data-act="delset" data-j="${j}" aria-label="Supprimer la série">✕</button></div>${x.t === 'd' ? dropsHtml(x, j) : ''}`).join('')}
       <button class="gadd" data-act="addset">+ Ajouter une série</button></div>
-    ${firstTodo >= 0 ? `<div class="slidev" data-slidev="${firstTodo}" role="group" aria-label="Glisser pour valider"><span class="sv-k" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><span class="sv-t">Glisser pour valider la ${e.sets[firstTodo].t === 'd' ? 'dégressive' : 'série ' + (firstTodo + 1)}</span></div>` : ''}
+
     <div class="gtech"><div class="between"><b>ϟ Technique</b><small>facultatif</small></div>
       <div class="pills">${(techOpen ? TECH : TECH.slice(0, 4)).map(t => `<button class="${tech.includes(t) ? 'sel' : ''}" data-act="tech" data-v="${t}">${t}</button>`).join('')}${techOpen ? '' : `<button data-act="techmore">+ ${TECH.length - 4} autres</button>`}</div>
       <p class="tiny">ϟ sur une série : E échauffement, D dégressive, F échec.</p></div>

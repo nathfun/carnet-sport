@@ -412,6 +412,7 @@ function monthReport() {
 }
 AFTER.progress=()=>{ if(tab==='body') window.AFTER.me(); };
 VIEWS.progressHome=()=>{tab='resume';exOpen=null;};
+VIEWS.succes=()=>`<button class="section-back" data-act="goto" data-v="me">‹ Moi</button><h1>Succès</h1><p class="sub2">Ceux que tu as gagnés et ceux qui restent à débloquer. Touche un succès pour voir comment l'obtenir.</p>${vBadges()}`;
 VIEWS.journal = () => {
   const groups=[['resume','Journal',['history','cal','month']],['chiffres','Performances',['exos','badges']]];
   const labels={history:'Historique',month:'Bilan du mois',cal:'Calendrier',exos:'Par exercice',badges:'Badges'};

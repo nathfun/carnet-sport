@@ -56,12 +56,36 @@ function vCorps() {
     <p class="tiny">Une photo par mois, même endroit, même lumière, même tenue. Elles restent sur ton téléphone.</p><div id="bphotos"><p class="tiny">Chargement…</p></div></div>
   ${ws.length ? `<details class="tcard"><summary>Toutes mes mesures</summary>${[...ws].reverse().map(w => `<div class="between small" style="padding:6px 0;border-top:1px solid var(--line)"><span>${dFr(w.t)}</span><b>${fr(w.kg, 1)} kg</b><button class="sm ghost" data-m="delw" data-t2="${w.t}">Retirer</button></div>`).join('')}</details>` : ''}`;
 }
-function measSheet() {
-  const today = new Date().toISOString().slice(0, 10), B = C().body();
-  C().sheet(`<h2>Nouvelle mesure</h2><label class="lbl">Date<input type="date" id="md" value="${today}"></label>
-    <label class="lbl">Poids<div class="unit"><input inputmode="decimal" id="mw" value="${B.w ? fr(B.w, 1) : ''}"><span>kg</span></div></label>
-    <div class="trio">${MEAS.map(([k, l]) => `<label class="lbl">${l.replace('Tour de ', '')}<div class="unit"><input inputmode="decimal" id="m_${k}"><span>cm</span></div></label>`).join('')}</div>
-    <button class="p wide" style="margin-top:14px" data-m="savemeas">Enregistrer</button><button class="ghost wide" style="margin-top:8px" data-close>Fermer</button>`);
+const dayK = t => new Date(t).toDateString();
+function measDays() {
+  const S = C().S(), days = new Map();
+  for (const w of S.body.weights || []) { const k = dayK(w.t); days.set(k, { ...(days.get(k) || { t: w.t }), kg: w.kg }); }
+  for (const m of S.body.meas || []) { const k = dayK(m.t), d = days.get(k) || { t: m.t }; d.m = { ...(d.m || {}), ...m }; days.set(k, d); }
+  return [...days.values()].sort((a, b) => b.t - a.t);
+}
+function measHistory() {
+  const L = measDays(); if (!L.length) return '';
+  return `<details class="tcard"><summary>Historique des mesures <span class="tiny">· toucher pour corriger</span></summary><div class="mh-list">${L.map(d => {
+    const parts = MEAS.filter(([k]) => d.m && d.m[k]).map(([k, l]) => `${l.replace('Tour de ', '')} ${fr(d.m[k], 1)}`);
+    return `<button class="mh-row" data-m="editmeas" data-t2="${d.t}"><span><b>${dFr(d.t)}</b><small>${parts.join(' · ') || 'Poids seul'}</small></span><span class="mh-v">${d.kg ? fr(d.kg, 1) + ' kg' : '—'}</span><span class="mer-go">›</span></button>`;
+  }).join('')}</div></details>`;
+}
+function measSheet(t0) {
+  const B = C().body(), d = t0 ? measDays().find(x => dayK(x.t) === dayK(t0)) || { t: t0 } : null;
+  const iso = t => { const x = new Date(t); return new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const v = x => x ? fr(x, 1) : '';
+  C().sheet(`<h2>${d ? 'Corriger la mesure' : 'Nouvelle mesure'}</h2><label class="lbl">Date<input type="date" id="md" value="${iso(d ? d.t : Date.now())}"></label>
+    <label class="lbl">Poids<div class="unit"><input inputmode="decimal" id="mw" value="${d ? v(d.kg) : (B.w ? fr(B.w, 1) : '')}"><span>kg</span></div></label>
+    <div class="trio meas2">${MEAS.map(([k, l]) => `<label class="lbl">${l.replace('Tour de ', '')}<div class="unit"><input inputmode="decimal" id="m_${k}" value="${d && d.m ? v(d.m[k]) : ''}"><span>cm</span></div></label>`).join('')}</div>
+    <p class="tiny">${d ? 'Vide un champ pour l\'effacer.' : 'Remplis seulement ce que tu as mesuré.'}</p>
+    <button class="p wide" style="margin-top:10px" data-m="savemeas" ${d ? `data-orig="${d.t}"` : ''}>Enregistrer</button>
+    ${d ? `<button class="wide danger-t" style="margin-top:8px" data-m="delmeas" data-t2="${d.t}">Supprimer cette mesure</button>` : ''}
+    <button class="ghost wide" style="margin-top:8px" data-close>Fermer</button>`);
+}
+function dropDay(S, t) {
+  const k = dayK(t);
+  S.body.weights = (S.body.weights || []).filter(w => dayK(w.t) !== k);
+  S.body.meas = (S.body.meas || []).filter(m => dayK(m.t) !== k);
 }
 function vApparence() {
   const st = C().S().set;
@@ -106,7 +130,7 @@ function vEvolution() {
     <label><small>Naissance</small><div class="unit"><input inputmode="numeric" data-b="birth" value="${esc(S.body.birth)}" aria-label="Année de naissance"></div></label>
     <div><small>IMC</small><b>${imc ? fr(imc, 1) : '—'}</b></div></div></div>
   ${vSucces()}
-  ${ws.length ? `<details class="tcard"><summary>Toutes mes pesées</summary>${[...ws].reverse().map(w => `<div class="between small" style="padding:6px 0;border-top:1px solid var(--line)"><span>${dFr(w.t)}</span><b>${fr(w.kg, 1)} kg</b><button class="sm ghost" data-m="delw" data-t2="${w.t}">Retirer</button></div>`).join('')}</details>` : ''}`;
+  ${measHistory()}`;
 }
 VIEWS.me = () => {
   setTimeout(() => window.SOCIAL && window.SOCIAL.refreshMe(), 0);
@@ -144,17 +168,25 @@ document.addEventListener('click', e => {
   switch (b.dataset.m) {
     case 'sub': meSub = v; break;
     case 'ssub': setSub = v; break;
-    case 'allbadges': C().go('progress'); setTimeout(() => document.querySelector('[data-jr=tab][data-v=badges]')?.click(), 0); return;
+    case 'allbadges': C().go('succes'); return;
     case 'range': range = v; break;
     case 'newmeas': measSheet(); return;
     case 'savemeas': {
       const t = new Date($v('md') + 'T08:00').getTime() || Date.now(), kg = num($v('mw'));
-      if (kg) { S.body.weights = (S.body.weights || []).filter(w => new Date(w.t).toDateString() !== new Date(t).toDateString()); S.body.weights.push({ t, kg }); S.body.weights.sort((a, b) => a.t - b.t); }
       const m = { t }; let any = false; for (const [k] of MEAS) { const x = num($v('m_' + k)); if (x) { m[k] = x; any = true; } }
-      if (any) { S.body.meas = S.body.meas || []; S.body.meas.push(m); }
-      if (!kg && !any) { C().toast('Entre au moins une valeur'); return; }
-      C().closeSheet(); C().toast('Mesure enregistrée'); break;
+      const orig = +b.dataset.orig || 0;
+      if (!kg && !any && !orig) { C().toast('Entre au moins une valeur'); return; }
+      if (orig) dropDay(S, orig);
+      else {
+        if (kg) S.body.weights = (S.body.weights || []).filter(w => dayK(w.t) !== dayK(t));
+        if (any) S.body.meas = (S.body.meas || []).filter(x => dayK(x.t) !== dayK(t));
+      }
+      if (kg) { S.body.weights = S.body.weights || []; S.body.weights.push({ t, kg }); S.body.weights.sort((a, b) => a.t - b.t); }
+      if (any) { S.body.meas = S.body.meas || []; S.body.meas.push(m); S.body.meas.sort((a, b) => a.t - b.t); }
+      C().closeSheet(); C().toast(orig ? (kg || any ? 'Mesure corrigée' : 'Mesure supprimée') : 'Mesure enregistrée'); break;
     }
+    case 'editmeas': measSheet(+b.dataset.t2); return;
+    case 'delmeas': if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Toucher encore pour supprimer'; return; } dropDay(S, +b.dataset.t2); C().closeSheet(); C().toast('Mesure supprimée'); break;
     case 'delw': S.body.weights = (S.body.weights || []).filter(w => w.t !== +b.dataset.t2); break;
     case 'theme': S.set.studioDefault=false; S.set.theme = v; break;
     case 'night': S.set.night = v; break;
