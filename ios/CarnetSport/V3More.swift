@@ -62,7 +62,7 @@ struct V3AnalysisSheet: View {
             .navigationTitle("Analyse").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(V3C.scheme)
         .onAppear { ui.command("analysis", id) }
     }
 }
@@ -89,8 +89,8 @@ struct V3HistoryPage: View {
             HStack(spacing: 8) {
                 ForEach([("all", "Tout"), ("gym", "🏋️ Muscu"), ("run", "🏃 Course"), ("bike", "🚴 Vélo")], id: \.0) { k in
                     Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { kind = k.0 } } label: {
-                        Text(k.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(height: 34).foregroundStyle(.white)
-                            .background { if kind == k.0 { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "k", in: ns) } else { Capsule().fill(Color(white: 0.18)) } }
+                        Text(k.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(height: 34).foregroundStyle(kind == k.0 ? Color.white : V3C.ink)
+                            .background { if kind == k.0 { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "k", in: ns) } else { Capsule().fill(V3C.fill) } }
                     }.buttonStyle(.plain)
                 }
             }
@@ -135,8 +135,8 @@ struct V3ExercisePicker: View {
                         HStack(spacing: 8) {
                             ForEach(muscles, id: \.self) { m in
                                 Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { muscle = m } } label: {
-                                    Text(m).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34).foregroundStyle(.white)
-                                        .background { if m == muscle { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "c", in: ns) } else { Capsule().fill(Color(white: 0.18)) } }
+                                    Text(m).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34).foregroundStyle(m == muscle ? Color.white : V3C.ink)
+                                        .background { if m == muscle { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "c", in: ns) } else { Capsule().fill(V3C.fill) } }
                                 }.buttonStyle(.plain)
                             }
                         }
@@ -145,9 +145,9 @@ struct V3ExercisePicker: View {
                         ForEach(list) { e in
                             Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); pick(e); dismiss() } label: {
                                 HStack(spacing: 12) {
-                                    BodyPair(muscles: [e.m], height: 34).frame(width: 42, height: 42).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                    BodyPair(muscles: [e.m], height: 34).frame(width: 42, height: 42).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(2)
+                                        Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(2)
                                         Text([e.m, e.eq].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
                                     }
                                     Spacer()
@@ -163,7 +163,7 @@ struct V3ExercisePicker: View {
             .background(V3Background())
             .navigationTitle("Ajouter un exercice").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
-        }.preferredColorScheme(.dark)
+        }.preferredColorScheme(V3C.scheme)
     }
 }
 
@@ -191,7 +191,7 @@ struct V3ModelEditor: View {
                         HStack(spacing: 12) {
                             BodyPair(muscles: e.m, height: 36).frame(width: 42, height: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink)
                                 Text("\(e.sets) × \(e.reps) · repos \(e.rest) s\(e.ss ? " · superset" : "")").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -248,7 +248,7 @@ struct V3ExerciseSettings: View {
         }
         .padding(.horizontal, 20)
         .onAppear { sets = e.sets; reps = e.reps; rest = e.rest }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(V3C.scheme)
     }
 }
 
@@ -268,8 +268,8 @@ struct V3PacePage: View {
                 HStack(spacing: 8) {
                     ForEach([("5 km", 5.0), ("10 km", 10.0), ("Semi", 21.0975), ("Marathon", 42.195)], id: \.0) { p in
                         Button { withAnimation(.spring(response: 0.3)) { km = p.1 } } label: {
-                            Text(p.0).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(.white)
-                                .background(Capsule().fill(abs(km - p.1) < 0.01 ? V3C.accent : Color(white: 0.2)))
+                            Text(p.0).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(abs(km - p.1) < 0.01 ? Color.white : V3C.ink)
+                                .background(Capsule().fill(abs(km - p.1) < 0.01 ? V3C.accent : V3C.fill))
                         }.buttonStyle(.plain)
                     }
                 }
@@ -322,7 +322,7 @@ struct V3FoodSearch: View {
                     Button { pick = f; grams = f.pg } label: {
                         HStack(spacing: 12) {
                             Text(f.e).font(.title2)
-                            VStack(alignment: .leading) { Text(f.n).foregroundStyle(.white); Text("\(Fmt.num(f.kcal, 0)) kcal · \(Fmt.num(f.p)) g prot. pour 100 g").font(.footnote).foregroundStyle(.secondary) }
+                            VStack(alignment: .leading) { Text(f.n).foregroundStyle(V3C.ink); Text("\(Fmt.num(f.kcal, 0)) kcal · \(Fmt.num(f.p)) g prot. pour 100 g").font(.footnote).foregroundStyle(.secondary) }
                         }
                     }.listRowBackground(V3C.card)
                 }
@@ -345,9 +345,9 @@ struct V3FoodSearch: View {
                     Text("\(Fmt.num(f.kcal * grams / 100, 0)) kcal · \(Fmt.num(f.p * grams / 100)) g de protéines").v3Rounded(15).foregroundStyle(.secondary)
                     Button { UINotificationFeedbackGenerator().notificationOccurred(.success); ui.command("eat", f.id, extra: ["g": grams]); pick = nil; dismiss() } label: { Text("Ajouter") }
                         .buttonStyle(V3PrimaryStyle(height: 52))
-                }.padding(.horizontal, 20).presentationDetents([.height(360)]).preferredColorScheme(.dark)
+                }.padding(.horizontal, 20).presentationDetents([.height(360)]).preferredColorScheme(V3C.scheme)
             }
-        }.preferredColorScheme(.dark)
+        }.preferredColorScheme(V3C.scheme)
     }
 }
 
@@ -402,7 +402,7 @@ struct V3PhotosPage: View {
         }
         .fullScreenCover(isPresented: $camera) { CameraView { img in camera = false; if let img { send(img) } }.ignoresSafeArea() }
         .sheet(item: $zoom) { p in
-            Image(uiImage: p.image).resizable().scaledToFit().padding().presentationDragIndicator(.visible).preferredColorScheme(.dark)
+            Image(uiImage: p.image).resizable().scaledToFit().padding().presentationDragIndicator(.visible).preferredColorScheme(V3C.scheme)
         }
     }
 }

@@ -30,7 +30,7 @@ struct V3ExosPage: View {
         HStack(spacing: 12) {
             BodyPair(muscles: e.m.isEmpty ? [] : [e.m], height: 46).frame(width: 46)
             VStack(alignment: .leading, spacing: 2) {
-                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(1)
                 Text("\(Fmt.shortDate(e.at)) · \(e.count) séance\(e.count > 1 ? "s" : "")\(e.rec.isEmpty ? "" : " · record " + e.rec)").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -108,7 +108,7 @@ struct V3ExoPage: View {
                         LineMark(x: .value("date", dates[i]), y: .value("kg", p.kg)).foregroundStyle(V3C.accent).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round)).interpolationMethod(.monotone)
                         PointMark(x: .value("date", dates[i]), y: .value("kg", p.kg)).foregroundStyle(V3C.accent).symbolSize(at == i ? 110 : 36)
                     }
-                    if let i = at { RuleMark(x: .value("sel", dates[i])).foregroundStyle(.white.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1)) }
+                    if let i = at { RuleMark(x: .value("sel", dates[i])).foregroundStyle(V3C.ink.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1)) }
                 }
                 .chartXSelection(value: $sel)
                 .chartYScale(domain: (lo - pad)...(hi + pad))
@@ -127,12 +127,12 @@ struct V3ExoPage: View {
                 Text("🏆").font(.system(size: 40))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Record : \(Fmt.num(r.kg)) kg × \(r.r)").font(.system(size: 20, weight: .heavy))
-                    Text("le \(Fmt.shortDate(r.t))").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    Text("le \(Fmt.shortDate(r.t))").font(.subheadline).foregroundStyle(V3C.ink.opacity(0.8))
                 }
                 Spacer(minLength: 0)
             }
             .padding(16)
-            .background(Color(red: 0.31, green: 0.22, blue: 0.07), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(V3C.light ? Color(red: 1, green: 0.95, blue: 0.8) : Color(red: 0.31, green: 0.22, blue: 0.07), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(red: 0.93, green: 0.75, blue: 0.3), lineWidth: 1.5))
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -160,15 +160,15 @@ struct V3ExoPage: View {
                     Button { detail = IDBox(id: s.lid) } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text(Fmt.shortDate(s.t)).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                Text(Fmt.shortDate(s.t)).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
                                 Spacer()
-                                Text("\(Fmt.num(s.vol, 0)) kg").v3Rounded(16, .bold).foregroundStyle(.white)
+                                Text("\(Fmt.num(s.vol, 0)) kg").v3Rounded(16, .bold).foregroundStyle(V3C.ink)
                                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                             }
                             V3Flow(spacing: 6) {
                                 ForEach(Array(s.sets.enumerated()), id: \.offset) { _, x in
                                     Text("\(Fmt.num(x.kg))×\(x.r)").v3Rounded(15, .medium).foregroundStyle(x.w ? .secondary : .primary)
-                                        .padding(.horizontal, 10).frame(height: 30).background(Color.white.opacity(x.w ? 0.05 : 0.1), in: RoundedRectangle(cornerRadius: 9))
+                                        .padding(.horizontal, 10).frame(height: 30).background(V3C.ink.opacity(x.w ? 0.05 : 0.1), in: RoundedRectangle(cornerRadius: 9))
                                 }
                             }
                         }.padding(14).contentShape(Rectangle())

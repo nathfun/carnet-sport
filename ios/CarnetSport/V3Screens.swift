@@ -15,6 +15,8 @@ struct V3Layer: View {
     @State private var progressSeg = 0
     @State private var perfCat = 0
     @State private var programSeg = 0
+    @AppStorage("v3Accent") private var accentKey = "orange"
+    @AppStorage("v3Light") private var lightMode = false
     @State private var launch = 0          // 0 rien, 1 le cercle grandit, 2 plein écran, 3 il s'efface
     @State private var launchName = ""
     @State private var shownAt = Date()
@@ -68,7 +70,7 @@ struct V3Layer: View {
                     Label("Retour", systemImage: "chevron.left")
                         .font(.system(size: 16, weight: .semibold)).padding(.horizontal, 20).frame(height: 46)
                 }
-                .buttonStyle(.plain).foregroundStyle(.white).v3Glass(Capsule(), interactive: true)
+                .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
                 .padding(.bottom, 8)
             }
         }
@@ -82,6 +84,7 @@ struct V3Layer: View {
                 .padding(.top, 2)
             }
         }
+        .id(accentKey + (lightMode ? "-clair" : "-sombre"))
         .overlay {
             if launch != 0 { V3LaunchOverlay(phase: launch, name: launchName).allowsHitTesting(launch != 3) }
         }
@@ -90,7 +93,7 @@ struct V3Layer: View {
             if now && !old && Date().timeIntervalSince(shownAt) > 2, let w = store.data?.workout, Date().timeIntervalSince1970 * 1000 - w.start < 20_000 { runLaunch(w.name) }
         }
         .animation(launch == 0 ? .spring(response: 0.4, dampingFraction: 0.86) : nil, value: showWorkout)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(V3C.scheme)
         .tint(V3C.accent)
     }
 
@@ -167,7 +170,7 @@ struct V3Row<Leading: View>: View {
         HStack(spacing: 12) {
             leading
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(V3C.ink)
                 if !subtitle.isEmpty { Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
             }
             Spacer(minLength: 6)
@@ -195,7 +198,7 @@ struct V3LaunchOverlay: View {
             let d = hypot(g.size.width, g.size.height) * 1.05
             ZStack {
                 Circle()
-                    .fill(LinearGradient(colors: [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22), Color(red: 0.86, green: 0.12, blue: 0.24)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(LinearGradient(colors: V3C.gradient, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: d, height: d)
                     .scaleEffect(grow ? 1 : 0.01)
                 VStack(spacing: 18) {
@@ -295,7 +298,7 @@ struct V3Home: View {
                 }.padding(.top, 8)
                 HStack { Spacer(); Text("Voir le détail").font(.footnote.weight(.semibold)); Image(systemName: "chevron.right").font(.caption.weight(.bold)) }
                     .foregroundStyle(V3C.accentSoft).padding(.top, 6)
-            }.foregroundStyle(.white).contentShape(Rectangle())
+            }.foregroundStyle(V3C.ink).contentShape(Rectangle())
         }.buttonStyle(V3PressStyle())
     }
     func stat(_ v: String, _ l: String) -> some View {
@@ -335,9 +338,9 @@ struct V3Home: View {
             }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(red: 0.165, green: 0.1, blue: 0.08), V3C.card], startPoint: .topLeading, endPoint: .center),
+        .background(LinearGradient(colors: [V3C.accent.opacity(V3C.light ? 0.14 : 0.16), V3C.card], startPoint: .topLeading, endPoint: .center),
                     in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(V3C.ink.opacity(0.08), lineWidth: 0.5))
     }
 
     var week: some View {
@@ -354,7 +357,7 @@ struct V3Home: View {
                         ZStack {
                             if s == 1 { Circle().fill(V3C.accent); Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)) }
                             else if s == 2 { Circle().stroke(V3C.accent, lineWidth: 2); Text("\(Calendar.current.component(.day, from: Date()))").font(.system(size: 14, weight: .bold)) }
-                            else { Circle().fill(Color(white: 0.17)) }
+                            else { Circle().fill(V3C.track) }
                         }.frame(width: 36, height: 36)
                     }.frame(maxWidth: .infinity)
                 }
@@ -371,15 +374,15 @@ struct V3Home: View {
                 Text(n > 0 ? (d.home.sessions > 0 ? "de suite · cette semaine est validée" : "de suite · une séance cette semaine pour la garder") : "Ta flamme s'allume dès ta première semaine")
                     .font(.subheadline).foregroundStyle(.secondary)
                 HStack(spacing: 5) {
-                    ForEach(0..<8, id: \.self) { i in Capsule().fill(i < min(n, 8) ? V3C.accent : Color.white.opacity(0.15)).frame(width: 18, height: 6) }
+                    ForEach(0..<8, id: \.self) { i in Capsule().fill(i < min(n, 8) ? V3C.accent : V3C.ink.opacity(0.15)).frame(width: 18, height: 6) }
                 }.padding(.top, 6)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(LinearGradient(colors: [Color.orange.opacity(0.22), V3C.card], startPoint: .topLeading, endPoint: .trailing),
+        .background(LinearGradient(colors: [V3C.accent.opacity(0.22), V3C.card], startPoint: .topLeading, endPoint: .trailing),
                     in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(V3C.ink.opacity(0.08), lineWidth: 0.5))
     }
 }
 
@@ -394,7 +397,7 @@ struct V3Segment: View {
                 Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selected = i } } label: {
                     Text(o).font(.subheadline.weight(.semibold)).foregroundStyle(i == selected ? .white : .secondary)
                         .frame(maxWidth: .infinity).frame(height: 34)
-                        .background { if i == selected { Capsule().fill(.white.opacity(0.16)) } }
+                        .background { if i == selected { Capsule().fill(V3C.ink.opacity(0.16)) } }
                 }.buttonStyle(.plain)
             }
         }.padding(3).v3Glass(Capsule())
@@ -434,9 +437,9 @@ struct V3Program: View {
                                 Button { push(.model(t.id)) } label: {
                                     HStack(spacing: 12) {
                                         BodyPair(muscles: t.muscles, height: 42).frame(width: 56, height: 50)
-                                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                                            .background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(t.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                                            Text(t.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(V3C.ink)
                                             Text("\(t.count) exercices · ~\(t.minutes) min · \(t.muscles.prefix(3).joined(separator: ", ").lowercased())")
                                                 .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                                         }
@@ -663,7 +666,7 @@ struct V3AthleteCard: View {
     }
     var front: some View {
         ZStack(alignment: .topLeading) {
-            LinearGradient(colors: [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22), Color(red: 0.85, green: 0.12, blue: 0.25)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: V3C.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)
             HStack {
                 Rectangle().fill(.clear).frame(width: 70).background(
                     Canvas { ctx, size in

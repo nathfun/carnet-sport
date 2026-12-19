@@ -102,8 +102,8 @@ struct V3Workout: View {
     func restText(_ s: Int) -> String { s >= 60 ? "\(s / 60) min\(s % 60 > 0 ? " \(s % 60)" : "")" : "\(s) s" }
     func chip(_ t: String, hot: Bool) -> some View {
         Text(t).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 5)
-            .foregroundStyle(hot ? Color(red: 1, green: 0.82, blue: 0.72) : .secondary)
-            .background((hot ? V3C.accent.opacity(0.18) : Color.white.opacity(0.08)), in: Capsule())
+            .foregroundStyle(hot ? V3C.accentSoft : .secondary)
+            .background((hot ? V3C.accent.opacity(0.18) : V3C.ink.opacity(0.08)), in: Capsule())
     }
 
     var topBar: some View {
@@ -165,7 +165,7 @@ struct V3Workout: View {
                     } else {
                         Text("Pas encore d'historique ici. Fais une première série légère de \(w.target ?? 10) reps : si elle est facile, ajoute 5 kg ; si tu finis à 1 ou 2 reps de l'échec, c'est la bonne charge.")
                     }
-                }.font(.callout).foregroundStyle(.white.opacity(0.9)).transition(.opacity.combined(with: .move(edge: .top)))
+                }.font(.callout).foregroundStyle(V3C.ink.opacity(0.9)).transition(.opacity.combined(with: .move(edge: .top)))
             }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
     }
@@ -272,7 +272,7 @@ struct V3Rest: View {
                     let total = max(1, ui.session.restTotal ?? 1)
                     let left = max(0, end.timeIntervalSince(ctx.date))
                     ZStack {
-                        Circle().stroke(Color(white: 0.17), lineWidth: 12)
+                        Circle().stroke(V3C.track, lineWidth: 12)
                         Circle().trim(from: 0, to: left / total).stroke(V3C.accent, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                             .rotationEffect(.degrees(-90)).animation(.linear(duration: 0.25), value: left)
                         VStack(spacing: 2) {
@@ -302,7 +302,7 @@ struct V3Rest: View {
                         .padding(16).v3Card(22).padding(.horizontal, 16).padding(.bottom, 30)
                 }
             }
-        }.foregroundStyle(.white)
+        }.foregroundStyle(V3C.ink)
     }
 }
 
@@ -367,7 +367,7 @@ struct V3SetEditor: View {
         }
         .onChange(of: kg) { _, _ in UISelectionFeedbackGenerator().selectionChanged() }
         .onChange(of: reps) { _, _ in UISelectionFeedbackGenerator().selectionChanged() }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(V3C.scheme)
     }
 }
 
@@ -389,7 +389,7 @@ struct V3Plan: View {
                             HStack(spacing: 12) {
                                 Circle().fill(p.done >= p.count && p.count > 0 ? V3C.green : i == w.index ? V3C.accent : Color(white: 0.3)).frame(width: 10, height: 10)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text((p.ss ? "Superset · " : "") + p.n).foregroundStyle(.white)
+                                    Text((p.ss ? "Superset · " : "") + p.n).foregroundStyle(V3C.ink)
                                     Text("\(p.done) / \(p.count) séries").font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
@@ -405,7 +405,7 @@ struct V3Plan: View {
                 Section("Techniques") {
                     ForEach(["Dégressive", "Partielles", "Tempo", "Unilatéral", "Forcées", "Négatives", "Explosives", "Pause", "Rest-pause", "Isométrie"], id: \.self) { t in
                         Button { UISelectionFeedbackGenerator().selectionChanged(); tech(t) } label: {
-                            HStack { Text(t).foregroundStyle(.white); Spacer(); if w.ex.tech.contains(t) { Image(systemName: "checkmark").foregroundStyle(V3C.accent) } }
+                            HStack { Text(t).foregroundStyle(V3C.ink); Spacer(); if w.ex.tech.contains(t) { Image(systemName: "checkmark").foregroundStyle(V3C.accent) } }
                         }
                     }
                 }
@@ -413,7 +413,7 @@ struct V3Plan: View {
             }
             .navigationTitle(w.name).navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $adding) { if let d = V3Store.shared.data { V3ExercisePicker(d: d) { e in addEx(e.id) } } }
-        }.preferredColorScheme(.dark)
+        }.preferredColorScheme(V3C.scheme)
     }
 }
 
@@ -478,7 +478,7 @@ struct V3Fiche: View {
             .navigationTitle("Fiche de l'exercice").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(V3C.scheme)
         .onAppear { guide = w.guide ?? "" }
         .onDisappear { if guide != (w.guide ?? "") { saveGuide(guide) } }
     }

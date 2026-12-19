@@ -2,26 +2,83 @@ import SwiftUI
 
 // MARK: - Couleurs et fond
 
+/// Les couleurs au choix (Réglages › Apparence).
+enum V3Palette: String, CaseIterable, Identifiable {
+    case orange, rouge, bleu, rose
+    var id: String { rawValue }
+    var name: String { switch self { case .orange: return "Orange"; case .rouge: return "Rouge"; case .bleu: return "Bleu"; case .rose: return "Rose-violet" } }
+    var accent: Color {
+        switch self {
+        case .orange: return Color(red: 1, green: 0.42, blue: 0.21)
+        case .rouge: return Color(red: 0.93, green: 0.22, blue: 0.25)
+        case .bleu: return Color(red: 0.2, green: 0.5, blue: 0.98)
+        case .rose: return Color(red: 0.93, green: 0.3, blue: 0.66)
+        }
+    }
+    var soft: Color {
+        switch self {
+        case .orange: return Color(red: 1, green: 0.54, blue: 0.36)
+        case .rouge: return Color(red: 1, green: 0.45, blue: 0.45)
+        case .bleu: return Color(red: 0.42, green: 0.66, blue: 1)
+        case .rose: return Color(red: 0.96, green: 0.52, blue: 0.82)
+        }
+    }
+    /// Dégradé des grandes surfaces (écran d'ouverture, lancement de séance, carte athlète, boutons).
+    var gradient: [Color] {
+        switch self {
+        case .orange: return [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22), Color(red: 0.86, green: 0.12, blue: 0.24)]
+        case .rouge: return [Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.9, green: 0.16, blue: 0.2), Color(red: 0.6, green: 0.05, blue: 0.15)]
+        case .bleu: return [Color(red: 0.4, green: 0.75, blue: 1), Color(red: 0.2, green: 0.45, blue: 0.95), Color(red: 0.2, green: 0.2, blue: 0.7)]
+        case .rose: return [Color(red: 1, green: 0.45, blue: 0.7), Color(red: 0.85, green: 0.3, blue: 0.75), Color(red: 0.5, green: 0.27, blue: 0.9)]
+        }
+    }
+    /// Lueur du fond.
+    var glow: Color {
+        switch self {
+        case .orange: return Color(red: 0.42, green: 0.16, blue: 0.08)
+        case .rouge: return Color(red: 0.42, green: 0.07, blue: 0.09)
+        case .bleu: return Color(red: 0.07, green: 0.17, blue: 0.42)
+        case .rose: return Color(red: 0.38, green: 0.1, blue: 0.32)
+        }
+    }
+    var glow2: Color { self == .rose ? Color(red: 0.3, green: 0.16, blue: 0.55) : Color(red: 0.27, green: 0.16, blue: 0.43) }
+}
+
 enum V3C {
-    static let accent = Color(red: 1, green: 0.42, blue: 0.21)        // #FF6B35
-    static let accentSoft = Color(red: 1, green: 0.54, blue: 0.36)    // #FF8A5C
-    static let card = Color(red: 0.125, green: 0.118, blue: 0.141).opacity(0.72)
-    static let line = Color(red: 0.33, green: 0.33, blue: 0.35).opacity(0.65)
+    static var palette: V3Palette { V3Palette(rawValue: UserDefaults.standard.string(forKey: "v3Accent") ?? "") ?? .orange }
+    static var light: Bool { UserDefaults.standard.bool(forKey: "v3Light") }
+    static var scheme: ColorScheme { light ? .light : .dark }
+    static var accent: Color { palette.accent }
+    static var accentSoft: Color { light ? palette.accent : palette.soft }
+    static var gradient: [Color] { palette.gradient }
+    static var accentGradient: LinearGradient { LinearGradient(colors: [palette.gradient[0], palette.gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing) }
+    /// Couleur du texte et des traits (blanc en sombre, presque noir en clair).
+    static var ink: Color { light ? Color(red: 0.1, green: 0.09, blue: 0.12) : .white }
+    static var fill: Color { light ? Color.black.opacity(0.07) : Color(white: 0.18) }
+    static var track: Color { light ? Color.black.opacity(0.08) : Color(white: 0.17) }
+    static var card: Color { light ? .white.opacity(0.92) : Color(red: 0.125, green: 0.118, blue: 0.141).opacity(0.72) }
+    static var line: Color { light ? Color.black.opacity(0.1) : Color(red: 0.33, green: 0.33, blue: 0.35).opacity(0.65) }
     static let green = Color(red: 0.19, green: 0.82, blue: 0.35)
     static let muscle = Color(white: 0.23)
     static let muscleLine = Color(white: 0.05)
     static let bodyBase = Color(white: 0.085)
+    static var mediaBG: [Color] { light ? [Color(white: 0.93), Color(white: 0.86)] : [Color(white: 0.16), Color(white: 0.09)] }
 }
 
-/// Fond sombre avec la lueur orange en haut (comme la version web).
+/// Fond avec la lueur de la couleur choisie en haut (comme la version web).
 struct V3Background: View {
     var body: some View {
+        let p = V3C.palette
         ZStack {
-            Color(red: 0.024, green: 0.02, blue: 0.027)
-            RadialGradient(colors: [Color(red: 0.42, green: 0.16, blue: 0.08), Color(red: 0.42, green: 0.16, blue: 0.08).opacity(0.45), .clear],
-                           center: UnitPoint(x: 0.5, y: -0.06), startRadius: 0, endRadius: 520)
-            RadialGradient(colors: [Color(red: 0.27, green: 0.16, blue: 0.43).opacity(0.25), .clear],
-                           center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 380)
+            if V3C.light {
+                Color(red: 0.965, green: 0.957, blue: 0.95)
+                RadialGradient(colors: [p.accent.opacity(0.22), p.accent.opacity(0.08), .clear], center: UnitPoint(x: 0.5, y: -0.06), startRadius: 0, endRadius: 520)
+                RadialGradient(colors: [p.glow2.opacity(0.1), .clear], center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 380)
+            } else {
+                Color(red: 0.024, green: 0.02, blue: 0.027)
+                RadialGradient(colors: [p.glow, p.glow.opacity(0.45), .clear], center: UnitPoint(x: 0.5, y: -0.06), startRadius: 0, endRadius: 520)
+                RadialGradient(colors: [p.glow2.opacity(0.25), .clear], center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 380)
+            }
         }.ignoresSafeArea()
     }
 }
@@ -40,7 +97,7 @@ extension View {
     }
     func v3Card(_ radius: CGFloat = 26) -> some View {
         self.background(V3C.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 0.5))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(V3C.ink.opacity(V3C.light ? 0.06 : 0.08), lineWidth: 0.5))
     }
     func v3Rounded(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> some View {
         self.font(.system(size: size, weight: weight, design: .rounded)).monospacedDigit()
@@ -67,7 +124,7 @@ struct V3PrimaryStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
             .frame(maxWidth: .infinity).frame(height: height)
-            .background(V3C.accent, in: Capsule())
+            .background(V3C.palette == .rose ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.accent), in: Capsule())
             .shadow(color: V3C.accent.opacity(0.35), radius: 16, y: 8)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
@@ -238,8 +295,8 @@ struct BodyFigure: View {
                 ForEach(parts, id: \.0) { part in
                     let hot = on.contains(part.0)
                     SVGPath(d: part.1, mirrored: m)
-                        .fill(hot ? AnyShapeStyle(LinearGradient(colors: [Color(red: 1, green: 0.63, blue: 0.36), Color(red: 1, green: 0.35, blue: 0.17)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(V3C.muscle))
-                    SVGPath(d: part.1, mirrored: m).stroke(hot ? Color(red: 0.48, green: 0.14, blue: 0.06) : V3C.muscleLine, lineWidth: 0.6)
+                        .fill(hot ? AnyShapeStyle(LinearGradient(colors: [V3C.palette.soft, V3C.palette.accent], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(V3C.muscle))
+                    SVGPath(d: part.1, mirrored: m).stroke(hot ? V3C.palette.glow : V3C.muscleLine, lineWidth: 0.6)
                 }
             }
         }.aspectRatio(100.0 / 210.0, contentMode: .fit)

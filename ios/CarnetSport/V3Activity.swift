@@ -75,7 +75,7 @@ struct V3ActivityDetail: View {
                         .overlay(alignment: .bottomLeading) { legend.padding(10) }
                         .overlay(alignment: .topTrailing) {
                             Image(systemName: "arrow.up.left.and.arrow.down.right").font(.footnote.weight(.bold))
-                                .frame(width: 34, height: 34).foregroundStyle(.white).v3Glass(Circle()).padding(10)
+                                .frame(width: 34, height: 34).foregroundStyle(V3C.ink).v3Glass(Circle()).padding(10)
                         }
                 }.buttonStyle(V3PressStyle())
                 overlayPicker
@@ -107,7 +107,7 @@ struct V3ActivityDetail: View {
             Text(overlay == .alt ? "Bas" : "Plus lent").font(.system(size: 10, weight: .semibold))
             Capsule().fill(V3Heat.legend).frame(width: 70, height: 6)
             Text(overlay == .alt ? "Haut" : overlay == .speed ? "Plus rapide" : "Plus intense").font(.system(size: 10, weight: .semibold))
-        }.padding(.horizontal, 10).frame(height: 26).foregroundStyle(.white).v3Glass(Capsule())
+        }.padding(.horizontal, 10).frame(height: 26).foregroundStyle(V3C.ink).v3Glass(Capsule())
     }
     var overlayPicker: some View {
         let ms = V3Metric.allCases.filter { S.has($0) }
@@ -211,9 +211,9 @@ struct V3RouteChart: View {
                     }
                     LineMark(x: .value("km", q.x), y: .value("v", min(max(q.y, lo - pad), hi + pad))).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.6)).interpolationMethod(.monotone)
                 }
-                if metric != .alt && !compact { RuleMark(y: .value("moy", mean)).foregroundStyle(.white.opacity(0.35)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4])) }
+                if metric != .alt && !compact { RuleMark(y: .value("moy", mean)).foregroundStyle(V3C.ink.opacity(0.35)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4])) }
                 if let a = at {
-                    RuleMark(x: .value("sel", a.x)).foregroundStyle(.white.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1))
+                    RuleMark(x: .value("sel", a.x)).foregroundStyle(V3C.ink.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1))
                     PointMark(x: .value("sel", a.x), y: .value("v", min(max(a.y, lo - pad), hi + pad))).foregroundStyle(color == .gray ? .white : color).symbolSize(60)
                 }
             }
@@ -266,7 +266,7 @@ struct RouteMap: View {
         let cs = S.coords
         Map(initialPosition: .automatic, interactionModes: interactive ? .all : []) {
             ForEach(Array(ss.enumerated()), id: \.offset) { _, s in
-                MapPolyline(coordinates: s.pts).stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: interactive ? 8 : 6.5, lineCap: .round, lineJoin: .round))
+                MapPolyline(coordinates: s.pts).stroke(V3C.ink.opacity(0.9), style: StrokeStyle(lineWidth: interactive ? 8 : 6.5, lineCap: .round, lineJoin: .round))
             }
             ForEach(Array(ss.enumerated()), id: \.offset) { _, s in
                 MapPolyline(coordinates: s.pts).stroke(V3Heat.colors[s.c], style: StrokeStyle(lineWidth: interactive ? 5 : 4, lineCap: .round, lineJoin: .round))
@@ -391,7 +391,7 @@ struct V3CardioCompare: View {
                     ForEach(bars) { b in
                         // pour l'allure, barre plus haute = plus rapide
                         BarMark(x: .value("date", b.label), y: .value("v", c.run ? hi - b.v : b.v), width: .ratio(0.62))
-                            .foregroundStyle(b.me ? V3C.accent : Color.white.opacity(0.22)).cornerRadius(5)
+                            .foregroundStyle(b.me ? V3C.accent : V3C.ink.opacity(0.22)).cornerRadius(5)
                             .annotation(position: .top) { if b.me { Text(c.run ? v3hms(b.v) : Fmt.num(b.v)).font(.caption2.weight(.bold)).foregroundStyle(V3C.accent) } }
                     }
                     if c.run && c.goal > 0 { RuleMark(y: .value("objectif", hi - c.goal)).foregroundStyle(V3C.green).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
@@ -445,7 +445,7 @@ struct V3BodySection: View {
                         Button { editing = IDBox(id: x.id) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(Date(timeIntervalSince1970: x.t / 1000).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().locale(Locale(identifier: "fr_FR"))).capitalized).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                                    Text(Date(timeIntervalSince1970: x.t / 1000).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().locale(Locale(identifier: "fr_FR"))).capitalized).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
                                     let parts = [("bras", x.bras), ("taille", x.taille), ("cuisses", x.cuisses), ("poitrine", x.poitrine)].filter { $0.1 > 0 }.map { "\($0.0) \(Fmt.num($0.1))" }
                                     Text(parts.isEmpty ? "Poids seul" : parts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -518,7 +518,7 @@ struct V3MeasureEditor: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(V3C.scheme)
         .onAppear {
             if let x = day {
                 date = Date(timeIntervalSince1970: x.t / 1000); kg = x.kg > 0 ? x.kg : (lastKg > 0 ? lastKg : 70)

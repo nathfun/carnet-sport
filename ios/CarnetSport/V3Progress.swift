@@ -49,12 +49,12 @@ struct V3ProgressTab: View {
         if let c = d.badges.ch {
             Button { push(.succes) } label: {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text("Défi de \(c.month) · encore \(c.left) j").font(.footnote.weight(.semibold)).foregroundStyle(.orange); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
-                    Text("🎯 \(c.n)").font(.title3.weight(.bold)).foregroundStyle(.white)
-                    ProgressView(value: min(c.v, c.g), total: max(c.g, 1)).tint(.orange)
+                    HStack { Text("Défi de \(c.month) · encore \(c.left) j").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
+                    Text("🎯 \(c.n)").font(.title3.weight(.bold)).foregroundStyle(V3C.ink)
+                    ProgressView(value: min(c.v, c.g), total: max(c.g, 1)).tint(V3C.accent)
                     Text("\(Fmt.num(min(c.v, c.g)))\(c.u) sur \(Fmt.num(c.g))\(c.u)\(c.done ? " · réussi !" : "")").v3Rounded(13, .medium).foregroundStyle(.secondary)
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(LinearGradient(colors: [Color.orange.opacity(0.25), V3C.card], startPoint: .topLeading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .background(LinearGradient(colors: [V3C.accent.opacity(0.25), V3C.card], startPoint: .topLeading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             }.buttonStyle(V3PressStyle())
         }
         if let m = d.pv.month { monthCard(m) }
@@ -99,7 +99,7 @@ struct V3ProgressTab: View {
             Text("Bilan de \(m.name)".uppercased()).font(.caption.weight(.bold)).tracking(1).foregroundStyle(V3C.accentSoft)
             Button { goPerf(0) } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(m.gym) séance\(m.gym > 1 ? "s" : "") · \(Fmt.tons(Int(m.vol)))").v3Rounded(24, .bold).foregroundStyle(.white)
+                    Text("\(m.gym) séance\(m.gym > 1 ? "s" : "") · \(Fmt.tons(Int(m.vol)))").v3Rounded(24, .bold).foregroundStyle(V3C.ink)
                     HStack(spacing: 6) {
                         if m.volPrev > 0 { Text("\(delta >= 0 ? "+" : "−") \(abs(delta)) % de volume").foregroundStyle(delta >= 0 ? V3C.green : .orange) }
                         Text("vs même période du mois dernier").foregroundStyle(.secondary)
@@ -124,9 +124,9 @@ struct V3ProgressTab: View {
         Button(action: action) {
             VStack(spacing: 2) {
                 Text(e).font(.system(size: 16))
-                Text(v).v3Rounded(14, .bold).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.white)
+                Text(v).v3Rounded(14, .bold).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(V3C.ink)
                 Text(l).font(.caption2).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity).padding(.vertical, 8).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            }.frame(maxWidth: .infinity).padding(.vertical, 8).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
         }.buttonStyle(V3PressStyle())
     }
 
@@ -140,9 +140,9 @@ struct V3ProgressTab: View {
                     VStack(spacing: 2) {
                         Text(sports[i].0).font(.system(size: 22))
                         Text(sports[i].1).font(.subheadline.weight(.semibold))
-                    }.frame(maxWidth: .infinity).frame(height: 66).foregroundStyle(.white)
+                    }.frame(maxWidth: .infinity).frame(height: 66).foregroundStyle(V3C.ink)
                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(i == cat ? sports[i].2.opacity(0.3) : V3C.card))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(i == cat ? sports[i].2 : .white.opacity(0.08), lineWidth: i == cat ? 1.5 : 0.5))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(i == cat ? sports[i].2 : V3C.ink.opacity(0.08), lineWidth: i == cat ? 1.5 : 0.5))
                 }.buttonStyle(V3PressStyle())
             }
         }
@@ -187,7 +187,7 @@ struct V3ProgressTab: View {
                         }
                     }
                     Text("Courbe, record, 1RM estimé et toutes tes séances pour chaque exercice.").font(.caption2).foregroundStyle(.secondary)
-                }.padding(16).v3Card().foregroundStyle(.white)
+                }.padding(16).v3Card().foregroundStyle(V3C.ink)
             }.buttonStyle(V3PressStyle())
         }
         if !v.rows.isEmpty {
@@ -303,10 +303,10 @@ struct V3ExerciseLibrary: View {
                 HStack(spacing: 8) {
                     ForEach(muscles, id: \.self) { m in
                         Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { muscle = m } } label: {
-                            Text(m).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(.white)
+                            Text(m).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(m == muscle ? Color.white : V3C.ink)
                                 .background {
                                     if m == muscle { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "chip", in: chipNS) }
-                                    else { Capsule().fill(Color(white: 0.18)) }
+                                    else { Capsule().fill(V3C.fill) }
                                 }
                         }.buttonStyle(.plain)
                     }

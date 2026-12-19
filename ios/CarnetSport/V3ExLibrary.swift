@@ -10,7 +10,7 @@ struct V3ExMedia: View {
     @ObservedObject var store = V3Store.shared
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(white: 0.16), Color(white: 0.09)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: V3C.mediaBG, startPoint: .top, endPoint: .bottom)
             if let url = store.videos[id] { LoopingVideo(url: url) }
             else if let img = store.media[id] { AnimatedImage(image: img) }
             else { BodyPair(muscles: muscle.isEmpty ? [] : [muscle], height: bodyHeight) }
@@ -33,14 +33,14 @@ struct V3ExCard: View {
                     if hasDemo { Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 22).background(.black.opacity(0.45), in: Circle()).padding(8) }
                 }
             VStack(alignment: .leading, spacing: 3) {
-                Text(e.n).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(2).multilineTextAlignment(.leading)
+                Text(e.n).font(.system(size: 14, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(2).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
                 Text([e.m, e.eq].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }.padding(10)
         }
         .background(V3C.card)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(V3C.ink.opacity(0.08), lineWidth: 0.5))
     }
 }
 
@@ -73,8 +73,8 @@ struct V3ExerciseSheet: View {
                         Text(e.n).font(.system(size: 26, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
                             chip(e.m, V3C.accent)
-                            if !e.eq.isEmpty { chip(e.eq, Color.white.opacity(0.5)) }
-                            if let k = info?.kind, !k.isEmpty { chip(k, Color.white.opacity(0.5)) }
+                            if !e.eq.isEmpty { chip(e.eq, V3C.ink.opacity(0.5)) }
+                            if let k = info?.kind, !k.isEmpty { chip(k, V3C.ink.opacity(0.5)) }
                         }
                     }
                     HStack(spacing: 10) {
@@ -95,7 +95,7 @@ struct V3ExerciseSheet: View {
                     if let q = (info?.q ?? e.n).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), let url = URL(string: "https://www.youtube.com/results?search_query=" + q) {
                         Link(destination: url) {
                             Label("Voir des démos sur YouTube", systemImage: "play.rectangle.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 48)
-                        }.foregroundStyle(.white).v3Glass(Capsule(), interactive: true)
+                        }.foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
                     }
                 }.padding(.horizontal, 16).padding(.bottom, 40).padding(.top, 8)
             }
@@ -105,7 +105,7 @@ struct V3ExerciseSheet: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("OK") { saveNote(); dismiss() }.fontWeight(.semibold) }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(V3C.scheme)
         .onAppear { if let g = info?.guide { note = g; noteLoaded = true }; ui.command("exinfo", e.id); store.ask(e.id) }
         .onChange(of: info?.guide) { _, g in if !noteLoaded, let g { note = g; noteLoaded = true } }
         .onChange(of: item) { _, it in if let it { load(it) } }
@@ -113,7 +113,7 @@ struct V3ExerciseSheet: View {
     }
 
     func chip(_ t: String, _ c: Color) -> some View {
-        Text(t).font(.caption.weight(.semibold)).padding(.horizontal, 10).frame(height: 26).foregroundStyle(.white).background(c.opacity(0.22), in: Capsule())
+        Text(t).font(.caption.weight(.semibold)).padding(.horizontal, 10).frame(height: 26).foregroundStyle(V3C.ink).background(c.opacity(0.22), in: Capsule())
     }
     func restText(_ s: Int) -> String { s >= 60 ? (s % 60 == 0 ? "\(s / 60) min" : "\(s / 60) min \(s % 60)") : "\(s) s" }
 
@@ -165,7 +165,7 @@ struct V3ExerciseSheet: View {
                     V3Flow(spacing: 6) {
                         ForEach(Array(l.sets.enumerated()), id: \.offset) { _, x in
                             Text("\(Fmt.num(x.kg))×\(x.r)").v3Rounded(14, .medium).foregroundStyle(x.w ? .secondary : .primary)
-                                .padding(.horizontal, 9).frame(height: 28).background(Color.white.opacity(x.w ? 0.05 : 0.1), in: RoundedRectangle(cornerRadius: 8))
+                                .padding(.horizontal, 9).frame(height: 28).background(V3C.ink.opacity(x.w ? 0.05 : 0.1), in: RoundedRectangle(cornerRadius: 8))
                         }
                     }
                 }

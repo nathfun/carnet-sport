@@ -1210,7 +1210,7 @@ struct SplashView: View {
     @State private var beat=false
     var body: some View {
         ZStack {
-            LinearGradient(colors:[Color(red:1,green:0.62,blue:0.33),Color(red:1,green:0.4,blue:0.22),Color(red:0.86,green:0.12,blue:0.24)],startPoint:.topLeading,endPoint:.bottomTrailing)
+            LinearGradient(colors:V3C.gradient,startPoint:.topLeading,endPoint:.bottomTrailing)
             Image("LaunchLogo").scaleEffect(beat ? 1.06 : 1)
                 .animation(.easeInOut(duration:0.45).repeatForever(autoreverses:true),value:beat)
         }.ignoresSafeArea().onAppear { beat=true }
