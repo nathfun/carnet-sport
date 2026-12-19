@@ -22,7 +22,8 @@ struct V3AnalysisSheet: View {
                                 if let t = a.start { Text(Date(timeIntervalSince1970: t / 1000).formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "fr_FR")))).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                        if let r = store.routes[id] { V3ActivityDetail(r: r) }
+                        else { LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                             if let m = a.minutes, m > 0 { V3Tile(emoji: "⏱️", value: Fmt.minutes(m), label: "durée") }
                             if let v = a.vol, v > 0 { V3Tile(emoji: "💪", value: Fmt.tons(Int(v)), label: "soulevés") }
                             if let k = a.km, k > 0 { V3Tile(emoji: "📏", value: Fmt.num(k), unit: " km", label: "distance") }
@@ -33,7 +34,7 @@ struct V3AnalysisSheet: View {
                             if let e = a.elev, e > 0 { V3Tile(emoji: "⛰️", value: "\(Int(e))", unit: " m", label: "dénivelé") }
                             if let h = a.hr, h > 0 { V3Tile(emoji: "❤️", value: "\(Int(h))", unit: " bpm", label: "cardio moyen") }
                             if let p = a.prs, !p.isEmpty { V3Tile(emoji: "🏆", value: "\(p.count)", label: "record\(p.count > 1 ? "s" : "")") }
-                        }
+                        } }
                         if let p = a.prs, !p.isEmpty { Text("🏆 " + p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
                         if let ex = a.ex, !ex.isEmpty {
                             V3Header("Exercices")

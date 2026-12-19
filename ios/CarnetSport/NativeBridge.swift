@@ -80,7 +80,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             V3Store.shared.receiveMedia(body)
         case "photos":
             V3Store.shared.receivePhotos(body)
-        case "analysis", "history", "nsearch":
+        case "analysis", "history", "nsearch", "route":
             V3Store.shared.receiveJSON(type, body)
         case "screen":
             V3Store.shared.receive((body["screen"] as? [String:Any])?["v3"])

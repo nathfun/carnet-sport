@@ -91,7 +91,7 @@ struct V3: Decodable {
     struct Badge: Decodable, Identifiable { let id, f: String; let t: Int; let i, n, d: String; let won: Double; let prog: Double }
     struct Challenge: Decodable { let n, month: String; let left: Int; let v, g: Double; let u: String; let done: Bool }
     struct Badges: Decodable { var list: [Badge] = []; var ch: Challenge? }
-    struct Meas: Decodable { let t: Double; let bras: Double }
+    struct Meas: Decodable { let t: Double; let bras: Double; var taille: Double = 0; var cuisses: Double = 0; var poitrine: Double = 0 }
     struct Body: Decodable { var weights: [Weight] = []; var meas: [Meas] = []; var logs: [Double] = [] }
     struct PVTile: Decodable { let l, v, s: String }
     struct PVChart: Decodable { let t: String; let v: [Double]; let x: [String]; let f, n: String; var goal: Double?; var inv: Bool? }
@@ -155,6 +155,11 @@ final class V3Store: ObservableObject {
     struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var ex: [AEx]? }
     struct HistItem: Decodable, Identifiable { let id, name, kind: String; let at: Double; let sub: String }
     struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
+    struct Split: Decodable { let km, sec, hr, elev: Double }
+    struct Effort: Decodable { let n: String; let sec: Double; let pr: Bool }
+    struct Route: Decodable { let id: String; let run: Bool; let ll: [[Double]]; let t, d, v, hr, alt: [Double]
+        let dist, moving, elev, hrAvg, hrMax, cad, vMax, watts: Double; let splits: [Split]; let efforts: [Effort] }
+    @Published var routes: [String: Route] = [:]
     @Published var analysis: [String: Analysis] = [:]
     @Published var history: [HistItem] = []
     @Published var foods: [Food] = []
@@ -162,6 +167,7 @@ final class V3Store: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         switch type {
         case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
+        case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r }
         case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history
         case "nsearch": foods = (try? JSONDecoder().decode(V3List<Food>.self, from: data))?.list ?? []
         default: break

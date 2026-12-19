@@ -273,7 +273,7 @@ function v3More(){
   const models=S.program.filter(p=>p.ex?.length&&p.kind!=='pr').map(p=>({id:String(p.id),ex:p.ex.map(e=>({id:String(e.id),n:c.allEx().get(e.id)?.n||e.n||'',sets:+e.sets||3,reps:String(e.reps||''),rest:+e.rest||90,ss:!!e.ss,m:[c.metaOf(e.id)?.m].filter(Boolean)})),
     last:+(S.log.filter(l=>l.sid===p.id).sort((a,b)=>b.start-a.start)[0]?.start||0)}));
   let nutri=null; try{ nutri=window.NUTRI?.full?.()||null; }catch(_){}
-  const bw=(S.body.weights||[]).map(w=>({t:+w.t,kg:+w.kg})), meas=(S.body.meas||[]).map(m=>({t:+m.t,bras:+m.bras||0}));
+  const bw=(S.body.weights||[]).map(w=>({t:+w.t,kg:+w.kg})), meas=(S.body.meas||[]).map(m=>({t:+m.t,bras:+m.bras||0,taille:+m.taille||0,cuisses:+m.cuisses||0,poitrine:+m.poitrine||0}));
   return {cal:days,perf,records:recs,settings,models,nutri,badges:window.V3_BADGES?.()||null,body:{weights:bw,meas,logs:logs.map(l=>+l.start)}};
 }
 async function sendPhotos(){
@@ -399,6 +399,14 @@ function command(m) {
     else if(a==='add'){ press({act:'pickex',id:String(m.v),target:'program',si:String(S.program.indexOf(p))}); }
     c.save(); c.render(); sync(); return; }
   if(m.op==='analysis'){ const l=S.log.find(x=>String(x.id)===String(m.value)); if(!l){ post('analysis',{id:String(m.value)}); return; }
+    if((l.kind==='run'||l.kind==='bike') && window.ACT?.detail){ (async()=>{ const D=await window.ACT.detail(l); if(!D||!D.s){ return; }
+      const s=D.s, n=(s.t||[]).length, step=Math.max(1,Math.ceil(n/320)), pick=a=>Array.isArray(a)?a.filter((_,i)=>i%step===0).map(v=>v==null?-1:+v):[];
+      const ll=Array.isArray(s.ll)?s.ll.filter((_,i)=>i%Math.max(1,Math.ceil(s.ll.length/900))===0).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[+p[0],+p[1]]):[];
+      post('route',{id:String(l.id),run:l.kind==='run',ll,t:pick(s.t),d:pick(s.d),v:pick(s.v),hr:pick(s.hr),alt:pick(s.alt),
+        dist:+D.dist||0,moving:+D.moving||0,elev:+D.elev||0,hrAvg:+D.hrAvg||0,hrMax:+D.hrMax||0,cad:+D.cad||0,vMax:+D.vMax||0,watts:+D.watts||0,
+        splits:(D.splits||[]).map(x=>({km:+x.km||0,sec:+x.sec||0,hr:+x.hr||0,elev:+(x.elev||x.dz||0)})),
+        efforts:(D.efforts||[]).filter(e=>e.sec).map(e=>({n:String(e.name||''),sec:+e.sec,pr:!!(e.pr||e.pr_rank===1)}))});
+    })(); }
     const dur=Math.round(((l.end||l.start)-l.start)/6e4);
     post('analysis',{id:String(l.id),name:l.name||'Séance',kind:kindOf(l),start:+l.start,minutes:dur,km:+l.km||0,sec:+l.sec||0,elev:+l.elev||0,hr:+(l.hr||l.avgHr||0),
       kcal:+(l.kcal||0),vol:Math.round(+l.vol||0),prs:(l.prs||[]).map(String),feel:String(l.feel||''),note:String(l.note||''),
@@ -413,6 +421,16 @@ function command(m) {
   if(m.op==='delphoto'){ (async()=>{ try{ await c.media.ready(); const k=isNaN(+m.value)?m.value:+m.value; await c.media.tx(st=>st.delete(k)); c.render(); sendPhotos(); }catch(_){} })(); return; }
   if(m.op==='tech2' && d){ const e=d.ex[d.cur], v=String(m.value); if(e && TECHS.includes(v)){ e.tech=e.tech||[]; e.tech=e.tech.includes(v)?e.tech.filter(x=>x!==v):[...e.tech,v]; c.save(); c.render(); } sync(); return; }
   if(m.op==='addex2' && d){ press({act:'pickex',id:String(m.value),target:'draft',si:''}); setTimeout(sync,50); return; }
+  if(m.op==='meas'){ const dk=t=>new Date(t).toDateString(), t=+m.t||Date.now(), orig=+m.orig||0, kg=+m.kg||0, K=['bras','taille','cuisses','poitrine'];
+    const mm={t}; let any=false; for(const k of K){ const x=+m[k]||0; if(x>0){ mm[k]=x; any=true; } }
+    S.body.weights=S.body.weights||[]; S.body.meas=S.body.meas||[];
+    if(m.del){ S.body.weights=S.body.weights.filter(w=>dk(w.t)!==dk(orig||t)); S.body.meas=S.body.meas.filter(x=>dk(x.t)!==dk(orig||t)); }
+    else {
+      if(orig){ S.body.weights=S.body.weights.filter(w=>dk(w.t)!==dk(orig)); S.body.meas=S.body.meas.filter(x=>dk(x.t)!==dk(orig)); }
+      if(kg>20&&kg<400){ S.body.weights=S.body.weights.filter(w=>dk(w.t)!==dk(t)); S.body.weights.push({t,kg}); S.body.weights.sort((a,b)=>a.t-b.t); }
+      if(any){ S.body.meas=S.body.meas.filter(x=>dk(x.t)!==dk(t)); S.body.meas.push(mm); S.body.meas.sort((a,b)=>a.t-b.t); }
+    }
+    c.save(); c.render(); sync(); return; }
   if(m.op==='photos'){ sendPhotos(); return; }
   if(m.op==='sip'){ const k=dayKey(Date.now()); S.water ||= {}; S.water[k]=Math.max(0,(S.water[k]||0)+(+m.value>0?1:-1)); c.save(); sync(); return; }
   if(m.op==='media'){ sendMedia(String(m.value)); return; }

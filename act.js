@@ -153,6 +153,8 @@ function splitVerdict(sp) {
 }
 
 window.ACT = {
+  /* Données brutes pour l'app native (carte, séries, temps intermédiaires). */
+  async detail(l) { if (!l) return null; const id = l.src === 'file' ? l.id : String(l.id).replace('strava_', ''); try { return await load(id); } catch (_) { return null; } },
   shell: l => `<div id="actbox" data-act-id="${esc(l.src === 'file' ? l.id : String(l.id).replace('strava_', ''))}"><div class="tcard"><p class="small">Chargement des détails depuis Strava…</p></div></div>`,
   async fill() {
     const box = document.getElementById('actbox'); if (!box) return;

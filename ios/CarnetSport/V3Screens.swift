@@ -509,6 +509,13 @@ struct V3AthleteCard: View {
     @State private var flipped = false
     @State private var drag: CGSize = .zero
     @Environment(\.accessibilityReduceMotion) private var reduce
+    /// Records affichés sur la carte : les 2 meilleurs 1RM et le meilleur record de course (sinon un 3e 1RM).
+    private var prs: [(String, String)] {
+        var out = d.records.sorted { $0.e1 > $1.e1 }.prefix(3).map { (short($0.n), "\(Fmt.num($0.kg)) kg × \($0.r)") }
+        if let run = d.pv.run?.recs.first { out = Array(out.prefix(2)) + [(run.l.replacingOccurrences(of: "Meilleur ", with: "").replacingOccurrences(of: " et plus", with: ""), run.v)] }
+        return out
+    }
+    private func short(_ n: String) -> String { n.components(separatedBy: " (").first ?? n }
     private var sinceText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "MMM yyyy"
         return f.string(from: Date(timeIntervalSince1970: d.user.since / 1000))
@@ -573,10 +580,14 @@ struct V3AthleteCard: View {
                     }
                 }
                 Spacer()
-                HStack {
-                    Text("**\(d.me.sessions)** séances · **\(d.me.records)** record\(d.me.records > 1 ? "s" : "") ce mois").font(.caption)
-                    Spacer()
-                    Text("depuis \(sinceText)").font(.caption).opacity(0.8)
+                HStack(spacing: 6) {
+                    ForEach(Array(prs.prefix(3).enumerated()), id: \.offset) { _, p in
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(p.0).font(.system(size: 9, weight: .semibold)).opacity(0.85).lineLimit(1)
+                            Text(p.1).font(.system(size: 14, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                        }.padding(.horizontal, 8).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    if prs.isEmpty { Text("**\(d.me.sessions)** séances · depuis \(sinceText)").font(.caption); Spacer() }
                 }
             }.padding(18).foregroundStyle(.white)
         }
@@ -594,7 +605,10 @@ struct V3AthleteCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Scanne pour m'ajouter").font(.caption).foregroundStyle(.gray)
                         Text(d.user.name).font(.system(size: 20, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                        Text("\(d.me.sessions) séances · 🔥 \(d.home.flame)").font(.footnote).foregroundStyle(.gray)
+                        Text("\(d.me.sessions) séances · 🔥 \(d.home.flame) · depuis \(sinceText)").font(.footnote).foregroundStyle(.gray)
+                        ForEach(Array(prs.enumerated()), id: \.offset) { _, p in
+                            Text("\(p.0) : **\(p.1)**").font(.caption).lineLimit(1)
+                        }
                     }.foregroundStyle(Color(red: 0.1, green: 0.08, blue: 0.13))
                 }
             }.padding(18)
@@ -639,10 +653,9 @@ struct V3Me: View {
                     }.font(.subheadline.weight(.semibold))
                 }
                 weight
+                V3BodySection(d: d)
                 V3Group {
                     Button { push(.succes) } label: { V3Row(leading: Text("🏅").font(.system(size: 22)).frame(width: 34), title: "Succès", subtitle: "Ceux gagnés et ceux à débloquer") }.buttonStyle(V3PressStyle())
-                    V3Divider(inset: 62)
-                    Button { open("me") } label: { V3Row(leading: Text("📏").font(.system(size: 22)).frame(width: 34), title: "Mensurations et pesées", subtitle: "Ajouter, corriger, historique") }.buttonStyle(V3PressStyle())
                     V3Divider(inset: 62)
                     Button { push(.settings) } label: { V3Row(leading: Text("⚙️").font(.system(size: 22)).frame(width: 34), title: "Réglages", subtitle: "Profil, compte, apparence") }.buttonStyle(V3PressStyle())
                 }
@@ -654,7 +667,7 @@ struct V3Me: View {
     var weight: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack { Text("⚖️ Poids").font(.headline); Spacer()
-                Button { open("me") } label: { Text("+ Pesée").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }.buttonStyle(.plain) }
+                }
             if d.me.weight > 0 {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(Fmt.num(d.me.weight) + " kg").v3Rounded(30, .bold)
