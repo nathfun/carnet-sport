@@ -143,6 +143,7 @@ function v3(){
     me:{sessions:logs.length,records:logs.filter(l=>l.start>=+m0).reduce((n,l)=>n+(l.prs?.length||0),0),weights:ws,
       weight:last||0,delta:first&&last?Math.round((last-first)*10)/10:0}
   };
+  try{ Object.assign(out, v3More()); }catch(_){}
   if(d&&d.ex?.length){
     const e=d.ex[d.cur], hist=c.lastSets(e.id)?.filter(x=>x.t!=='e');
     out.workout={id:String(d.id),index:d.cur,total:d.ex.length,name:d.name||'Séance',start:+d.start,
@@ -166,6 +167,53 @@ function fiche(e){
   return {lastDate:L?+L.start:0, tip:String(m.tip||''), equip:String((window.EQUIP||{})[m.eq]||''), guide:String(S.guides?.[e.id]||''),
     rec:R?{kg:+R.kg,r:+(R.r||1),e1:+R.e1}:null, hist, target:tr, sug,
     deload:e.sets.some(x=>x.deload), stag:String(e.stag||'')};
+}
+function dayKey(t){const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function v3More(){
+  const c=C(), S=c.S(), now=Date.now(), logs=S.log.filter(l=>!l.hide||l.src==='indoor');
+  // calendrier : séances faites (400 j) et prévues (60 j)
+  const days={};
+  for(const l of logs){ if(l.start<now-400*DAYMS) continue; const k=dayKey(l.start); (days[k] ||= {k:[],n:[],p:[]}); days[k].k.push(kindOf(l)); days[k].n.push(l.name||'Séance'); }
+  for(let i=0;i<60;i++){ const day=new Date(); day.setDate(day.getDate()+i); day.setHours(0,0,0,0);
+    for(const p of window.VIEWS.plansAll(+day)){ const t=p.kind==='muscu'?S.program.find(x=>x.id===p.sid):null; const k=dayKey(+day);
+      (days[k] ||= {k:[],n:[],p:[]}); days[k].p.push((t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance'))+'|'+(p.kind==='muscu'?'gym':p.kind)); } }
+  // performances
+  const mon=new Date(); mon.setDate(mon.getDate()-(mon.getDay()+6)%7); mon.setHours(0,0,0,0);
+  const weeks=(f,v)=>[...Array(12)].map((_,i)=>{const a=+mon-(11-i)*7*DAYMS,b=a+7*DAYMS; return logs.filter(l=>l.start>=a&&l.start<b&&f(l)).reduce((n,l)=>n+v(l),0);});
+  const gym=logs.filter(l=>kindOf(l)==='gym'), run=logs.filter(l=>l.kind==='run'), bike=logs.filter(l=>l.kind==='bike');
+  const months=[...Array(6)].map((_,i)=>{const d=new Date(); d.setDate(1); d.setHours(0,0,0,0); d.setMonth(d.getMonth()-(5-i)); const e=new Date(d); e.setMonth(e.getMonth()+1);
+    return {m:d.toLocaleDateString('fr-FR',{month:'short'}),t:Math.round(gym.filter(l=>l.start>=+d&&l.start<+e).reduce((n,l)=>n+(+l.vol||0),0))};});
+  const REC=c.REC(), recs=[...REC.entries()].map(([id,r])=>({id:String(id),n:r.n||c.allEx().get(id)?.n||'',kg:+r.kg||0,r:+(r.r||1),e1:+r.e1||0,eq:String(c.metaOf(id)?.eq||'B')})).filter(r=>r.n);
+  const exCount={}; for(const l of gym) for(const x of (l.ex||[])) exCount[x.id]=(exCount[x.id]||0)+1;
+  const exList=Object.entries(exCount).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([id])=>{ const r=REC.get(id)||REC.get(+id);
+    const hist=gym.filter(l=>(l.ex||[]).some(x=>String(x.id)===id)).sort((a,b)=>a.start-b.start).slice(-8).map(l=>Math.max(0,...l.ex.filter(x=>String(x.id)===id).flatMap(x=>x.sets.filter(s=>s.t!=='e').map(s=>+s.kg||0))));
+    return {id,n:c.allEx().get(id)?.n||r?.n||id,rec:r?(+r.kg)+' kg × '+(r.r||1):'',hist};});
+  const dur=l=>((l.end||l.start)-l.start)/6e4;
+  const perf={gym:{count:gym.length,tons:Math.round(gym.reduce((n,l)=>n+(+l.vol||0),0)),records:gym.reduce((n,l)=>n+(l.prs?.length||0),0),
+      avg:gym.length?Math.round(gym.reduce((n,l)=>n+dur(l),0)/gym.length):0,weeks:weeks(l=>kindOf(l)==='gym',()=>1),months,e1:[...recs].sort((a,b)=>b.e1-a.e1).slice(0,6),ex:exList},
+    run:{count:run.length,km:Math.round(run.reduce((n,l)=>n+(+l.km||0),0)*10)/10,longest:Math.round(Math.max(0,...run.map(l=>+l.km||0))*10)/10,
+      pace:Math.min(...run.filter(l=>l.pace>0).map(l=>+l.pace),99999),weeks:weeks(l=>l.kind==='run',l=>+l.km||0)},
+    bike:{count:bike.length,km:Math.round(bike.reduce((n,l)=>n+(+l.km||0),0)),longest:Math.round(Math.max(0,...bike.map(l=>+l.km||0))),
+      weeks:weeks(l=>l.kind==='bike',l=>+l.km||0)}};
+  if(perf.run.pace>=99999) perf.run.pace=0;
+  // réglages (lecture)
+  const P=window.PROFILE, sp={gym:'Muscu',run:'Course',bike:'Vélo'};
+  const settings={sports:P.sports().map(k=>sp[k]||k).join(', '),pace:P.goalTxt?.()||'',fcmax:+P.fcmax?.()||0,perWeek:+S.set.goal||1,exRest:+S.set.exRest||90,
+    theme:String(S.set.theme||'verre'),objective:String(S.tools?.cal?.goal||'')};
+  // modèles détaillés
+  const models=S.program.filter(p=>p.ex?.length&&p.kind!=='pr').map(p=>({id:String(p.id),ex:p.ex.map(e=>({id:String(e.id),n:c.allEx().get(e.id)?.n||e.n||'',sets:+e.sets||3,reps:String(e.reps||''),rest:+e.rest||90,ss:!!e.ss,m:[c.metaOf(e.id)?.m].filter(Boolean)})),
+    last:+(S.log.filter(l=>l.sid===p.id).sort((a,b)=>b.start-a.start)[0]?.start||0)}));
+  let nutri=null; try{ nutri=window.NUTRI?.full?.()||null; }catch(_){}
+  const bw=(S.body.weights||[]).map(w=>({t:+w.t,kg:+w.kg})), meas=(S.body.meas||[]).map(m=>({t:+m.t,bras:+m.bras||0}));
+  return {cal:days,perf,records:recs,settings,models,nutri,badges:window.V3_BADGES?.()||null,body:{weights:bw,meas,logs:logs.map(l=>+l.start)}};
+}
+async function sendPhotos(){
+  try{ await C().media.ready(); const L=(await C().media.list('body')).sort((a,b)=>(a.t||a.k)-(b.t||b.k)); const out=[];
+    for(const m of L){ try{ const bmp=await createImageBitmap(m.blob), sc=Math.min(1,900/Math.max(bmp.width,bmp.height)), cv=document.createElement('canvas');
+      cv.width=Math.round(bmp.width*sc); cv.height=Math.round(bmp.height*sc); cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+      out.push({k:String(m.k),t:+(m.t||m.k)||0,data:cv.toDataURL('image/jpeg',.82)}); }catch(_){} }
+    post('photos',{list:out});
+  }catch(_){ post('photos',{list:[]}); }
 }
 let mediaSent='';
 async function sendMedia(id){
@@ -265,6 +313,8 @@ function command(m) {
     else if(['me','compare','succes','tools','home'].includes(k)) c.openSection(k);
     sync(); return; }
   if(m.op==='guide' && d){ const e=d.ex[d.cur]; if(e){ S.guides ||= {}; S.guides[e.id]=String(m.value).slice(0,500); c.save(); } sync(); return; }
+  if(m.op==='photos'){ sendPhotos(); return; }
+  if(m.op==='sip'){ const k=dayKey(Date.now()); S.water ||= {}; S.water[k]=Math.max(0,(S.water[k]||0)+(+m.value>0?1:-1)); c.save(); sync(); return; }
   if(m.op==='media'){ sendMedia(String(m.value)); return; }
   if(m.op==='goex' && d && Number.isInteger(+m.value) && +m.value>=0 && +m.value<d.ex.length){ d.cur=+m.value; c.save(); c.render(); sync(); return; }
   if (m.op==='start') {

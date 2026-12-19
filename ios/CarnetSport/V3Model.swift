@@ -75,6 +75,33 @@ struct V3: Decodable {
         var deload: Bool?
         var stag: String?
     }
+    // Pages supplémentaires
+    struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = [] }
+    struct Rec: Decodable, Identifiable { let id, n: String; let kg: Double; let r: Int; let e1: Double; let eq: String }
+    struct Month: Decodable, Identifiable { let m: String; let t: Double; var id: String { m } }
+    struct ExPerf: Decodable, Identifiable { let id, n, rec: String; let hist: [Double] }
+    struct GymPerf: Decodable { var count = 0; var tons: Double = 0; var records = 0; var avg = 0; var weeks: [Double] = []; var months: [Month] = []; var e1: [Rec] = []; var ex: [ExPerf] = [] }
+    struct CardioPerf: Decodable { var count = 0; var km: Double = 0; var longest: Double = 0; var pace: Double? = 0; var weeks: [Double] = [] }
+    struct Perf: Decodable { var gym = GymPerf(); var run = CardioPerf(); var bike = CardioPerf() }
+    struct Settings: Decodable { var sports = ""; var pace = ""; var fcmax = 0; var perWeek = 1; var exRest = 90; var theme = ""; var objective = "" }
+    struct MEx: Decodable, Identifiable { let id, n: String; let sets: Int; let reps: String; let rest: Int; let ss: Bool; let m: [String] }
+    struct Model: Decodable, Identifiable { let id: String; let ex: [MEx]; let last: Double }
+    struct FoodRow: Decodable { let n, e: String; let g, kcal: Double; let m: String }
+    struct Nutri: Decodable { var kcal: Double = 0, p: Double = 0, g: Double = 0, l: Double = 0, tk: Double = 2500, tp: Double = 120, tg: Double = 300, tl: Double = 70; var water = 0; var rows: [FoodRow] = [] }
+    struct Badge: Decodable, Identifiable { let id, f: String; let t: Int; let i, n, d: String; let won: Double; let prog: Double }
+    struct Challenge: Decodable { let n, month: String; let left: Int; let v, g: Double; let u: String; let done: Bool }
+    struct Badges: Decodable { var list: [Badge] = []; var ch: Challenge? }
+    struct Meas: Decodable { let t: Double; let bras: Double }
+    struct Body: Decodable { var weights: [Weight] = []; var meas: [Meas] = []; var logs: [Double] = [] }
+    var cal: [String: CalDay] = [:]
+    var perf = Perf()
+    var records: [Rec] = []
+    var settings = Settings()
+    var models: [Model] = []
+    var nutri: Nutri?
+    var badges = Badges()
+    var body = Body()
+
     var user = User()
     var home = Home()
     var templates: [Template] = []
@@ -82,7 +109,7 @@ struct V3: Decodable {
     var me = Me()
     var workout: Workout?
 
-    enum CodingKeys: String, CodingKey { case user, home, templates, progress, me, workout }
+    enum CodingKeys: String, CodingKey { case user, home, templates, progress, me, workout, cal, perf, records, settings, models, nutri, badges, body }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         user = (try? c.decode(User.self, forKey: .user)) ?? User()
@@ -91,6 +118,14 @@ struct V3: Decodable {
         progress = (try? c.decode(Progress.self, forKey: .progress)) ?? Progress()
         me = (try? c.decode(Me.self, forKey: .me)) ?? Me()
         workout = try? c.decode(Workout.self, forKey: .workout)
+        cal = (try? c.decode([String: CalDay].self, forKey: .cal)) ?? [:]
+        perf = (try? c.decode(Perf.self, forKey: .perf)) ?? Perf()
+        records = (try? c.decode([Rec].self, forKey: .records)) ?? []
+        settings = (try? c.decode(Settings.self, forKey: .settings)) ?? Settings()
+        models = (try? c.decode([Model].self, forKey: .models)) ?? []
+        nutri = try? c.decode(Nutri.self, forKey: .nutri)
+        badges = (try? c.decode(Badges.self, forKey: .badges)) ?? Badges()
+        body = (try? c.decode(Body.self, forKey: .body)) ?? Body()
     }
 }
 
@@ -100,6 +135,16 @@ final class V3Store: ObservableObject {
     @Published var data: V3?
     @Published var media: [String: UIImage] = [:]
     @Published var videos: [String: URL] = [:]
+    struct Photo: Identifiable { let k: String; let t: Double; let image: UIImage; var id: String { k } }
+    @Published var photos: [Photo] = []
+    func receivePhotos(_ body: [String: Any]) {
+        let list = body["list"] as? [[String: Any]] ?? []
+        photos = list.compactMap { p in
+            guard let k = p["k"] as? String, let s = p["data"] as? String, let comma = s.firstIndex(of: ","),
+                  let d = Data(base64Encoded: String(s[s.index(after: comma)...])), let img = UIImage(data: d) else { return nil }
+            return Photo(k: k, t: (p["t"] as? Double) ?? 0, image: img)
+        }
+    }
     private var lastAsk: [String: Date] = [:]
 
     func receive(_ raw: Any?) {

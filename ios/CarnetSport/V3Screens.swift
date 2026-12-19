@@ -11,6 +11,9 @@ struct V3Layer: View {
     @State private var tab = "home"
     @State private var web = false
     @State private var classicWorkout = false
+    @State private var paths: [String: [V3Route]] = [:]
+    func path(_ t: String) -> Binding<[V3Route]> { Binding(get: { paths[t] ?? [] }, set: { paths[t] = $0 }) }
+    func push(_ r: V3Route) { paths[tab, default: []].append(r) }
 
     private var view: String { ui.dashboard?.view ?? "" }
     private var showWorkout: Bool { store.data?.workout != nil && view == "workout" && !classicWorkout }
@@ -63,11 +66,16 @@ struct V3Layer: View {
 
     @ViewBuilder func tabs(_ d: V3) -> some View {
         TabView(selection: Binding(get: { tab }, set: { t in tab = t; ui.command("view", t); UISelectionFeedbackGenerator().selectionChanged() })) {
-            V3Home(d: d, open: open, goTab: { tab = $0 }).tabItem { Label("Accueil", systemImage: "house.fill") }.tag("home")
-            V3Program(d: d, open: open).tabItem { Label("Séances", systemImage: "dumbbell.fill") }.tag("program")
-            V3Progress(d: d, open: open).tabItem { Label("Progrès", systemImage: "chart.bar.fill") }.tag("progress")
-            V3Tools(open: open).tabItem { Label("Outils", systemImage: "square.grid.2x2.fill") }.tag("tools")
-            V3Me(d: d, open: open).tabItem { Label("Moi", systemImage: "person.fill") }.tag("me")
+            V3Nav(path: path("home"), open: open) { V3Home(d: d, open: open, goTab: { tab = $0 }, push: push) }
+                .tabItem { Label("Accueil", systemImage: "house.fill") }.tag("home")
+            V3Nav(path: path("program"), open: open) { V3Program(d: d, open: open, push: push) }
+                .tabItem { Label("Séances", systemImage: "dumbbell.fill") }.tag("program")
+            V3Nav(path: path("progress"), open: open) { V3Progress(d: d, open: open, push: push) }
+                .tabItem { Label("Progrès", systemImage: "chart.bar.fill") }.tag("progress")
+            V3Nav(path: path("tools"), open: open) { V3Tools(open: open, push: push) }
+                .tabItem { Label("Outils", systemImage: "square.grid.2x2.fill") }.tag("tools")
+            V3Nav(path: path("me"), open: open) { V3Me(d: d, open: open, push: push) }
+                .tabItem { Label("Moi", systemImage: "person.fill") }.tag("me")
         }
         .overlay(alignment: .bottom) {
             if ui.session.active && view != "workout" {
@@ -84,6 +92,19 @@ struct V3Layer: View {
                 }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
                 .padding(.horizontal, 16).padding(.bottom, 92)
             }
+        }
+    }
+}
+
+/// Pile de navigation d'un onglet (pages natives poussées, retour par glissement).
+struct V3Nav<Root: View>: View {
+    @Binding var path: [V3Route]
+    let open: (String) -> Void
+    @ViewBuilder let root: Root
+    var body: some View {
+        NavigationStack(path: $path) {
+            root.toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: V3Route.self) { V3RouteView(route: $0, open: open) }
         }
     }
 }
@@ -140,6 +161,7 @@ struct V3Home: View {
     let d: V3
     let open: (String) -> Void
     let goTab: (String) -> Void
+    var push: (V3Route) -> Void = { _ in }
     @ObservedObject var ui = PhoneUI.shared
     private var dateText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM"; return f.string(from: Date())
@@ -148,7 +170,7 @@ struct V3Home: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 V3Title(title: "Aujourd'hui", caption: dateText,
-                        trailing: AnyView(V3RoundButton(symbol: "gearshape", size: 40) { open("settings:reglages") }))
+                        trailing: AnyView(V3RoundButton(symbol: "gearshape", size: 40) { push(.settings) }))
                 today
                 week
                 flame
@@ -274,6 +296,7 @@ struct V3Segment: View {
 struct V3Program: View {
     let d: V3
     let open: (String) -> Void
+    var push: (V3Route) -> Void = { _ in }
     @ObservedObject var ui = PhoneUI.shared
     @State private var seg = 0
     var body: some View {
@@ -289,7 +312,7 @@ struct V3Program: View {
                         ForEach(Array(d.templates.enumerated()), id: \.element.id) { i, t in
                             if i > 0 { V3Divider(inset: 84) }
                             HStack(spacing: 12) {
-                                Button { open("program:modeles"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ui.command("model", t.id, extra: ["action": "open"]) } } label: {
+                                Button { push(.model(t.id)) } label: {
                                     HStack(spacing: 12) {
                                         BodyPair(muscles: t.muscles, height: 42).frame(width: 56, height: 50)
                                             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
@@ -329,13 +352,14 @@ struct V3Program: View {
 struct V3Progress: View {
     let d: V3
     let open: (String) -> Void
+    var push: (V3Route) -> Void = { _ in }
     @State private var seg = 0
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 V3Title(title: "Progrès")
                 V3Segment(options: ["Journal", "Performances"], selected: Binding(get: { seg }, set: { v in
-                    if v == 1 { open("progress:chiffres") } else { seg = v }
+                    if v == 1 { push(.perf) } else { seg = v }
                 }))
                 VStack(alignment: .leading, spacing: 8) {
                     V3Header(d.progress.month.capitalized)
@@ -348,13 +372,13 @@ struct V3Progress: View {
                 }
                 volumeChart
                 V3Group {
-                    link("📅", "Calendrier", "progress:cal")
+                    nav("📅", "Calendrier", .calendar)
                     V3Divider(inset: 62)
                     link("🗓️", "Bilan du mois", "progress:month")
                     V3Divider(inset: 62)
-                    link("📈", "Par exercice", "progress:exos")
+                    nav("📈", "Performances", .perf)
                     V3Divider(inset: 62)
-                    link("🏅", "Succès", "succes")
+                    nav("🏅", "Succès", .succes)
                 }
                 if !d.progress.recent.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -374,6 +398,9 @@ struct V3Progress: View {
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
+    }
+    func nav(_ e: String, _ t: String, _ r: V3Route) -> some View {
+        Button { push(r) } label: { V3Row(leading: Text(e).font(.system(size: 22)).frame(width: 34), title: t) }.buttonStyle(V3PressStyle())
     }
     func link(_ e: String, _ t: String, _ target: String) -> some View {
         Button { open(target) } label: { V3Row(leading: Text(e).font(.system(size: 22)).frame(width: 34), title: t) }.buttonStyle(V3PressStyle())
@@ -406,6 +433,7 @@ struct V3Progress: View {
 
 struct V3Tools: View {
     let open: (String) -> Void
+    var push: (V3Route) -> Void = { _ in }
     let groups: [(String, [(String, String, String, String)])] = [
         ("Entraînement", [("🏋️", "Charge max", "Estimer mon maximum et mes charges", "tool:cm"),
                           ("⏱️", "Chronos", "Repos, minuteur et intervalles", "tool:chrono"),
@@ -424,7 +452,9 @@ struct V3Tools: View {
                         V3Group {
                             ForEach(Array(g.1.enumerated()), id: \.offset) { i, r in
                                 if i > 0 { V3Divider(inset: 62) }
-                                Button { open(r.3) } label: {
+                                Button {
+                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); default: open(r.3) }
+                                } label: {
                                     V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2)
                                 }.buttonStyle(V3PressStyle())
                             }
@@ -480,11 +510,11 @@ struct V3AthleteCard: View {
             back.opacity(flipped ? 1 : 0).rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
         }
         .frame(height: 208)
-        .compositingGroup()
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.black.opacity(0.35)).blur(radius: 18).offset(y: 14))
         .rotation3DEffect(.degrees(flipped ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
         .rotation3DEffect(.degrees(max(-25, min(25, rx))), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
         .rotation3DEffect(.degrees(max(-30, min(30, ry))), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-        .shadow(color: .black.opacity(0.5), radius: 22, y: 16)
         .gesture(
             DragGesture(minimumDistance: 4)
                 .onChanged { drag = $0.translation }
@@ -507,7 +537,6 @@ struct V3AthleteCard: View {
     var front: some View {
         ZStack(alignment: .topLeading) {
             LinearGradient(colors: [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22), Color(red: 0.85, green: 0.12, blue: 0.25)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image("LaunchLogo").resizable().scaledToFit().frame(width: 170).opacity(0.16).offset(x: 200, y: 70)
             HStack {
                 Rectangle().fill(.clear).frame(width: 70).background(
                     Canvas { ctx, size in
@@ -536,9 +565,9 @@ struct V3AthleteCard: View {
                 }
             }.padding(18).foregroundStyle(.white)
         }
+        .overlay(alignment: .bottomTrailing) { Image("LaunchLogo").resizable().scaledToFit().frame(width: 150).opacity(0.16).padding(.trailing, -28).padding(.bottom, -34) }
         .overlay(shine)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.25), lineWidth: 0.5))
     }
     var back: some View {
         ZStack(alignment: .topLeading) {
@@ -578,10 +607,11 @@ struct QRCodeView: View {
 struct V3Me: View {
     let d: V3
     let open: (String) -> Void
+    var push: (V3Route) -> Void = { _ in }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                V3Title(title: "Moi", trailing: AnyView(V3RoundButton(symbol: "gearshape", size: 40) { open("settings:reglages") }))
+                V3Title(title: "Moi", trailing: AnyView(V3RoundButton(symbol: "gearshape", size: 40) { push(.settings) }))
                 V3AthleteCard(d: d)
                 Text("Incline ton téléphone · touche la carte pour la retourner").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 8) {
@@ -589,17 +619,17 @@ struct V3Me: View {
                     HStack(spacing: 8) {
                         Button { open("me") } label: { Label("Mes photos", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity).frame(height: 44) }
                             .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                        Button { open("compare") } label: { Label("Comparer", systemImage: "rectangle.split.2x1").frame(maxWidth: .infinity).frame(height: 44) }
+                        Button { push(.compare) } label: { Label("Comparer", systemImage: "rectangle.split.2x1").frame(maxWidth: .infinity).frame(height: 44) }
                             .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
                     }.font(.subheadline.weight(.semibold))
                 }
                 weight
                 V3Group {
-                    Button { open("succes") } label: { V3Row(leading: Text("🏅").font(.system(size: 22)).frame(width: 34), title: "Succès", subtitle: "Ceux gagnés et ceux à débloquer") }.buttonStyle(V3PressStyle())
+                    Button { push(.succes) } label: { V3Row(leading: Text("🏅").font(.system(size: 22)).frame(width: 34), title: "Succès", subtitle: "Ceux gagnés et ceux à débloquer") }.buttonStyle(V3PressStyle())
                     V3Divider(inset: 62)
                     Button { open("me") } label: { V3Row(leading: Text("📏").font(.system(size: 22)).frame(width: 34), title: "Mensurations et pesées", subtitle: "Ajouter, corriger, historique") }.buttonStyle(V3PressStyle())
                     V3Divider(inset: 62)
-                    Button { open("settings:reglages") } label: { V3Row(leading: Text("⚙️").font(.system(size: 22)).frame(width: 34), title: "Réglages", subtitle: "Profil, compte, apparence") }.buttonStyle(V3PressStyle())
+                    Button { push(.settings) } label: { V3Row(leading: Text("⚙️").font(.system(size: 22)).frame(width: 34), title: "Réglages", subtitle: "Profil, compte, apparence") }.buttonStyle(V3PressStyle())
                 }
             }.padding(.horizontal, 16).padding(.bottom, 140)
         }

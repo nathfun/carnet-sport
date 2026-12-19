@@ -412,6 +412,9 @@ function monthReport() {
 }
 AFTER.progress=()=>{ if(tab==='body') window.AFTER.me(); };
 VIEWS.progressHome=()=>{tab='resume';exOpen=null;};
+window.V3_BADGES=()=>{ const st=stats(), S=C().S(), c=challenge();
+  return {list:window.BADGES2.map(b=>({id:b.id,f:b.f,t:+b.t||1,i:b.i,n:b.n,d:b.d||'',won:+(S.badges[b.id]||0),prog:Math.max(0,Math.min(1,+(b.prog?b.prog(st):0)||0))})),
+    ch:{n:c.n,month:c.month,left:c.left,v:+c.v||0,g:+c.g||1,u:c.u||'',done:!!c.done}}; };
 VIEWS.succes=()=>`<button class="section-back" data-act="goto" data-v="me">‹ Moi</button><h1>Succès</h1><p class="sub2">Ceux que tu as gagnés et ceux qui restent à débloquer. Touche un succès pour voir comment l'obtenir.</p>${vBadges()}`;
 VIEWS.journal = () => {
   const groups=[['resume','Journal',['history','cal','month']],['chiffres','Performances',['exos','badges']]];
