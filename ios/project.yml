@@ -146,7 +146,7 @@ targets:
       - WidgetShared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport.watchkitapp.complication
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport.watchkitapp.dial4c9a
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
     info:
