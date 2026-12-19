@@ -76,7 +76,10 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               origin.scheme == Self.appURL.scheme, origin.host == Self.appURL.host,
               origin.path == Self.appURL.path else { return }
         switch type {
+        case "media":
+            V3Store.shared.receiveMedia(body)
         case "screen":
+            V3Store.shared.receive((body["screen"] as? [String:Any])?["v3"])
             guard let raw=body["screen"], let data=try? JSONSerialization.data(withJSONObject:raw),
                   let d=try? JSONDecoder().decode(Dashboard.self,from:data) else { return }
             PhoneUI.shared.dashboard=d

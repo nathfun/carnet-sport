@@ -93,11 +93,74 @@ function dashboard() {
     guide:String(S.guides?.[current.id]||c.metaOf(current.id)?.tip||''),
     deload:current.sets.some(x=>x.deload),muscle:c.metaOf(current.id)?.m||''} : undefined;
   const page=undefined; // plus de conversion automatique : voir plus haut
-  return {page,models,journal,training,tab,previous,view:classic || !document.getElementById("sheet")?.hidden || document.querySelector('.endscreen') || d?.back || (view==='workout' && !d?.ex.length) ? 'classic' : view,
+  let v=undefined; try{ v=v3(); }catch(_){}
+  return {v3:v,page,models,journal,training,tab,previous,view:classic || !document.getElementById("sheet")?.hidden || document.querySelector('.endscreen') || d?.back || (view==='workout' && !d?.ex.length) ? 'classic' : view,
     week:window.weekCountNow?.()||0,goal:+S.set.goal||1,flame:c.streak?.().n||0,
     volume:Math.round(S.log.filter(l=>l.start>=+start).reduce((a,l)=>a+(+l.vol||0),0)),
     agenda,recent,planned:agenda.find(x=>x.today)?.sid||'',bpm:d?.pulse?.at(-1)?.[0]>Date.now()-30000?d.pulse.at(-1)[1]:0,
     kcal:d?.activeKcal||0,pr:current?.sets.some(s=>s.pr)||false};
+}
+/* ===== V3 : données des écrans natifs (SwiftUI). Les écrans natifs lisent tout ici ; ce qui n'est pas
+   encore natif s'ouvre dans la vue web. ===== */
+const DAYMS=864e5, dShort=t=>new Date(t).toLocaleDateString('fr-FR',{weekday:'short'}).replace('.','');
+const kindOf=l=>l.kind==='run'?'run':l.kind==='bike'?'bike':'gym';
+function musclesOf(p){ const c=C(); return [...new Set((p.ex||[]).map(e=>c.metaOf(e.id)?.m).filter(Boolean))]; }
+function tplInfo(p){
+  return {id:String(p.id),name:p.name||'Sans titre',count:p.ex.length,
+    minutes:Math.round(p.ex.reduce((n,e)=>n+(+e.sets||3)*(45+(+e.rest||60)),0)/60),
+    muscles:musclesOf(p)};
+}
+function v3(){
+  const c=C(), S=c.S(), d=S.draft, now=Date.now(), SY=window.SYNC, u=SY?.on?.()?(SY.cfg().user||{}):{};
+  const mon=new Date(); mon.setDate(mon.getDate()-(mon.getDay()+6)%7); mon.setHours(0,0,0,0);
+  const logs=S.log.filter(l=>!l.hide||l.src==='indoor');
+  const week=[...Array(7)].map((_,i)=>{const a=+mon+i*DAYMS,b=a+DAYMS; const did=logs.some(l=>l.start>=a&&l.start<b);
+    return did?1:(now>=a&&now<b?2:0);});
+  const wk=logs.filter(l=>l.start>=+mon);
+  const plannedSid=(window.VIEWS.plannedToday?.()||[]).find(p=>p.kind==='muscu')?.sid;
+  const planned=S.program.find(p=>p.id===plannedSid);
+  const upcoming=[]; for(let i=1;i<10&&upcoming.length<3;i++){const day=new Date(); day.setDate(day.getDate()+i); day.setHours(0,0,0,0);
+    for(const p of window.VIEWS.plansAll(+day)){const t=p.kind==='muscu'?S.program.find(x=>x.id===p.sid):null;
+      upcoming.push({day:dShort(+day),name:t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance'),kind:p.kind==='muscu'?'gym':p.kind,
+        sid:t?String(t.id):'',sub:t?`${t.ex.length} exercices`:(p.note||'')});}}
+  const m0=new Date(); m0.setDate(1); m0.setHours(0,0,0,0); const ml=logs.filter(l=>l.start>=+m0);
+  const weekly=[...Array(8)].map((_,i)=>{const a=+mon-(7-i)*7*DAYMS,b=a+7*DAYMS;
+    return Math.round(logs.filter(l=>l.start>=a&&l.start<b).reduce((n,l)=>n+(+l.vol||0),0));});
+  const recent=[...logs].sort((a,b)=>b.start-a.start).slice(0,8).map(l=>({id:String(l.id),name:l.name||'Séance',kind:kindOf(l),at:+l.start,
+    sub:kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg${l.prs?.length?' · '+l.prs.length+' record'+(l.prs.length>1?'s':''):''}`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km`}));
+  const ws=(S.body.weights||[]).filter(w=>w.t>now-120*DAYMS).map(w=>({t:+w.t,kg:+w.kg}));
+  const allW=S.body.weights||[], first=allW[0]?.kg, last=allW.at(-1)?.kg;
+  const out={
+    user:{name:u.name||u.u||'Moi',handle:u.u||'',since:S.log.length?+[...S.log].sort((a,b)=>a.start-b.start)[0].start:now},
+    home:{planned:planned?tplInfo(planned):null,week,flame:c.streak?.().n||0,sessions:window.weekCountNow?.()||0,goal:+S.set.goal||1,
+      runKm:Math.round(wk.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,
+      volume:Math.round(wk.reduce((n,l)=>n+(+l.vol||0),0)),upcoming},
+    templates:S.program.filter(p=>p.ex?.length&&p.kind!=='pr').map(tplInfo),
+    progress:{month:new Date().toLocaleDateString('fr-FR',{month:'long'}),gym:ml.filter(l=>kindOf(l)==='gym').length,
+      run:Math.round(ml.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,
+      bike:Math.round(ml.filter(l=>l.kind==='bike').reduce((n,l)=>n+(+l.km||0),0)),
+      minutes:Math.round(ml.reduce((n,l)=>n+((l.end||l.start)-l.start)/6e4,0)),weekly,recent},
+    me:{sessions:logs.length,records:logs.filter(l=>l.start>=+m0).reduce((n,l)=>n+(l.prs?.length||0),0),weights:ws,
+      weight:last||0,delta:first&&last?Math.round((last-first)*10)/10:0}
+  };
+  if(d&&d.ex?.length){
+    const e=d.ex[d.cur], hist=c.lastSets(e.id)?.filter(x=>x.t!=='e');
+    out.workout={id:String(d.id),index:d.cur,total:d.ex.length,name:d.name||'Séance',start:+d.start,
+      ex:{id:String(e.id),n:e.n,muscles:[c.metaOf(e.id)?.m].filter(Boolean),reps:String(e.reps||''),rest:+e.rest||90,
+        superset:e.ss?(d.ex[d.cur+1]?.n||d.ex[d.cur-1]?.n||''):'',tech:e.tech||[],hint:e.prog||e.stag||''},
+      sets:e.sets.map(s=>({t:s.t||'',kg:String(s.kg??''),r:String(parseInt(s.r||s.hint||e.reps)||''),ok:!!s.ok,pr:!!s.pr,
+        drops:(s.drops||[]).map(x=>({kg:String(x.kg??''),r:String(x.r??'')}))})),
+      previous:hist?.map(x=>(x.kg?Number(x.kg).toLocaleString('fr-FR')+' × ':'')+x.r).join(' · ')||'',
+      next:d.ex[d.cur+1]?.n||'', plan:d.ex.map(x=>({n:x.n,done:x.sets.filter(z=>z.ok).length,count:x.sets.length,ss:!!x.ss})),
+      note:d.note||''};
+  }
+  return out;
+}
+let mediaSent='';
+async function sendMedia(id){
+  try{ await C().media.ready(); const list=await C().media.list(id); const m=list[0]; if(!m){post('media',{id,data:''});return;}
+    const r=new FileReader(); r.onload=()=>post('media',{id,type:String(m.type||''),data:String(r.result)}); r.readAsDataURL(m.blob);
+  }catch(_){post('media',{id,data:''});}
 }
 function refreshScreen() {
   if (!on || !C() || !window.VIEWS?.plannedToday) return;
@@ -183,6 +246,15 @@ function command(m) {
   }
   if (m.op==='classic') { classic=true; refreshScreen(); return; }
   classic=false;
+  if(m.op==='open'){ const [k,v]=String(m.value).split(':'); const V=window.VIEWS;
+    if(k==='tool') press({act:'tool',k:v});
+    else if(k==='program'){ V.seancesSub(v||'modeles'); V.modelsOpen?.(null); c.go('program'); }
+    else if(k==='progress'){ c.openSection('progress'); if(v) setTimeout(()=>document.querySelector(`[data-jr=tab][data-v="${CSS.escape(v)}"]`)?.click(),0); }
+    else if(k==='settings'){ V.settingsGoto(v||'reglages'); c.go('settings'); }
+    else if(['me','compare','succes','tools','home'].includes(k)) c.openSection(k);
+    sync(); return; }
+  if(m.op==='media'){ sendMedia(String(m.value)); return; }
+  if(m.op==='goex' && d && Number.isInteger(+m.value) && +m.value>=0 && +m.value<d.ex.length){ d.cur=+m.value; c.save(); c.render(); sync(); return; }
   if (m.op==='start') {
     const p=S.program.find(x=>String(x.id)===m.value);
     if (p && !d) c.start(p.id); else if(d) c.go('workout');

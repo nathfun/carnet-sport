@@ -93,13 +93,17 @@ struct PhoneRoot: View {
     // Accueil, Séances et Progrès en SwiftUI : désactivés tant qu'ils ne sont pas refaits d'après les maquettes Verre.
     @AppStorage("nativeScreens") private var natives=false
     @State private var splash=true
+    @AppStorage("v3") private var v3=true
+    @ObservedObject private var store = V3Store.shared
+    private var useV3: Bool { v3 && store.data != nil && model.dashboard?.login == nil }
     private var accent: Color { Color(red:1,green:0.416,blue:0.239) }
     private var base: Color { Color(red:0.29,green:0.13,blue:0.086) }
     private var backdrop: LinearGradient { LinearGradient(colors:[base,Color(red:0.055,green:0.047,blue:0.07),Color(red:0.055,green:0.047,blue:0.07)],startPoint:.topTrailing,endPoint:.bottomLeading) }
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
-            if let d = model.dashboard, (natives && d.view == "home") || d.login != nil || d.page != nil || (natives && d.view=="program" && d.models != nil) || (natives && d.view=="progress" && d.journal != nil) || (d.view == "workout" && model.session.current != nil && (compact || board || model.session.indoor)) {
+            if useV3 { V3Layer() }
+            else if let d = model.dashboard, (natives && d.view == "home") || d.login != nil || d.page != nil || (natives && d.view=="program" && d.models != nil) || (natives && d.view=="progress" && d.journal != nil) || (d.view == "workout" && model.session.current != nil && (compact || board || model.session.indoor)) {
                 ZStack {
                     backdrop.ignoresSafeArea()
                     if d.view == "home" { home(d) }
@@ -133,7 +137,7 @@ struct PhoneRoot: View {
             }
         }
         .overlay(alignment:.bottom) {
-            if let d = model.dashboard, d.view == "home" || d.tab != nil {
+            if !useV3, let d = model.dashboard, d.view == "home" || d.tab != nil {
                 navigation.environment(\.colorScheme,.dark)
             }
         }

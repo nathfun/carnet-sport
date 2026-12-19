@@ -19,6 +19,7 @@ struct TrainingShortcuts: AppShortcutsProvider {
 }
 
 struct Connections: View {
+    @AppStorage("v3") private var v3=true
     @Binding var theme: Int
     let accent: Color
     let backdrop: LinearGradient
@@ -41,6 +42,7 @@ struct Connections: View {
             List {
                 Section {
                     Button { routine=true } label: { Label("Configurer ma semaine",systemImage:"calendar") }
+                    Toggle("Nouvelle interface native (V3)",isOn:$v3)
                     Toggle("Mode salle simplifié",isOn:$compact)
                 } header: { Text("Entraînement") } footer: {
                     Text(compact ? "Une série à la fois, en grand. Désactive pour retrouver le tableau complet." : "Tableau complet : démonstrations, historique, techniques et supersets.").font(.footnote).foregroundStyle(.secondary)
