@@ -11,10 +11,10 @@ struct V3: Decodable {
         let day, name, kind, sid, sub: String
         var pid: String?; var at: Double?; var note: String?; var moment: String?; var `repeat`: Bool?; var days: [Int]?; var done: Bool?
         var id: String { day + name + (pid ?? "") }
-        var plan: PlanItem? { pid.map { PlanItem(pid: $0, at: at ?? 0, name: name, kind: kind, sid: sid, sub: sub, note: note ?? "", moment: moment ?? "", repeat: self.repeat ?? false, days: days ?? [], done: done ?? false) } }
+        var plan: Slot? { pid.map { Slot(pid: $0, at: at ?? 0, name: name, kind: kind, sid: sid, sub: sub, note: note ?? "", moment: moment ?? "", repeat: self.repeat ?? false, days: days ?? [], done: done ?? false) } }
     }
     /// Une séance planifiée dans l'agenda.
-    struct PlanItem: Decodable, Identifiable, Hashable {
+    struct Slot: Decodable, Identifiable, Hashable {
         let pid: String; let at: Double; let name, kind, sid, sub, note, moment: String; let `repeat`: Bool; let days: [Int]; let done: Bool
         var id: String { pid + "-\(Int(at))" }
     }
@@ -26,7 +26,7 @@ struct V3: Decodable {
         var volume = 0
         var upcoming: [Upcoming] = []
         var done: [Done]?
-        var todayPlans: [PlanItem]?
+        var todayPlans: [Slot]?
     }
     struct Done: Decodable, Identifiable { let id, name, kind: String; let at: Double; let min: Int; let km, sec: Double; let vol, prs: Int; let elev: Double }
     struct Entry: Decodable, Identifiable { let id, name, kind, sub: String; let at: Double }
@@ -86,7 +86,7 @@ struct V3: Decodable {
         var stag: String?
     }
     // Pages supplémentaires
-    struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = []; var i: [String]?; var s: [String]?; var pp: [PlanItem]? }
+    struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = []; var i: [String]?; var s: [String]?; var pp: [Slot]? }
     struct Rec: Decodable, Identifiable { let id, n: String; let kg: Double; let r: Int; let e1: Double; let eq: String }
     struct Month: Decodable, Identifiable { let m: String; let t: Double; var id: String { m } }
     struct ExPerf: Decodable, Identifiable { let id, n, rec: String; let hist: [Double] }

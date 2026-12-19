@@ -9,7 +9,7 @@ private let dayNames = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vend
 
 /// Ce qui est prévu un jour donné : muscu (commencer, modifier) ou course et vélo (Strava, marquer comme faite).
 struct V3PlanSheet: View {
-    let item: V3.PlanItem
+    let item: V3.Slot
     var edit: ((String) -> Void)? = nil
     @ObservedObject var store = V3Store.shared
     @ObservedObject var ui = PhoneUI.shared

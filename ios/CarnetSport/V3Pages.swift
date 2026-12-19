@@ -89,7 +89,7 @@ struct V3CalendarBody: View {
     var goPerf: ((Int) -> Void)? = nil
     var push: ((V3Route) -> Void)? = nil
     @State private var detailID: IDBox?
-    @State private var planSel: V3.PlanItem?
+    @State private var planSel: V3.Slot?
     @State private var planNew = false
     @State private var month = Date()
     @State private var selected = Date()

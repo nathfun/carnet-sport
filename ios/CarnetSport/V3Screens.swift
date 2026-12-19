@@ -231,7 +231,7 @@ struct V3Home: View {
     var goCal: () -> Void = {}
     @ObservedObject var ui = PhoneUI.shared
     @State private var detail: IDBox?
-    @State private var planSel: V3.PlanItem?
+    @State private var planSel: V3.Slot?
     private var dateText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM"; return f.string(from: Date())
     }
