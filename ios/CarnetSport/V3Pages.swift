@@ -402,7 +402,6 @@ struct V3SettingsPage: View {
         }.buttonStyle(V3PressStyle())
     }
     var body: some View {
-        let s = d.settings
         V3Page(title: "Réglages") {
             NavigationLink(value: V3Route.account) {
                 HStack(spacing: 14) {
