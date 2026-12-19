@@ -17,7 +17,7 @@ private struct V3StepRow: View {
     }
 }
 
-private struct V3Pills: View {
+struct V3Pills: View {
     let options: [(String, String)]
     let selected: String
     let pick: (String) -> Void
@@ -96,8 +96,7 @@ struct V3AccountPage: View {
         VStack(alignment: .leading, spacing: 12) {
             if a.on {
                 HStack(spacing: 14) {
-                    Text(String((a.name.isEmpty ? a.u : a.name).prefix(1)).uppercased()).font(.system(size: 24, weight: .bold)).foregroundStyle(.white).frame(width: 56, height: 56)
-                        .background(V3C.accentGradient, in: Circle())
+                    V3AvatarEditor(name: a.name.isEmpty ? a.u : a.name, size: 72)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.name.isEmpty ? a.u : a.name).font(.title3.weight(.semibold))
                         Text("@\(a.u)\(a.admin ? " · administrateur" : "")").font(.subheadline).foregroundStyle(.secondary)
@@ -161,11 +160,12 @@ struct V3AccountPage: View {
             V3Pills(options: [("6", "6 semaines"), ("7", "7 semaines"), ("8", "8 semaines")], selected: "\(a.deload)") { act("deload" + $0) }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
         // reste
+        V3Header("Sauvegarde et import")
+        V3BackupSection()
         V3Header("Calendrier et aide")
         V3Group {
             V3ActionRow(icon: "calendar.badge.plus", title: "Exporter mes séances (.ics)") { act("ics") }; V3Divider(inset: 58)
-            V3ActionRow(icon: "book", title: "Revoir le guide de l'app") { open("acct:guide") }; V3Divider(inset: 58)
-            V3ActionRow(icon: "externaldrive", title: "Sauvegarde et import") { open("settings:reglages") }
+            V3ActionRow(icon: "book", title: "Revoir le guide de l'app") { open("acct:guide") }
         }
         if a.on {
             V3Group { V3ActionRow(icon: "rectangle.portrait.and.arrow.right", title: "Me déconnecter de cet appareil", tint: .red) { confirmLogout = true } }

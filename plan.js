@@ -177,6 +177,27 @@ const $ = s => document.querySelector(s);
 VIEWS.planNew = sid => newSheet(day0(Date.now()), sid);
 VIEWS.nextPlanned = () => { for (let k = 0; k < 14; k++) { const t = addD(day0(Date.now()), k), ps = plansOn(t).filter(p => !isDone(p, t)); if (ps.length) return { label: (k === 0 ? "Aujourd'hui" : k === 1 ? 'Demain' : fDay(t)) + ' · ' + (MOM[ps[0].moment] || '').toLowerCase(), name: planName(ps[0]) }; } return null; };
 VIEWS.plansAll = t => plansOn(day0(t));
+VIEWS.planDone = (p, t) => isDone(p, day0(t));
+/* Pour l'app native : créer, retirer, sauter ou marquer une séance planifiée. */
+VIEWS.planOps = {
+  create(o) {
+    const S = C().S(), kind = ['muscu', 'run', 'bike'].includes(o.kind) ? o.kind : 'muscu', days = (o.days || []).map(Number).filter(x => x >= 0 && x <= 6);
+    const repeat = o.repeat === 'week' ? 'week' : 'once', moment = MOM[o.moment] ? o.moment : 'apm', name = String(o.name || '').trim().slice(0, 140);
+    let date = day0(+o.date || Date.now()); if (repeat === 'week' && !days.length) return null;
+    let sid = '';
+    if (kind === 'muscu') {
+      const from = String(o.sid || '');
+      if (from && tpl(from) && !name) sid = from;
+      else { const base = from && tpl(from) ? JSON.parse(JSON.stringify(tpl(from))) : { ex: [] }; sid = 's_' + Date.now().toString(36); S.program.push({ ...base, id: sid, name: name || (from ? base.name + ' (copie)' : 'Musculation · ' + MOM[moment].toLowerCase()), sub: base.sub || '', kind: '' }); }
+    }
+    const p = { id: 'p_' + Date.now().toString(36), kind, sid, name: kind !== 'muscu' ? (name || KIND[kind]) : '', note: String(o.note || '').trim().slice(0, 400), days: days.length ? days : [new Date(date).getDay()], repeat, date: iso(date), moment, from: day0(repeat === 'week' ? Date.now() : date) };
+    plans().push(p); C().save(); return p;
+  },
+  del(id) { const S = C().S(); S.plans = plans().filter(x => x.id !== id); C().save(); },
+  skip(id, t) { const p = plans().find(x => x.id === id); if (!p) return; p.skip = [...(p.skip || []), iso(t)]; C().save(); },
+  done(id, t) { const S = C().S(), p = plans().find(x => x.id === id); if (!p) return; const at = day0(t) + 18 * 36e5; S.log.push({ id: 'c_' + Date.now().toString(36), kind: p.kind, name: planName(p), start: at, end: at + 3600e3, ex: [], vol: 0 }); C().save(); },
+  name: p => planName(p), MOM, KIND,
+};
 VIEWS.plansOn = t => { t = day0(t); return plansOn(t).filter(p => !isDone(p, t)).map(p => planName(p)); };
 VIEWS.plannedToday = () => { const t = day0(Date.now()); return plansOn(t).filter(p => !isDone(p, t)); };
 VIEWS.selectPlan = (pid, date) => { sel = { date, pid }; sub = 'cal'; };

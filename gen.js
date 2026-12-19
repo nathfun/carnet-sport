@@ -127,19 +127,19 @@ function preview() {
 }
 const sortedDays = () => G.days.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 function nextStart() { const d = new Date(); d.setHours(0, 0, 0, 0); const dow = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dow + (dow > 2 ? 7 : 0)); return d; }
-function apply(mode) {
+function apply(mode, withPlan = document.getElementById('gnplan')?.checked) {
   const S = C().S(); S.plans = S.plans || [];
   if (G.kind === 'gym') {
     const sess = out.map(({ day, ...s }) => s);
     if (mode === 'replace') { S.plans = S.plans.filter(p => p.kind !== 'muscu'); S.program = sess; S.set.prSession = false; } else S.program.push(...sess);
-    if (document.getElementById('gnplan')?.checked) out.forEach((s, i) => S.plans.push({ id: 'p_' + s.id, kind: 'muscu', sid: s.id, name: '', days: [s.day], repeat: 'week', moment: 'apm', from: Date.now() }));
+    if (withPlan) out.forEach((s, i) => S.plans.push({ id: 'p_' + s.id, kind: 'muscu', sid: s.id, name: '', days: [s.day], repeat: 'week', moment: 'apm', from: Date.now() }));
   } else {
     const kind = G.kind; S.plans = S.plans.filter(p => p.gen !== kind);
     const mon = nextStart(), days = sortedDays();
     out.forEach((w, wi) => w.forEach((s, k) => { const d = days[k % days.length], t = new Date(mon); t.setDate(t.getDate() + wi * 7 + ORDER.indexOf(d)); if (t.getTime() < new Date().setHours(0, 0, 0, 0)) return; S.plans.push({ id: 'p_' + kind + wi + '_' + k + Date.now().toString(36), kind, sid: '', name: s.slice(0, 90), days: [d], repeat: 'once', date: iso(t), moment: kind === 'run' ? 'soir' : 'matin', gen: kind }); }));
   }
   S.set.genDone = true; C().save(); G = null; out = null;
-  C().toast('Programme ajouté ✨'); C().go(kindDest());
+  C().toast('Programme ajouté ✨'); if (!window.__genNative) C().go(kindDest());
 }
 let lastKind = 'gym'; const kindDest = () => 'program';
 document.addEventListener('click', e => {
@@ -159,6 +159,20 @@ document.addEventListener('click', e => {
 /* ---------- accueil : bien démarrer ---------- */
 window.GEN = {
   start,
+  /* L'app native pose les mêmes questions puis appelle ces trois fonctions. */
+  native: {
+    def() { const ks = ['gym', 'run', 'bike'].filter(k => window.PROFILE.has(k)); return { sports: ks, def: DEF, goal: window.PROFILE.goalTxt?.() || '', ref: !!paceRef(), prio: Object.keys(PRIO), first: +nextStart() }; },
+    gen(o) {
+      const kind = ['gym', 'run', 'bike'].includes(o.kind) ? o.kind : 'gym';
+      G = { kind, ...JSON.parse(JSON.stringify(DEF[kind])) };
+      for (const k of Object.keys(DEF[kind])) if (o[k] != null) G[k] = o[k];
+      G.days = (G.days || []).map(Number); G.days = sortedDays();
+      out = kind === 'gym' ? genGym(G) : kind === 'run' ? genRun(G) : genBike(G);
+      if (kind === 'gym') return { kind, days: G.days, sess: out.map(s => ({ name: String(s.name), sub: String(s.sub || ''), day: +s.day, ex: s.ex.map(e => ({ n: String(e.n), sets: +e.sets || 0, reps: String(e.reps || ''), rest: +e.rest || 0 })) })) };
+      const days = sortedDays(); return { kind, days, first: +nextStart(), weeks: out.map(w => w.map((s, k) => ({ d: days[k % days.length], t: String(s) }))) };
+    },
+    apply(mode, plan) { if (!out) return; window.__genNative = true; try { apply(mode, plan); } finally { window.__genNative = false; } },
+  },
   starter() {
     const S = C().S(); if (S.set.starterOff) return '';
     const steps = [['guide', '📖', 'Faire le tour de l\'app', '2 minutes pour tout comprendre', !!S.set.guideSeen, 'data-act="goto" data-v="guide"'],

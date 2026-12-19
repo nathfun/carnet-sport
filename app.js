@@ -731,12 +731,11 @@ document.addEventListener('click', async ev => {
     case 'ask': { const q = ($('#cq').value || '').trim() || QUICK[0]; const p = coachPrompt(q); try { await navigator.clipboard.writeText(p); } catch (e) { } const l = document.createElement('a'); l.href = 'https://claude.ai/new?q=' + encodeURIComponent(p.slice(0, 6000)); l.target = '_blank'; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove(); break; }
     case 'copyctx': { const p = coachPrompt(($('#cq').value || '').trim() || '(écris ta question ici)'); try { await navigator.clipboard.writeText(p); toast('Résumé copié : colle-le dans Claude'); } catch (e) { sheet(`<h2>Ton résumé</h2><p class="tiny">Sélectionne le texte et copie-le.</p><textarea rows="12" readonly>${esc(p)}</textarea><button class="wide" style="margin-top:8px" data-close>Fermer</button>`); } break; }
     case 'saveset': { const v = $('#spurl').value.trim(); if (v && !/^https:\/\/(open\.)?spotify\.com\//.test(v) && !/^https:\/\/spotify\.link\//.test(v)) { toast('Colle un lien Spotify (https://open.spotify.com/…)'); break; } S.set.spotify = v; S.set.goal = +$('#goal').value; S.set.exRest = +$('#exrest').value; save(); render(); toast('Réglages enregistrés'); break; }
-    case 'export': { b.disabled = true; b.textContent = 'Préparation…'; const withMedia = $('#expmedia')?.checked; let media = [];
-      if (withMedia) { await idbReady; media = await new Promise(res => { if (!idb) return res([]); const q = idb.transaction('media').objectStore('media').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); media = await Promise.all(media.map(m => new Promise(r => { const fr = new FileReader(); fr.onload = () => r({ ex: m.ex, type: m.type, size: m.blob.size, t: m.t, data: fr.result }); fr.onerror = () => r(null); fr.readAsDataURL(m.blob); }))); media = media.filter(Boolean); }
-      const blob = new Blob([JSON.stringify({ app: 'carnet-sport', v: 2, at: Date.now(), program: S.program, lib: S.lib, log: S.log, badges: S.badges, best: S.best, set: S.set, guides: S.guides, cal: S.cal, media })], { type: 'application/json' });
+    case 'export': { b.disabled = true; b.textContent = 'Préparation…'; const withMedia = $('#expmedia')?.checked; const { text, count } = await backupText(withMedia);
+      const blob = new Blob([text], { type: 'application/json' });
       const name = 'carnet-sport-' + new Date().toISOString().slice(0, 10) + '.json', file = new File([blob], name, { type: 'application/json' });
       try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Carnet sport' }); } else throw 0; } catch (e) { if (e && e.name === 'AbortError') { b.disabled = false; b.textContent = 'Exporter mes données'; break; } const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); l.remove(); }
-      b.disabled = false; b.textContent = 'Exporter mes données'; toast(media.length ? `Exporté avec ${media.length} photo(s)/vidéo(s)` : 'Fichier exporté'); break; }
+      b.disabled = false; b.textContent = 'Exporter mes données'; toast(count ? `Exporté avec ${count} photo(s)/vidéo(s)` : 'Fichier exporté'); break; }
   }
 });
 document.addEventListener('change', ev => { const t = ev.target; if (!t.dataset || !t.dataset.prof) return; const k = t.dataset.prof, v = t.value.trim();
@@ -760,11 +759,7 @@ document.addEventListener('change', async ev => {
   if (t.dataset.add && t.files.length) { await idbReady; for (const f of t.files) { if (f.size > 200e6) { toast('Vidéo trop lourde (max 200 Mo)'); continue; } await mediaTx(st => st.add({ ex: t.dataset.add, blob: f, type: f.type || '' })); } fillMedia(t.dataset.add); fillGymMedia(t.dataset.add); toast('Ajouté à cet exercice'); }
   else if (t.dataset.act === 'chartsel') { chartId = t.value; drawChart(); }
   else if (t.id === 'impf' && t.files[0]) {
-    try { const v = JSON.parse(await t.files[0].text()); if (v.app !== 'carnet-sport' || !Array.isArray(v.log)) throw 0;
-      const have = new Set(S.log.map(s => s.id)); for (const s of v.log) if (s && s.id && !have.has(s.id)) S.log.push(s); S.log.sort((a, b) => a.start - b.start);
-      if (Array.isArray(v.program) && v.program.length) S.program = v.program; if (Array.isArray(v.lib)) S.lib = v.lib; S.badges = { ...v.badges, ...S.badges }; S.best = Math.max(S.best || 0, v.best || 0); if (v.set) S.set = { ...S.set, ...v.set }; if (v.guides) S.guides = { ...S.guides, ...v.guides }; if (v.cal && !S.cal) S.cal = v.cal;
-      if (Array.isArray(v.media) && v.media.length) { await idbReady; const have = await new Promise(res => { if (!idb) return res([]); const q = idb.transaction('media').objectStore('media').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); let n = 0; for (const m of v.media) { if (!m || typeof m.data !== 'string' || !m.data.startsWith('data:') || have.some(h => h.ex === m.ex && h.blob.size === m.size)) continue; const blob = await (await fetch(m.data)).blob(); await mediaTx(st => st.add({ ex: String(m.ex), blob, type: String(m.type || blob.type), ...(m.t ? { t: +m.t } : {}) })); n++; } if (n) toast(n + ' photo(s)/vidéo(s) importée(s)'); }
-      refreshRec(); save(); closeSheet(); render(); toast('Données importées'); } catch (e) { toast("Ce fichier n'est pas une sauvegarde Carnet sport"); }
+    try { const n = await restoreText(await t.files[0].text()); if (n) toast(n + ' photo(s)/vidéo(s) importée(s)'); closeSheet(); render(); toast('Données importées'); } catch (e) { toast("Ce fichier n'est pas une sauvegarde Carnet sport"); }
   }
 });
 document.addEventListener('toggle', ev => { const d = ev.target; if (d.open && d.dataset && d.dataset.mfor) fillMedia(d.dataset.mfor); }, true);
@@ -777,7 +772,25 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; if (!S.draft) location.reload(); else toast("Nouvelle version prête : elle s'appliquera à la prochaine ouverture"); });
 }
 
-window.CARNET = { S: () => S, coachPrompt: q => coachPrompt(q), QUICK: () => QUICK, save, render, go, openSection, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak, discardDraft };
+/* ---------- sauvegarde : fichier JSON avec, au choix, les photos et vidéos ---------- */
+async function backupText(withMedia) {
+  let media = [];
+  if (withMedia) { await idbReady; media = await new Promise(res => { if (!idb) return res([]); const q = idb.transaction('media').objectStore('media').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); media = await Promise.all(media.filter(m => !String(m.ex).startsWith('act:')).map(m => new Promise(r => { const fr = new FileReader(); fr.onload = () => r({ ex: m.ex, type: m.type, size: m.blob.size, t: m.t, data: fr.result }); fr.onerror = () => r(null); fr.readAsDataURL(m.blob); }))); media = media.filter(Boolean); }
+  return { text: JSON.stringify({ app: 'carnet-sport', v: 2, at: Date.now(), program: S.program, lib: S.lib, log: S.log, badges: S.badges, best: S.best, set: S.set, guides: S.guides, cal: S.cal, body: S.body, plans: S.plans, tools: S.tools, media }), count: media.length };
+}
+async function restoreText(txt) {
+  const v = JSON.parse(txt); if (v.app !== 'carnet-sport' || !Array.isArray(v.log)) throw new Error('format');
+  const have = new Set(S.log.map(s => s.id)); for (const s of v.log) if (s && s.id && !have.has(s.id)) S.log.push(s); S.log.sort((a, b) => a.start - b.start);
+  if (Array.isArray(v.program) && v.program.length) S.program = v.program; if (Array.isArray(v.lib)) S.lib = v.lib; S.badges = { ...v.badges, ...S.badges }; S.best = Math.max(S.best || 0, v.best || 0); if (v.set) S.set = { ...S.set, ...v.set }; if (v.guides) S.guides = { ...S.guides, ...v.guides }; if (v.cal && !S.cal) S.cal = v.cal;
+  if (v.body) { const ws = new Map((S.body.weights || []).map(w => [new Date(w.t).toDateString(), w])); for (const w of v.body.weights || []) if (!ws.has(new Date(w.t).toDateString())) ws.set(new Date(w.t).toDateString(), w); S.body.weights = [...ws.values()].sort((a, b) => a.t - b.t);
+    const ms = new Map((S.body.meas || []).map(w => [new Date(w.t).toDateString(), w])); for (const w of v.body.meas || []) if (!ms.has(new Date(w.t).toDateString())) ms.set(new Date(w.t).toDateString(), w); S.body.meas = [...ms.values()].sort((a, b) => a.t - b.t);
+    for (const k of ['h', 'birth']) if (v.body[k] && !S.body[k]) S.body[k] = v.body[k]; }
+  if (Array.isArray(v.plans) && !(S.plans || []).length) S.plans = v.plans; if (v.tools && !S.tools) S.tools = v.tools;
+  let n = 0;
+  if (Array.isArray(v.media) && v.media.length) { await idbReady; const hv = await new Promise(res => { if (!idb) return res([]); const q = idb.transaction('media').objectStore('media').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); for (const m of v.media) { if (!m || typeof m.data !== 'string' || !m.data.startsWith('data:') || hv.some(h => h.ex === m.ex && h.blob.size === m.size)) continue; const blob = await (await fetch(m.data)).blob(); await mediaTx(st => st.add({ ex: String(m.ex), blob, type: String(m.type || blob.type), ...(m.t ? { t: +m.t } : {}) })); n++; } }
+  refreshRec(); save(); return n;
+}
+window.CARNET = { S: () => S, backupText, restoreText, coachPrompt: q => coachPrompt(q), QUICK: () => QUICK, save, render, go, openSection, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak, discardDraft };
 window.CARNET_fillMedia = fillMedia;
 window.CARNET.media = { ready: () => idbReady, list: mediaFor, tx: mediaTx };
 if (!['home', 'workout', 'program', 'progress', 'tools', 'me', 'lib', 'exo', 'progs', 'ana', 'social', 'gen', 'guide'].includes(view)) view = 'home';

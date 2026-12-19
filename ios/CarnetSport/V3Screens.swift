@@ -231,6 +231,7 @@ struct V3Home: View {
     var goCal: () -> Void = {}
     @ObservedObject var ui = PhoneUI.shared
     @State private var detail: IDBox?
+    @State private var planSel: V3.PlanItem?
     private var dateText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM"; return f.string(from: Date())
     }
@@ -253,7 +254,7 @@ struct V3Home: View {
                         V3Group {
                             ForEach(Array(d.home.upcoming.enumerated()), id: \.offset) { i, u in
                                 if i > 0 { V3Divider() }
-                                Button { if u.sid.isEmpty { open("program:cal") } else { ui.command("start", u.sid) } } label: {
+                                Button { if let p = u.plan { UISelectionFeedbackGenerator().selectionChanged(); planSel = p } else if !u.sid.isEmpty { ui.command("start", u.sid) } else { goCal() } } label: {
                                     V3Row(leading: Text(Fmt.emoji(u.kind)).font(.system(size: 24)).frame(width: 34),
                                           title: u.name, subtitle: u.sub, trailing: u.day.capitalized + ".")
                                 }.buttonStyle(V3PressStyle())
@@ -266,6 +267,7 @@ struct V3Home: View {
         .scrollIndicators(.hidden)
         .background(V3Background())
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
+        .sheet(item: $planSel) { p in V3PlanSheet(item: p, edit: { id in push(.modelEdit(id)) }) }
     }
 
     /// Dernière activité du jour : ses chiffres, et le détail au toucher.
@@ -329,6 +331,19 @@ struct V3Home: View {
                 Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); ui.command("start", p.id) } label: {
                     Label("Commencer", systemImage: "play.fill")
                 }.buttonStyle(V3PrimaryStyle(height: 50)).padding(.top, 12)
+            } else if let p = d.home.todayPlans?.first(where: { !$0.done && $0.kind != "gym" }) {
+                Button { UISelectionFeedbackGenerator().selectionChanged(); planSel = p } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Prévu aujourd'hui" + (p.moment.isEmpty ? "" : " · " + p.moment.lowercased())).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                        HStack(alignment: .top, spacing: 10) {
+                            Text(Fmt.emoji(p.kind)).font(.system(size: 30))
+                            Text(p.name).font(.system(size: 24, weight: .bold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !p.note.isEmpty { Text(p.note).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
+                        HStack { Spacer(); Text("Voir la séance").font(.footnote.weight(.semibold)); Image(systemName: "chevron.right").font(.caption.weight(.bold)) }
+                            .foregroundStyle(V3C.accentSoft).padding(.top, 6)
+                    }.foregroundStyle(V3C.ink).contentShape(Rectangle())
+                }.buttonStyle(V3PressStyle())
             } else {
                 Text("Aujourd'hui").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                 Text("Jour de repos 😌").font(.system(size: 28, weight: .bold))
@@ -411,12 +426,16 @@ struct V3Program: View {
     @Binding var seg: Int
     var goPerf: (Int) -> Void = { _ in }
     @ObservedObject var ui = PhoneUI.shared
+    @ObservedObject var store = V3Store.shared
+    @State private var naming = false
+    @State private var newName = ""
+    @State private var waitTpl = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 V3Title(title: "Séances")
                 V3Segment(options: ["Modèles", "Calendrier", "Exercices"], selected: $seg)
-                if seg == 1 { V3CalendarBody(d: d, open: open, goPerf: goPerf).transition(.opacity) }
+                if seg == 1 { V3CalendarBody(d: d, open: open, goPerf: goPerf, push: push).transition(.opacity) }
                 else if seg == 2 { V3ExerciseLibrary(d: d, open: open).transition(.opacity) }
                 else { models }
             }.padding(.horizontal, 16).padding(.bottom, 140)
@@ -424,6 +443,17 @@ struct V3Program: View {
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
+        .alert("Nouvelle séance", isPresented: $naming) {
+            TextField("ex. Bras et épaules", text: $newName)
+            Button("Annuler", role: .cancel) {}
+            Button("Créer") { waitTpl = true; store.newTpl = nil; ui.command("tplnew", newName) }
+        } message: { Text("Donne-lui un nom, puis ajoute tes exercices.") }
+        .onChange(of: store.newTpl) { _, id in
+            guard waitTpl, let id else { return }
+            // attend que le modèle arrive dans les données avant d'ouvrir l'éditeur
+            func go(_ n: Int) { if store.data?.templates.contains(where: { $0.id == id }) == true || n > 10 { waitTpl = false; push(.modelEdit(id)) } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { go(n + 1) } } }
+            go(0)
+        }
     }
 
     @ViewBuilder var models: some View {
@@ -454,11 +484,11 @@ struct V3Program: View {
                     }
                 }
                 V3Group {
-                    Button { open("program:modeles"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ui.command("model", "", extra: ["action": "new"]) } } label: {
+                    Button { newName = ""; naming = true } label: {
                         Label("Nouvelle séance", systemImage: "plus").foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 52)
                     }
                     V3Divider()
-                    Button { open("program:modeles"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ui.command("model", "", extra: ["action": "generate"]) } } label: {
+                    Button { push(.generator) } label: {
                         Label("Créer un programme personnalisé", systemImage: "sparkles").foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 52)
                     }
                 }
@@ -599,8 +629,7 @@ struct V3AthleteCard: View {
             VStack(alignment: .leading) {
                 HStack { Spacer(); Text("ANTARES").font(.system(size: 14, weight: .heavy)).tracking(2.2) }
                 HStack(spacing: 14) {
-                    Text(String(d.user.name.prefix(1)).uppercased()).font(.system(size: 30, weight: .bold))
-                        .frame(width: 72, height: 72).background(Color(white: 0.17), in: Circle()).overlay(Circle().stroke(.white, lineWidth: 3))
+                    V3Avatar(name: d.user.name, size: 72, ring: .white)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(d.user.name).font(.system(size: 24, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         if !d.user.handle.isEmpty { Text("@\(d.user.handle)").font(.footnote).opacity(0.85) }

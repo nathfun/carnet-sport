@@ -4,7 +4,7 @@ import Charts
 /// Pages natives ouvertes depuis les onglets (navigation iOS, retour par glissement).
 enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
-    case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach
+    case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup
 }
 
 struct V3RouteView: View {
@@ -33,6 +33,8 @@ struct V3RouteView: View {
                 case .account: V3AccountPage(open: open)
                 case .calories: V3CaloriesPage()
                 case .coach: V3CoachPage()
+                case .generator: V3GeneratorPage()
+                case .backup: V3Page(title: "Sauvegarde") { V3BackupSection() }
                 case .exercise(let id): V3ExoPage(id: id)
                 }
             }
@@ -85,7 +87,10 @@ struct V3CalendarBody: View {
     let d: V3
     let open: (String) -> Void
     var goPerf: ((Int) -> Void)? = nil
+    var push: ((V3Route) -> Void)? = nil
     @State private var detailID: IDBox?
+    @State private var planSel: V3.PlanItem?
+    @State private var planNew = false
     @State private var month = Date()
     @State private var selected = Date()
     private let cal: Calendar = { var c = Calendar(identifier: .gregorian); c.firstWeekday = 2; c.locale = Locale(identifier: "fr_FR"); return c }()
@@ -124,6 +129,8 @@ struct V3CalendarBody: View {
             monthSummary
         }
         .sheet(item: $detailID) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
+        .sheet(item: $planSel) { p in V3PlanSheet(item: p, edit: push == nil ? nil : { id in push?(.modelEdit(id)) }) }
+        .sheet(isPresented: $planNew) { V3PlanNew(date: selected) }
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in if abs(g.translation.width) > 60 && abs(g.translation.width) > abs(g.translation.height) * 1.5 { shift(g.translation.width < 0 ? 1 : -1) } })
     }
     func legend(_ c: Color, _ t: String) -> some View { HStack(spacing: 5) { Circle().fill(c).frame(width: 8, height: 8); Text(t) } }
@@ -160,13 +167,14 @@ struct V3CalendarBody: View {
                         V3Row(leading: Text(Fmt.emoji(info?.k[i] ?? "gym")).font(.system(size: 24)).frame(width: 34), title: n, subtitle: sub.isEmpty ? "Faite" : "Faite · " + sub, chevron: !id.isEmpty)
                     }.buttonStyle(V3PressStyle()).disabled(id.isEmpty)
                 }
-                ForEach(Array((info?.p ?? []).enumerated()), id: \.offset) { i, p in
-                    let parts = p.split(separator: "|").map(String.init)
+                ForEach(Array((info?.pp ?? []).enumerated()), id: \.offset) { i, p in
                     if i > 0 || !(info?.n.isEmpty ?? true) { V3Divider(inset: 62) }
-                    V3Row(leading: Text(Fmt.emoji(parts.count > 1 ? parts[1] : "gym")).font(.system(size: 24)).frame(width: 34), title: parts.first ?? "Séance", subtitle: "Prévue", chevron: false)
+                    Button { UISelectionFeedbackGenerator().selectionChanged(); planSel = p } label: {
+                        V3Row(leading: Text(Fmt.emoji(p.kind)).font(.system(size: 24)).frame(width: 34), title: p.name, subtitle: (p.done ? "Faite" : "Prévue") + (p.moment.isEmpty ? "" : " · " + p.moment.lowercased()))
+                    }.buttonStyle(V3PressStyle())
                 }
-                if !(info?.n.isEmpty ?? true) || !(info?.p.isEmpty ?? true) { V3Divider(inset: 62) }
-                Button { open("program:cal") } label: {
+                if !(info?.n.isEmpty ?? true) || !(info?.pp ?? []).isEmpty { V3Divider(inset: 62) }
+                Button { planNew = true } label: {
                     V3Row(leading: Image(systemName: "plus").font(.title3).foregroundStyle(V3C.accentSoft).frame(width: 34), title: "Planifier une séance")
                 }.buttonStyle(V3PressStyle())
             }
@@ -405,8 +413,7 @@ struct V3SettingsPage: View {
         V3Page(title: "Réglages") {
             NavigationLink(value: V3Route.account) {
                 HStack(spacing: 14) {
-                    Text(String(d.user.name.prefix(1)).uppercased()).font(.system(size: 24, weight: .bold)).foregroundStyle(.white).frame(width: 54, height: 54)
-                        .background(LinearGradient(colors: [V3C.gradient[0], V3C.gradient[2]], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                    V3Avatar(name: d.user.name, size: 54)
                     VStack(alignment: .leading) { Text(d.user.name).font(.title3.weight(.semibold)); Text("Compte, synchro, Strava, salle, rappels").font(.subheadline).foregroundStyle(.secondary) }
                     Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                 }.padding(16).v3Card().foregroundStyle(V3C.ink)
@@ -441,7 +448,14 @@ struct V3SettingsPage: View {
             }
             V3Header("Données")
             V3Group {
-                row("externaldrive", "Sauvegarde et import") { open("settings:reglages") }
+                NavigationLink(value: V3Route.backup) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "externaldrive").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+                        Text("Sauvegarde et import").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+                }.buttonStyle(V3PressStyle())
             }
         }
         .onAppear {
@@ -780,6 +794,7 @@ struct V3ModelPage: View {
     let id: String
     let open: (String) -> Void
     @ObservedObject var ui = PhoneUI.shared
+    @State private var planning = false
     var body: some View {
         let t = d.templates.first { $0.id == id }
         let m = d.models.first { $0.id == id }
@@ -811,7 +826,7 @@ struct V3ModelPage: View {
                 }
             }
             HStack(spacing: 10) {
-                Button { open("program:modeles"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { ui.command("model", id, extra: ["action": "schedule"]) } } label: {
+                Button { planning = true } label: {
                     Label("Planifier", systemImage: "calendar").font(.headline).frame(maxWidth: .infinity).frame(height: 52)
                 }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
                 Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); ui.command("start", id) } label: { Label("Commencer", systemImage: "play.fill") }
@@ -823,6 +838,7 @@ struct V3ModelPage: View {
                 NavigationLink("Modifier", value: V3Route.modelEdit(id))
             }
         }
+        .sheet(isPresented: $planning) { V3PlanNew(sid: id) }
     }
 }
 

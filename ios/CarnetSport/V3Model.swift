@@ -9,7 +9,14 @@ struct V3: Decodable {
     struct Template: Decodable, Identifiable { let id: String; let name: String; let count: Int; let minutes: Int; let muscles: [String] }
     struct Upcoming: Decodable, Identifiable {
         let day, name, kind, sid, sub: String
-        var id: String { day + name }
+        var pid: String?; var at: Double?; var note: String?; var moment: String?; var `repeat`: Bool?; var days: [Int]?; var done: Bool?
+        var id: String { day + name + (pid ?? "") }
+        var plan: PlanItem? { pid.map { PlanItem(pid: $0, at: at ?? 0, name: name, kind: kind, sid: sid, sub: sub, note: note ?? "", moment: moment ?? "", repeat: self.repeat ?? false, days: days ?? [], done: done ?? false) } }
+    }
+    /// Une séance planifiée dans l'agenda.
+    struct PlanItem: Decodable, Identifiable, Hashable {
+        let pid: String; let at: Double; let name, kind, sid, sub, note, moment: String; let `repeat`: Bool; let days: [Int]; let done: Bool
+        var id: String { pid + "-\(Int(at))" }
     }
     struct Home: Decodable {
         var planned: Template?
@@ -19,6 +26,7 @@ struct V3: Decodable {
         var volume = 0
         var upcoming: [Upcoming] = []
         var done: [Done]?
+        var todayPlans: [PlanItem]?
     }
     struct Done: Decodable, Identifiable { let id, name, kind: String; let at: Double; let min: Int; let km, sec: Double; let vol, prs: Int; let elev: Double }
     struct Entry: Decodable, Identifiable { let id, name, kind, sub: String; let at: Double }
@@ -78,7 +86,7 @@ struct V3: Decodable {
         var stag: String?
     }
     // Pages supplémentaires
-    struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = []; var i: [String]?; var s: [String]? }
+    struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = []; var i: [String]?; var s: [String]?; var pp: [PlanItem]? }
     struct Rec: Decodable, Identifiable { let id, n: String; let kg: Double; let r: Int; let e1: Double; let eq: String }
     struct Month: Decodable, Identifiable { let m: String; let t: Double; var id: String { m } }
     struct ExPerf: Decodable, Identifiable { let id, n, rec: String; let hist: [Double] }
@@ -190,6 +198,34 @@ final class V3Store: ObservableObject {
     struct Coach: Decodable { let quick: [String]; let q: String }
     struct CoachPrompt: Decodable { let p: String; let open: Bool }
     @Published var acct: Acct?
+    @Published var newTpl: String?
+    struct GenDef: Decodable { let sports: [String]; let goal: String; let ref: Bool; let first: Double }
+    struct GenEx: Decodable, Hashable { let n: String; let sets: Int; let reps: String; let rest: Int }
+    struct GenSess: Decodable, Hashable { let name, sub: String; let day: Int; let ex: [GenEx] }
+    struct GenRun: Decodable, Hashable { let d: Int; let t: String }
+    struct GenOut: Decodable { let kind: String; let days: [Int]; var sess: [GenSess]?; var first: Double?; var weeks: [[GenRun]]? }
+    @Published var genDef: GenDef?
+    @Published var genOut: GenOut?
+    @Published var genApplied = 0
+    /// Sauvegarde reçue de la page web, morceau par morceau.
+    private var backupParts: [Int: String] = [:]
+    @Published var backupFile: URL?
+    @Published var backupError = false
+    @Published var backupCount = 0
+    struct Restored: Decodable, Equatable { let ok: Bool; let media, log: Int }
+    @Published var restored: Restored?
+    func receiveBackup(_ b: [String: Any]) {
+        if (b["err"] as? Bool) == true { backupError = true; return }
+        guard let i = b["i"] as? Int, let n = b["n"] as? Int, let s = b["s"] as? String else { return }
+        if i == 0 { backupParts = [:] }
+        backupParts[i] = s
+        guard backupParts.count == n else { return }
+        let text = (0..<n).map { backupParts[$0] ?? "" }.joined()
+        backupParts = [:]
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("antares-\(f.string(from: Date())).json")
+        do { try text.write(to: url, atomically: true, encoding: .utf8); backupCount = b["count"] as? Int ?? 0; backupFile = url } catch { backupError = true }
+    }
     @Published var calc: Calc?
     @Published var coach: Coach?
     struct CP: Equatable { let p: String; let open: Bool; let n: Int }
@@ -225,6 +261,11 @@ final class V3Store: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         switch type {
         case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
+        case "tplnew": newTpl = body["id"] as? String
+        case "gendef": if let g = try? JSONDecoder().decode(GenDef.self, from: data) { genDef = g }
+        case "genout": genOut = try? JSONDecoder().decode(GenOut.self, from: data)
+        case "genapplied": genApplied += 1
+        case "restored": restored = try? JSONDecoder().decode(Restored.self, from: data)
         case "acct": if let a = try? JSONDecoder().decode(Acct.self, from: data) { acct = a }
         case "calc": if let c = try? JSONDecoder().decode(Calc.self, from: data) { calc = c }
         case "coach": if let c = try? JSONDecoder().decode(Coach.self, from: data) { coach = c }

@@ -127,8 +127,7 @@ function v3(){
   const planned=S.program.find(p=>p.id===plannedSid);
   const upcoming=[]; for(let i=1;i<10&&upcoming.length<3;i++){const day=new Date(); day.setDate(day.getDate()+i); day.setHours(0,0,0,0);
     for(const p of window.VIEWS.plansAll(+day)){const t=p.kind==='muscu'?S.program.find(x=>x.id===p.sid):null;
-      upcoming.push({day:dShort(+day),name:t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance'),kind:p.kind==='muscu'?'gym':p.kind,
-        sid:t?String(t.id):'',sub:t?`${t.ex.length} exercices`:(p.note||'')});}}
+      upcoming.push({...planItem(p,+day),day:dShort(+day),sub:t?`${t.ex.length} exercices`:(p.note||'')});}}
   const m0=new Date(); m0.setDate(1); m0.setHours(0,0,0,0); const ml=logs.filter(l=>l.start>=+m0);
   const weekly=[...Array(8)].map((_,i)=>{const a=+mon-(7-i)*7*DAYMS,b=a+7*DAYMS;
     return Math.round(logs.filter(l=>l.start>=a&&l.start<b).reduce((n,l)=>n+(+l.vol||0),0));});
@@ -141,9 +140,10 @@ function v3(){
     home:{planned:planned?tplInfo(planned):null,week,flame:c.streak?.().n||0,sessions:window.weekCountNow?.()||0,goal:+S.set.goal||1,
       runKm:Math.round(wk.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,
       volume:Math.round(wk.reduce((n,l)=>n+(+l.vol||0),0)),upcoming,
+      todayPlans:(()=>{ const t0=new Date(); t0.setHours(0,0,0,0); return (window.VIEWS.plansAll?.(+t0)||[]).map(p=>planItem(p,+t0)); })(),
       done:(()=>{ const t0=new Date(); t0.setHours(0,0,0,0); return logs.filter(l=>l.start>=+t0).sort((a,b)=>b.start-a.start).map(l=>{ const k=kindOf(l), min=Math.round(((l.end||l.start)-l.start)/6e4);
         return {id:String(l.id),name:l.name||'Séance',kind:k,at:+l.start,min:Math.max(0,min),km:+l.km||0,sec:+l.sec||0,vol:Math.round(+l.vol||0),prs:(l.prs||[]).length,elev:+l.elev||0}; }); })()},
-    templates:S.program.filter(p=>p.ex?.length&&p.kind!=='pr').map(tplInfo),
+    templates:S.program.filter(p=>p.kind!=='pr').map(tplInfo),
     progress:{month:new Date().toLocaleDateString('fr-FR',{month:'long'}),gym:ml.filter(l=>kindOf(l)==='gym').length,
       run:Math.round(ml.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,
       bike:Math.round(ml.filter(l=>l.kind==='bike').reduce((n,l)=>n+(+l.km||0),0)),
@@ -255,6 +255,11 @@ async function sendAcct(){ const c=C(), S=c.S(), Y=window.SYNC, on=!!Y?.on?.(), 
 function sendCal(){ const c=C(), S=c.S(), b=c.body(); S.tools ||= {};
   const cal={sex:'h',neat:'moments',sess:6,min:75,int:'moy',goal:'maintien',meals:3,bf:'',...S.tools.cal};
   post('calc',{c:{...cal,bf:+cal.bf||0},b:{w:+b.w||0,h:+b.h||0,age:+b.age||0}}); }
+// une séance planifiée, telle que l'app native l'affiche
+function planItem(p, day){ const S=C().S(), t=p.kind==='muscu'?S.program.find(x=>x.id===p.sid):null, V=window.VIEWS;
+  return {pid:String(p.id),at:+day,name:String(t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance')),kind:p.kind==='muscu'?'gym':String(p.kind),
+    sid:t?String(t.id):'',sub:t?`${t.ex.length} exercices`:'',note:String(p.note||''),moment:String(V.planOps?.MOM?.[p.moment]||''),repeat:p.repeat==='week',
+    days:(p.days||[]).map(Number),done:!!V.planDone?.(p,day)}; }
 // exercices qui ont un GIF, une photo ou une vidéo
 async function sendMediaList(){ try{ await C().media.ready(); const ids=new Set();
   await C().media.tx(st=>{ const q=st.raw.index('ex').openKeyCursor(); q.onsuccess=()=>{ const cur=q.result; if(cur){ ids.add(String(cur.key)); cur.continue(); } }; },true);
@@ -301,7 +306,7 @@ function v3More(){
   for(const l of logs){ if(l.start<now-400*DAYMS) continue; const k=dayKey(l.start); (days[k] ||= {k:[],n:[],p:[],i:[],s:[]}); days[k].k.push(kindOf(l)); days[k].n.push(l.name||'Séance'); days[k].i.push(String(l.id)); days[k].s.push(kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km`); }
   for(let i=0;i<60;i++){ const day=new Date(); day.setDate(day.getDate()+i); day.setHours(0,0,0,0);
     for(const p of window.VIEWS.plansAll(+day)){ const t=p.kind==='muscu'?S.program.find(x=>x.id===p.sid):null; const k=dayKey(+day);
-      (days[k] ||= {k:[],n:[],p:[],i:[],s:[]}); days[k].p.push((t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance'))+'|'+(p.kind==='muscu'?'gym':p.kind)); } }
+      (days[k] ||= {k:[],n:[],p:[],i:[],s:[]}); days[k].p.push((t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance'))+'|'+(p.kind==='muscu'?'gym':p.kind)); (days[k].pp ||= []).push(planItem(p,+day)); } }
   // performances
   const mon=new Date(); mon.setDate(mon.getDate()-(mon.getDay()+6)%7); mon.setHours(0,0,0,0);
   const weeks=(f,v)=>[...Array(12)].map((_,i)=>{const a=+mon-(11-i)*7*DAYMS,b=a+7*DAYMS; return logs.filter(l=>l.start>=a&&l.start<b&&f(l)).reduce((n,l)=>n+v(l),0);});
@@ -326,7 +331,7 @@ function v3More(){
   const settings={sports:P.sports().map(k=>sp[k]||k).join(', '),pace:P.goalTxt?.()||'',fcmax:+P.fcmax?.()||0,ftp:+S.set.ftp||0,perWeek:+S.set.goal||1,exRest:+S.set.exRest||90,
     theme:String(S.set.theme||'verre'),objective:String(S.tools?.cal?.goal||'')};
   // modèles détaillés
-  const models=S.program.filter(p=>p.ex?.length&&p.kind!=='pr').map(p=>({id:String(p.id),ex:p.ex.map(e=>({id:String(e.id),n:c.allEx().get(e.id)?.n||e.n||'',sets:+e.sets||3,reps:String(e.reps||''),rest:+e.rest||90,ss:!!e.ss,m:[c.metaOf(e.id)?.m].filter(Boolean)})),
+  const models=S.program.filter(p=>p.kind!=='pr').map(p=>({id:String(p.id),ex:p.ex.map(e=>({id:String(e.id),n:c.allEx().get(e.id)?.n||e.n||'',sets:+e.sets||3,reps:String(e.reps||''),rest:+e.rest||90,ss:!!e.ss,m:[c.metaOf(e.id)?.m].filter(Boolean)})),
     last:+(S.log.filter(l=>l.sid===p.id).sort((a,b)=>b.start-a.start)[0]?.start||0)}));
   let nutri=null; try{ nutri=window.NUTRI?.full?.()||null; }catch(_){}
   const bw=(S.body.weights||[]).map(w=>({t:+w.t,kg:+w.kg})), meas=(S.body.meas||[]).map(m=>({t:+m.t,bras:+m.bras||0,taille:+m.taille||0,cuisses:+m.cuisses||0,poitrine:+m.poitrine||0}));
@@ -528,6 +533,19 @@ function command(m) {
     c.save(); sendCal(); sync(); return; }
   if(m.op==='coach'){ post('coach',{quick:(c.QUICK?.()||[]).map(String),q:String(S.coachQ||'')}); return; }
   if(m.op==='coachprompt'){ const q=String(m.value||'').trim(); S.coachQ=q; c.save(); post('coachprompt',{p:String(c.coachPrompt?.(q||(c.QUICK?.()||[''])[0])||''),open:!!m.open}); return; }
+  if(m.op==='plannew'){ const p=window.VIEWS.planOps?.create(m.p||{}); if(p) c.toast('Séance ajoutée à ton agenda'); else c.toast('Choisis au moins un jour'); c.render(); sync(); return; }
+  if(m.op==='plandel'){ window.VIEWS.planOps?.del(String(m.value)); c.render(); sync(); return; }
+  if(m.op==='planskip'){ window.VIEWS.planOps?.skip(String(m.value),+m.at||Date.now()); c.render(); sync(); return; }
+  if(m.op==='plandone'){ window.VIEWS.planOps?.done(String(m.value),+m.at||Date.now()); c.toast('Notée. Les détails restent dans Strava.'); c.render(); sync(); return; }
+  if(m.op==='tplnew'){ const id='s_'+Date.now().toString(36), name=String(m.value||'').trim().slice(0,40)||'Nouvelle séance'; S.program.push({id,name,sub:'',kind:'',ex:[]}); c.save(); c.render(); sync(); post('tplnew',{id}); return; }
+  if(m.op==='gendef'){ post('gendef',window.GEN?.native?.def()||{}); return; }
+  if(m.op==='gen'){ post('genout',window.GEN?.native?.gen(m.o||{})||{}); return; }
+  if(m.op==='genapply'){ window.GEN?.native?.apply(String(m.value||'add'),!!m.plan); c.render(); sync(); post('genapplied',{ok:true}); return; }
+  if(m.op==='backup'){ (async()=>{ try{ const {text,count}=await c.backupText(!!m.media), N=2e6, n=Math.ceil(text.length/N)||1, id=Date.now();
+      for(let i=0;i<n;i++) post('backupchunk',{id,i,n,count,s:text.slice(i*N,(i+1)*N)}); }catch(e){ post('backupchunk',{id:0,i:0,n:0,count:0,s:'',err:true}); } })(); return; }
+  if(m.op==='restorechunk'){ (window.__rst ||= {})[+m.i]=String(m.s||''); if(Object.keys(window.__rst).length<+m.n) return;
+    const txt=Array.from({length:+m.n},(_,i)=>window.__rst[i]||'').join(''); window.__rst={};
+    (async()=>{ try{ const k=await c.restoreText(txt); c.render(); sync(); post('restored',{ok:true,media:k,log:S.log.length}); }catch(_){ post('restored',{ok:false,media:0,log:0}); } })(); return; }
   if(m.op==='medialist'){ sendMediaList(); return; }
   if(m.op==='exinfo'){ post('exinfo',exInfo(String(m.value))); return; }
   if(m.op==='setguide'){ S.guides ||= {}; const t=String(m.text||'').slice(0,500); if(t) S.guides[String(m.value)]=t; else delete S.guides[String(m.value)]; c.save(); post('exinfo',exInfo(String(m.value))); return; }
