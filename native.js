@@ -405,7 +405,7 @@ function command(m) {
       post('route',{id:String(l.id),run:l.kind==='run',ll,t:pick(s.t),d:pick(s.d),v:pick(s.v),hr:pick(s.hr),alt:pick(s.alt),
         dist:+D.dist||0,moving:+D.moving||0,elev:+D.elev||0,hrAvg:+D.hrAvg||0,hrMax:+D.hrMax||0,cad:+D.cad||0,vMax:+D.vMax||0,watts:+D.watts||0,
         splits:(D.splits||[]).map(x=>({km:+x.km||0,sec:+x.sec||0,hr:+x.hr||0,elev:+(x.elev||x.dz||0)})),
-        efforts:(D.efforts||[]).filter(e=>e.sec).map(e=>({n:String(e.name||''),sec:+e.sec,pr:!!(e.pr||e.pr_rank===1)}))});
+        efforts:(D.efforts||[]).filter(e=>e.sec).map(e=>({n:String(e.name||''),sec:+e.sec,pr:e.pr===1||e.pr_rank===1}))});
     })(); }
     const dur=Math.round(((l.end||l.start)-l.start)/6e4);
     post('analysis',{id:String(l.id),name:l.name||'Séance',kind:kindOf(l),start:+l.start,minutes:dur,km:+l.km||0,sec:+l.sec||0,elev:+l.elev||0,hr:+(l.hr||l.avgHr||0),

@@ -91,7 +91,15 @@ struct V3: Decodable {
     struct Badge: Decodable, Identifiable { let id, f: String; let t: Int; let i, n, d: String; let won: Double; let prog: Double }
     struct Challenge: Decodable { let n, month: String; let left: Int; let v, g: Double; let u: String; let done: Bool }
     struct Badges: Decodable { var list: [Badge] = []; var ch: Challenge? }
-    struct Meas: Decodable { let t: Double; let bras: Double; var taille: Double = 0; var cuisses: Double = 0; var poitrine: Double = 0 }
+    struct Meas: Decodable {
+        var t = 0.0, bras = 0.0, taille = 0.0, cuisses = 0.0, poitrine = 0.0
+        enum K: String, CodingKey { case t, bras, taille, cuisses, poitrine }
+        init(from dec: Decoder) throws {
+            let c = try dec.container(keyedBy: K.self)
+            func g(_ k: K) -> Double { ((try? c.decodeIfPresent(Double.self, forKey: k)) ?? nil) ?? 0 }
+            t = g(.t); bras = g(.bras); taille = g(.taille); cuisses = g(.cuisses); poitrine = g(.poitrine)
+        }
+    }
     struct Body: Decodable { var weights: [Weight] = []; var meas: [Meas] = []; var logs: [Double] = [] }
     struct PVTile: Decodable { let l, v, s: String }
     struct PVChart: Decodable { let t: String; let v: [Double]; let x: [String]; let f, n: String; var goal: Double?; var inv: Bool? }
