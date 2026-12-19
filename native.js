@@ -240,6 +240,18 @@ function perfViews(){
   const lib=[...c.allEx().values()].map(e=>{const m=c.metaOf(e.id)||{}; return {id:String(e.id),n:e.n||'',m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||m.eq||'')};}).filter(e=>e.n).sort((a,b)=>a.n.localeCompare(b.n,'fr'));
   return {pv:out,lib};
 }
+// exercices qui ont un GIF, une photo ou une vidéo
+async function sendMediaList(){ try{ await C().media.ready(); const ids=new Set();
+  await C().media.tx(st=>{ const q=st.raw.index('ex').openKeyCursor(); q.onsuccess=()=>{ const cur=q.result; if(cur){ ids.add(String(cur.key)); cur.continue(); } }; },true);
+  post('medialist',{ids:[...ids].filter(x=>x!=='body'&&!x.startsWith('act:'))}); }catch(_){ post('medialist',{ids:[]}); } }
+// fiche complète d'un exercice pour la bibliothèque native
+function exInfo(id){ const c=C(), S=c.S(), m=c.metaOf(id)||{}, R=c.REC().get(id), h=exHistN(id), last=h.at(-1);
+  const kind={s:'Force',c:'Polyarticulaire',i:'Isolation',a:'Abdos',d:'Cardio'}[m.k]||'';
+  return {id:String(id),n:String(m.n||c.allEx().get(id)?.n||''),m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||''),kind,
+    scheme:m.sets?`${m.sets} × ${m.reps}`:'',rest:+m.rest||0,tip:String(m.tip||''),guide:String(S.guides?.[id]||''),q:String(m.q||m.n||''),
+    rec:R?{kg:+R.kg||0,r:+R.r||1,e1:Math.round((+R.e1||0)*10)/10,t:+R.t||0}:null,count:h.length,
+    last:last?{t:+last.l.start,sets:last.sets.map(z=>({kg:+z.kg||0,r:+z.r||0,w:z.t==='e'}))}:null,spark:h.slice(-12).map(x=>x.best.kg),
+    inProgram:S.program.filter(p=>(p.ex||[]).some(e=>e.id===id)).map(p=>String(p.name||''))}; }
 // historique d'un exercice de muscu (comme « Par exercice » sur la version web)
 function exHistN(id){ const S=C().S(); return S.log.filter(l=>kindOf(l)==='gym'&&(l.ex||[]).some(e=>e.id===id)).sort((a,b)=>a.start-b.start).map(l=>{ const e=l.ex.find(x=>x.id===id), sets=(e.sets||[]).filter(z=>z.ok!==false), w=sets.filter(x=>x.t!=='e');
   const best=w.reduce((b,x)=>(+x.kg>b.kg||(+x.kg===b.kg&&+x.r>b.r))?{kg:+x.kg||0,r:+x.r||0}:b,{kg:0,r:0}); return {l,e,sets,best,vol:w.reduce((a,x)=>a+(+x.kg||0)*(+x.r||0),0)}; }); }
@@ -317,7 +329,7 @@ const TECHS=['Dégressive','Partielles','Tempo','Unilatéral','Forcées','Négat
 let mediaSent='';
 async function sendMedia(id){
   try{ await C().media.ready(); const list=await C().media.list(id); const m=list[0]; if(!m){post('media',{id,data:''});return;}
-    const r=new FileReader(); r.onload=()=>post('media',{id,type:String(m.type||''),data:String(r.result)}); r.readAsDataURL(m.blob);
+    const r=new FileReader(); r.onload=()=>post('media',{id,mime:String(m.type||''),data:String(r.result)}); r.readAsDataURL(m.blob);
   }catch(_){post('media',{id,data:''});}
 }
 function refreshScreen() {
@@ -475,6 +487,14 @@ function command(m) {
   if(m.op==='photos'){ sendPhotos(); return; }
   if(m.op==='sip'){ const k=dayKey(Date.now()); S.water ||= {}; S.water[k]=Math.max(0,(S.water[k]||0)+(+m.value>0?1:-1)); c.save(); sync(); return; }
   if(m.op==='media'){ sendMedia(String(m.value)); return; }
+  if(m.op==='medialist'){ sendMediaList(); return; }
+  if(m.op==='exinfo'){ post('exinfo',exInfo(String(m.value))); return; }
+  if(m.op==='setguide'){ S.guides ||= {}; const t=String(m.text||'').slice(0,500); if(t) S.guides[String(m.value)]=t; else delete S.guides[String(m.value)]; c.save(); post('exinfo',exInfo(String(m.value))); return; }
+  if(m.op==='addmedia'){ (async()=>{ try{ const id=String(m.value), b=await (await fetch(String(m.data))).blob(); await c.media.ready();
+      const old=await c.media.list(id); await c.media.tx(st=>{ for(const o of old) st.delete(o.id??o.k); st.add({ex:id,blob:b,type:b.type||String(m.type||'image/gif')}); });
+      c.toast('Démo ajoutée'); c.render(); sendMedia(id); sendMediaList(); }catch(_){ c.toast("Impossible d'ajouter ce fichier"); } })(); return; }
+  if(m.op==='delmedia'){ (async()=>{ try{ const id=String(m.value); await c.media.ready(); const old=await c.media.list(id); await c.media.tx(st=>{ for(const o of old) st.delete(o.id??o.k); }); post('media',{id,data:''}); sendMediaList(); }catch(_){} })(); return; }
+
   if(m.op==='goex' && d && Number.isInteger(+m.value) && +m.value>=0 && +m.value<d.ex.length){ d.cur=+m.value; c.save(); c.render(); sync(); return; }
   if (m.op==='start') {
     const p=S.program.find(x=>String(x.id)===m.value);

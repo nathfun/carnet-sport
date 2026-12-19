@@ -15,6 +15,23 @@ struct V3Layer: View {
     @State private var progressSeg = 0
     @State private var perfCat = 0
     @State private var programSeg = 0
+    @State private var launch = 0          // 0 rien, 1 le cercle grandit, 2 plein écran, 3 il s'efface
+    @State private var launchName = ""
+    @State private var shownAt = Date()
+    /// Transition de lancement : un cercle orange part du centre, le logo et le nom s'affichent, puis on dézoome sur la séance.
+    func runLaunch(_ name: String) {
+        launchName = name
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        launch = 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            launch = 2
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.9)) { launch = 3 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { launch = 0 }
+            }
+        }
+    }
     func goCal() { programSeg = 1; paths["program"] = []; tab = "program"; ui.command("view", "program") }
     func goPerf(_ c: Int) { perfCat = c; progressSeg = 1; tab = "progress"; ui.command("view", "progress") }
     func path(_ t: String) -> Binding<[V3Route]> { Binding(get: { paths[t] ?? [] }, set: { paths[t] = $0 }) }
@@ -35,9 +52,10 @@ struct V3Layer: View {
 
     var body: some View {
         ZStack {
-            if showWorkout, let w = store.data?.workout {
+            if showWorkout && launch != 1, let w = store.data?.workout {
                 V3Workout(w: w, full: { withAnimation { classicWorkout = true } })
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .scaleEffect(launch == 2 ? 1.12 : 1)
+                    .transition(launch == 0 ? .move(edge: .bottom).combined(with: .opacity) : .identity)
             } else if web || webOnly || (view == "workout" && classicWorkout) {
                 Color.clear.allowsHitTesting(false)
             } else if let d = store.data {
@@ -64,7 +82,14 @@ struct V3Layer: View {
                 .padding(.top, 2)
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: showWorkout)
+        .overlay {
+            if launch != 0 { V3LaunchOverlay(phase: launch, name: launchName).allowsHitTesting(launch != 3) }
+        }
+        .onAppear { shownAt = Date() }
+        .onChange(of: showWorkout) { old, now in
+            if now && !old && Date().timeIntervalSince(shownAt) > 2, let w = store.data?.workout, Date().timeIntervalSince1970 * 1000 - w.start < 20_000 { runLaunch(w.name) }
+        }
+        .animation(launch == 0 ? .spring(response: 0.4, dampingFraction: 0.86) : nil, value: showWorkout)
         .preferredColorScheme(.dark)
         .tint(V3C.accent)
     }
@@ -159,6 +184,38 @@ struct V3Group<Content: View>: View {
     }
 }
 struct V3Divider: View { var inset: CGFloat = 16; var body: some View { Rectangle().fill(V3C.line).frame(height: 0.5).padding(.leading, inset) } }
+
+/// Le cercle orange du lancement de séance, aux couleurs de l'écran d'ouverture.
+struct V3LaunchOverlay: View {
+    let phase: Int
+    let name: String
+    @State private var grow = false
+    var body: some View {
+        GeometryReader { g in
+            let d = hypot(g.size.width, g.size.height) * 1.05
+            ZStack {
+                Circle()
+                    .fill(LinearGradient(colors: [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22), Color(red: 0.86, green: 0.12, blue: 0.24)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: d, height: d)
+                    .scaleEffect(grow ? 1 : 0.01)
+                VStack(spacing: 18) {
+                    Image("LaunchLogo").resizable().scaledToFit().frame(width: 110, height: 110)
+                        .scaleEffect(phase >= 2 ? 1 : 0.6)
+                    Text(name).font(.system(size: 26, weight: .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.horizontal, 30)
+                    Text("C'est parti 💪").font(.headline).foregroundStyle(.white.opacity(0.85))
+                }
+                .opacity(phase == 2 ? 1 : 0)
+                .animation(.spring(response: 0.4, dampingFraction: 0.7), value: phase)
+            }
+            .frame(width: g.size.width, height: g.size.height)
+            .scaleEffect(phase == 3 ? 1.25 : 1)
+            .opacity(phase == 3 ? 0 : 1)
+        }
+        .ignoresSafeArea()
+        .transition(.identity)
+        .onAppear { withAnimation(.easeIn(duration: 0.42)) { grow = true } }
+    }
+}
 
 // MARK: - Accueil
 

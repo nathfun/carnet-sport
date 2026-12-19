@@ -283,6 +283,7 @@ struct V3ExerciseLibrary: View {
     @State private var muscle = "Tous"
     @State private var query = ""
     @State private var picked: V3.LibEx?
+    @ObservedObject var ui = PhoneUI.shared
     @Namespace private var chipNS
     private var muscles: [String] { ["Tous"] + ["Pecs", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Avant-bras"].filter { m in d.lib.contains { $0.m == m } } }
     private var list: [V3.LibEx] {
@@ -315,40 +316,15 @@ struct V3ExerciseLibrary: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Rechercher un exercice", text: $query).textInputAutocapitalization(.never)
             }.padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
-            LazyVStack(spacing: 0) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 ForEach(list) { e in
-                    Button { picked = e } label: {
-                        HStack(spacing: 12) {
-                            BodyPair(muscles: [e.m], height: 36).frame(width: 44, height: 44).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(2)
-                                Text([e.m, e.eq].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }.padding(.horizontal, 14).frame(minHeight: 62).contentShape(Rectangle())
-                    }.buttonStyle(V3PressStyle())
-                    .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity), removal: .scale(scale: 0.85).combined(with: .opacity)))
-                    Rectangle().fill(V3C.line).frame(height: 0.5).padding(.leading, 70)
+                    Button { UISelectionFeedbackGenerator().selectionChanged(); picked = e } label: { V3ExCard(e: e) }
+                        .buttonStyle(V3PressStyle())
+                        .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity), removal: .scale(scale: 0.85).combined(with: .opacity)))
                 }
-            }.v3Card()
+            }
         }
-        .sheet(item: $picked) { e in
-            let r = d.records.first { $0.id == e.id }
-            VStack(alignment: .leading, spacing: 14) {
-                Text(e.n).font(.system(size: 26, weight: .heavy)).padding(.top, 24)
-                HStack(spacing: 18) {
-                    BodyPair(muscles: [e.m], height: 130)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("**Muscle** · \(e.m)")
-                        if !e.eq.isEmpty { Text("**Matériel** · \(e.eq)") }
-                        if let r { Text("**Record** · \(Fmt.num(r.kg)) kg × \(r.r)"); Text("**1RM estimé** · \(Fmt.num(r.e1)) kg") }
-                    }.font(.subheadline)
-                }
-                Button { picked = nil; open("program:exos") } label: { Label("Voir la fiche complète", systemImage: "info.circle").frame(maxWidth: .infinity).frame(height: 48) }
-                    .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                Spacer()
-            }.padding(.horizontal, 20).presentationDetents([.medium]).presentationDragIndicator(.visible).preferredColorScheme(.dark)
-        }
+        .onAppear { ui.command("medialist") }
+        .sheet(item: $picked) { e in V3ExerciseSheet(e: e).presentationDragIndicator(.visible) }
     }
 }

@@ -109,6 +109,9 @@ struct V3: Decodable {
     struct PVRow: Decodable, Identifiable { let id, t, s, v, v2: String }
     struct PVFrise: Decodable { let d, t: String }
     struct PVLast: Decodable, Identifiable { let id, e, t, s: String }
+    struct ExLast: Decodable { let t: Double; let sets: [ExoSet] }
+    struct ExInfoRec: Decodable { let kg: Double; let r: Int; let e1, t: Double }
+    struct ExInfo: Decodable { let id, n, m, eq, kind, scheme: String; let rest: Int; let tip, guide, q: String; var rec: ExInfoRec?; let count: Int; var last: ExLast?; let spark: [Double]; let inProgram: [String] }
     struct ExoItem: Decodable, Identifiable { let id, n, m: String; let at: Double; let count: Int; let rec: String; let e1: Double; let spark: [Double] }
     struct KR: Decodable { let kg: Double; let r: Int }
     struct ExoRec: Decodable { let kg: Double; let r: Int; let t, e1, bw: Double }
@@ -175,6 +178,9 @@ final class V3Store: ObservableObject {
     struct Split: Decodable { let km, sec, hr, elev: Double }
     struct Effort: Decodable { let n: String; let sec: Double; let pr: Bool }
     @Published var exos: [String: V3.Exo] = [:]
+    @Published var exinfo: [String: V3.ExInfo] = [:]
+    @Published var mediaIDs: Set<String> = []
+    struct IDs: Decodable { let ids: [String] }
     struct Zone: Decodable { let k: String; let sec: [Double]; let b: [Double]; var src: String = "" }
     struct Route: Decodable {
         var id = "", run = false
@@ -205,6 +211,8 @@ final class V3Store: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         switch type {
         case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
+        case "exinfo": if let e = try? JSONDecoder().decode(V3.ExInfo.self, from: data) { exinfo[e.id] = e }
+        case "medialist": if let l = try? JSONDecoder().decode(IDs.self, from: data) { mediaIDs = Set(l.ids) }
         case "exo": if let e = try? JSONDecoder().decode(V3.Exo.self, from: data) { exos[e.id] = e }
         case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r }
         case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history
@@ -237,9 +245,10 @@ final class V3Store: ObservableObject {
         PhoneUI.shared.command("media", id)
     }
     func receiveMedia(_ body: [String: Any]) {
+        if let id = body["id"] as? String, ((body["data"] as? String) ?? "").isEmpty { media[id] = nil; videos[id] = nil; return }
         guard let id = body["id"] as? String, let s = body["data"] as? String,
               let comma = s.firstIndex(of: ","), let bytes = Data(base64Encoded: String(s[s.index(after: comma)...])) else { return }
-        let type = (body["type"] as? String ?? "").lowercased()
+        let type = (body["mime"] as? String ?? "").lowercased()
         if type.hasPrefix("video") || s.hasPrefix("data:video") {
             let ext = type.contains("quicktime") ? "mov" : "mp4"
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("demo-\(abs(id.hashValue)).\(ext)")
@@ -256,7 +265,8 @@ final class V3Store: ObservableObject {
         guard n > 1 else { return nil }
         var frames: [UIImage] = []; var total = 0.0
         for i in 0..<n {
-            guard let cg = CGImageSourceCreateImageAtIndex(src, i, nil) else { continue }
+            let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 520, kCGImageSourceCreateThumbnailWithTransform: true]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, i, opts as CFDictionary) ?? CGImageSourceCreateImageAtIndex(src, i, nil) else { continue }
             frames.append(UIImage(cgImage: cg))
             let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any]
             let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
