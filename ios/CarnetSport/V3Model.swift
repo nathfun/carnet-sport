@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import ImageIO
 
 /// Données des écrans natifs (V3), envoyées par native.js dans `screen.v3`.
 /// Décodées à part du reste : si un champ manque, l'app garde l'affichage web.
@@ -62,6 +63,17 @@ struct V3: Decodable {
         let previous, next: String
         let plan: [PlanItem]
         let note: String
+        struct Rec: Decodable { let kg: Double; let r: Int; let e1: Double }
+        var lastDate: Double?
+        var tip: String?
+        var equip: String?
+        var guide: String?
+        var rec: Rec?
+        var hist: [Double]?
+        var target: Int?
+        var sug: Double?
+        var deload: Bool?
+        var stag: String?
     }
     var user = User()
     var home = Home()
@@ -82,28 +94,54 @@ struct V3: Decodable {
     }
 }
 
-/// État partagé des écrans V3 (données + images de démonstration reçues de la vue web).
+/// État partagé des écrans V3 (données + démonstrations reçues de la vue web).
 final class V3Store: ObservableObject {
     static let shared = V3Store()
     @Published var data: V3?
     @Published var media: [String: UIImage] = [:]
-    private var asked = Set<String>()
+    @Published var videos: [String: URL] = [:]
+    private var lastAsk: [String: Date] = [:]
 
     func receive(_ raw: Any?) {
         guard let raw, let json = try? JSONSerialization.data(withJSONObject: raw),
               let v = try? JSONDecoder().decode(V3.self, from: json) else { return }
         data = v
-        if let id = v.workout?.ex.id, !asked.contains(id) {
-            asked.insert(id)
-            PhoneUI.shared.command("media", id)
-        }
+        if let id = v.workout?.ex.id { ask(id) }
     }
-    /// Une image de démonstration (photo ou GIF : on garde la première image du GIF).
+    /// Demande la démonstration d'un exercice (photo, GIF ou vidéo) à la vue web, au plus toutes les 4 s.
+    func ask(_ id: String) {
+        guard media[id] == nil, videos[id] == nil, Date().timeIntervalSince(lastAsk[id] ?? .distantPast) > 4 else { return }
+        lastAsk[id] = Date()
+        PhoneUI.shared.command("media", id)
+    }
     func receiveMedia(_ body: [String: Any]) {
         guard let id = body["id"] as? String, let s = body["data"] as? String,
-              let comma = s.firstIndex(of: ","), let bytes = Data(base64Encoded: String(s[s.index(after: comma)...])),
-              let img = UIImage(data: bytes) else { return }
-        media[id] = img
+              let comma = s.firstIndex(of: ","), let bytes = Data(base64Encoded: String(s[s.index(after: comma)...])) else { return }
+        let type = (body["type"] as? String ?? "").lowercased()
+        if type.hasPrefix("video") || s.hasPrefix("data:video") {
+            let ext = type.contains("quicktime") ? "mov" : "mp4"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("demo-\(abs(id.hashValue)).\(ext)")
+            try? bytes.write(to: url)
+            videos[id] = url
+        } else if let img = Self.animated(bytes) ?? UIImage(data: bytes) {
+            media[id] = img
+        }
+    }
+    /// GIF animé → UIImage animée (toutes les images, à la bonne vitesse).
+    static func animated(_ data: Data) -> UIImage? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let n = CGImageSourceGetCount(src)
+        guard n > 1 else { return nil }
+        var frames: [UIImage] = []; var total = 0.0
+        for i in 0..<n {
+            guard let cg = CGImageSourceCreateImageAtIndex(src, i, nil) else { continue }
+            frames.append(UIImage(cgImage: cg))
+            let props = CGImageSourceCopyPropertiesAtIndex(src, i, nil) as? [CFString: Any]
+            let gif = props?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            let d = (gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double) ?? (gif?[kCGImagePropertyGIFDelayTime] as? Double) ?? 0.1
+            total += d < 0.02 ? 0.1 : d
+        }
+        return frames.isEmpty ? nil : UIImage.animatedImage(with: frames, duration: total)
     }
 }
 

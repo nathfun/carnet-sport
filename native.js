@@ -152,9 +152,20 @@ function v3(){
         drops:(s.drops||[]).map(x=>({kg:String(x.kg??''),r:String(x.r??'')}))})),
       previous:hist?.map(x=>(x.kg?Number(x.kg).toLocaleString('fr-FR')+' × ':'')+x.r).join(' · ')||'',
       next:d.ex[d.cur+1]?.n||'', plan:d.ex.map(x=>({n:x.n,done:x.sets.filter(z=>z.ok).length,count:x.sets.length,ss:!!x.ss})),
-      note:d.note||''};
+      note:d.note||'', ...fiche(e)};
+
   }
   return out;
+}
+function fiche(e){
+  const c=C(), S=c.S(), m=c.metaOf(e.id)||{}, R=c.REC().get(e.id);
+  const L=S.log.slice().reverse().find(x=>(x.ex||[]).some(y=>y.id===e.id));
+  const hist=S.log.filter(l=>(l.ex||[]).some(x=>x.id===e.id)).sort((a,b)=>a.start-b.start).slice(-8)
+    .map(l=>Math.max(0,...l.ex.filter(x=>x.id===e.id).flatMap(x=>x.sets.filter(s=>s.t!=='e').map(s=>+s.kg||0))));
+  const tr=parseInt(e.reps)||10, r25=x=>Math.round(x/2.5)*2.5, sug=R?r25(R.e1/(1+tr/30)):0;
+  return {lastDate:L?+L.start:0, tip:String(m.tip||''), equip:String((window.EQUIP||{})[m.eq]||''), guide:String(S.guides?.[e.id]||''),
+    rec:R?{kg:+R.kg,r:+(R.r||1),e1:+R.e1}:null, hist, target:tr, sug,
+    deload:e.sets.some(x=>x.deload), stag:String(e.stag||'')};
 }
 let mediaSent='';
 async function sendMedia(id){
@@ -253,6 +264,7 @@ function command(m) {
     else if(k==='settings'){ V.settingsGoto(v||'reglages'); c.go('settings'); }
     else if(['me','compare','succes','tools','home'].includes(k)) c.openSection(k);
     sync(); return; }
+  if(m.op==='guide' && d){ const e=d.ex[d.cur]; if(e){ S.guides ||= {}; S.guides[e.id]=String(m.value).slice(0,500); c.save(); } sync(); return; }
   if(m.op==='media'){ sendMedia(String(m.value)); return; }
   if(m.op==='goex' && d && Number.isInteger(+m.value) && +m.value>=0 && +m.value<d.ex.length){ d.cur=+m.value; c.save(); c.render(); sync(); return; }
   if (m.op==='start') {

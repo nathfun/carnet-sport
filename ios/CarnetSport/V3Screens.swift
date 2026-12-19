@@ -444,12 +444,19 @@ final class TiltMotion: ObservableObject {
     @Published var roll: Double = 0
     @Published var pitch: Double = 0
     private let m = CMMotionManager()
+    private var ref: CMAttitude?
+    /// La position du téléphone à l'ouverture de la page sert de « carte bien droite ».
     func start() {
         guard m.isDeviceMotionAvailable, !m.isDeviceMotionActive else { return }
-        m.deviceMotionUpdateInterval = 1 / 30
+        ref = nil
+        m.deviceMotionUpdateInterval = 1 / 60
         m.startDeviceMotionUpdates(to: .main) { [weak self] d, _ in
-            guard let a = d?.attitude else { return }
-            self?.roll = max(-0.5, min(0.5, a.roll)); self?.pitch = max(-0.5, min(0.5, a.pitch - 0.7))
+            guard let self, let a = d?.attitude.copy() as? CMAttitude else { return }
+            if self.ref == nil { self.ref = a.copy() as? CMAttitude }
+            if let r = self.ref { a.multiply(byInverseOf: r) }
+            // lissage léger pour un mouvement doux
+            self.roll = self.roll * 0.8 + max(-0.45, min(0.45, a.roll)) * 0.2
+            self.pitch = self.pitch * 0.8 + max(-0.45, min(0.45, a.pitch)) * 0.2
         }
     }
     func stop() { m.stopDeviceMotionUpdates() }
@@ -459,32 +466,43 @@ struct V3AthleteCard: View {
     let d: V3
     @StateObject private var motion = TiltMotion()
     @State private var flipped = false
+    @State private var drag: CGSize = .zero
     @Environment(\.accessibilityReduceMotion) private var reduce
     private var sinceText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "MMM yyyy"
         return f.string(from: Date(timeIntervalSince1970: d.user.since / 1000))
     }
     var body: some View {
-        let rx = reduce ? 0 : motion.pitch * 18, ry = reduce ? 0 : motion.roll * 22
+        let rx = (reduce ? 0 : motion.pitch * 18) - Double(drag.height) / 6
+        let ry = (reduce ? 0 : motion.roll * 22) + Double(drag.width) / 5
         ZStack {
             front.opacity(flipped ? 0 : 1)
             back.opacity(flipped ? 1 : 0).rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
         }
         .frame(height: 208)
+        .compositingGroup()
         .rotation3DEffect(.degrees(flipped ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-        .rotation3DEffect(.degrees(rx), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
-        .rotation3DEffect(.degrees(ry), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-        .shadow(color: .black.opacity(0.55), radius: 24, y: 18)
-        .onTapGesture {
+        .rotation3DEffect(.degrees(max(-25, min(25, rx))), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+        .rotation3DEffect(.degrees(max(-30, min(30, ry))), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+        .shadow(color: .black.opacity(0.5), radius: 22, y: 16)
+        .gesture(
+            DragGesture(minimumDistance: 4)
+                .onChanged { drag = $0.translation }
+                .onEnded { g in
+                    if abs(g.translation.width) < 6 && abs(g.translation.height) < 6 { return }
+                    withAnimation(.spring(response: 0.55, dampingFraction: 0.55)) { drag = .zero }
+                }
+        )
+        .simultaneousGesture(TapGesture().onEnded {
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
             withAnimation(.spring(response: 0.6, dampingFraction: 0.75)) { flipped.toggle() }
-        }
+        })
         .onAppear { motion.start() }.onDisappear { motion.stop() }
-        .accessibilityAddTraits(.isButton).accessibilityHint("Touche pour retourner la carte")
+        .accessibilityAddTraits(.isButton).accessibilityHint("Touche pour retourner la carte, fais-la pencher avec le doigt")
     }
     var shine: some View {
         LinearGradient(colors: [.clear, .white.opacity(0.28), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .offset(x: CGFloat(motion.roll) * 260, y: CGFloat(motion.pitch) * 120).blendMode(.plusLighter).allowsHitTesting(false)
+            .offset(x: CGFloat(motion.roll) * 260 + drag.width, y: CGFloat(motion.pitch) * 120 + drag.height / 2).allowsHitTesting(false)
     }
     var front: some View {
         ZStack(alignment: .topLeading) {
@@ -517,8 +535,9 @@ struct V3AthleteCard: View {
                     Text("depuis \(sinceText)").font(.caption).opacity(0.8)
                 }
             }.padding(18).foregroundStyle(.white)
-            shine
-        }.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .overlay(shine)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.25), lineWidth: 0.5))
     }
     var back: some View {
@@ -535,8 +554,9 @@ struct V3AthleteCard: View {
                     }.foregroundStyle(Color(red: 0.1, green: 0.08, blue: 0.13))
                 }
             }.padding(18)
-            shine
-        }.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .overlay(shine)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 

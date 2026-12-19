@@ -1,4 +1,6 @@
 import SwiftUI
+import Charts
+import AVFoundation
 
 /// Mode salle natif. Chaque action est envoyée à la vue web (même logique, mêmes données) ;
 /// « Mode complet » ouvre le mode salle web pour la fiche ⓘ, les techniques et l'ajout d'exercices.
@@ -12,6 +14,8 @@ struct V3Workout: View {
     @State private var ending = false
     @State private var note = false
     @State private var noteText = ""
+    @State private var fiche = false
+    @State private var help = false
 
     private var current: Int? { w.sets.firstIndex { !$0.ok } }
     private var allDone: Bool { current == nil }
@@ -37,7 +41,7 @@ struct V3Workout: View {
                 VStack(alignment: .leading, spacing: 14) {
                     media
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(w.ex.n).font(.system(size: 28, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                        Text(w.ex.n).font(.system(size: 30, weight: .heavy)).tracking(-0.4).fixedSize(horizontal: false, vertical: true)
                         Text("\(w.sets.count) séries\(w.ex.reps.isEmpty ? "" : " × \(w.ex.reps)") · repos \(restText(w.ex.rest))")
                             .font(.subheadline).foregroundStyle(.secondary)
                         if !w.ex.superset.isEmpty || !w.ex.tech.isEmpty || !w.ex.hint.isEmpty {
@@ -50,10 +54,8 @@ struct V3Workout: View {
                             }.padding(.top, 6)
                         }
                     }
+                    lastTime
                     sets
-                    if !w.previous.isEmpty {
-                        Text("Dernière fois : \(w.previous)").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
-                    }
                     Button { noteText = w.note; note = true } label: {
                         Label(w.note.isEmpty ? "Ajouter une note" : w.note, systemImage: "note.text").font(.subheadline)
                             .foregroundStyle(.secondary).lineLimit(2)
@@ -76,6 +78,7 @@ struct V3Workout: View {
             V3SetEditor(w: w, row: t.row, act: { op, kg, reps in act(op, row: t.row, kg: kg, reps: reps) }, typeTap: { act("stype", row: t.row) })
                 .presentationDetents([.medium]).presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $fiche) { V3Fiche(w: w, saveGuide: { act("guide", value: $0) }, full: { fiche = false; full() }).presentationDetents([.large]).presentationDragIndicator(.visible) }
         .sheet(isPresented: $plan) { V3Plan(w: w, go: { i in plan = false; ui.command("goex", String(i)) }, full: { plan = false; full() }) .presentationDetents([.medium, .large]) }
         .sheet(isPresented: $note) {
             NavigationStack {
@@ -107,12 +110,12 @@ struct V3Workout: View {
             V3RoundButton(symbol: "chevron.down") { ui.command("view", "home") }
             Spacer()
             VStack(spacing: 0) {
-                Text(w.name).font(.subheadline.weight(.semibold))
+                Text(Date(timeIntervalSince1970: w.start / 1000), style: .timer)
+                    .font(.system(size: 22, weight: .bold, design: .rounded)).monospacedDigit()
                 HStack(spacing: 4) {
-                    Text("\(w.index + 1) sur \(w.total) ·")
-                    Text(Date(timeIntervalSince1970: w.start / 1000), style: .timer)
-                    if let bpm = ui.dashboard?.bpm, bpm > 0 { Image(systemName: "heart.fill").foregroundStyle(.red); Text("\(bpm)") }
-                }.font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Text("\(w.name) · \(w.index + 1)/\(w.total)")
+                    if let bpm = ui.dashboard?.bpm, bpm > 0 { Image(systemName: "heart.fill").foregroundStyle(.red); Text("\(bpm)").monospacedDigit() }
+                }.font(.footnote.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             V3RoundButton(symbol: "list.bullet") { plan = true }
@@ -123,17 +126,52 @@ struct V3Workout: View {
 
     var media: some View {
         ZStack(alignment: .bottomTrailing) {
-            if let img = store.media[w.ex.id] {
-                Image(uiImage: img).resizable().scaledToFill().frame(height: 200).frame(maxWidth: .infinity).clipped()
+            if let url = store.videos[w.ex.id] {
+                LoopingVideo(url: url).frame(height: 220).frame(maxWidth: .infinity).clipped()
+            } else if let img = store.media[w.ex.id] {
+                AnimatedImage(image: img).frame(height: 220).frame(maxWidth: .infinity).clipped()
             } else {
-                BodyPair(muscles: w.ex.muscles, height: 160).frame(maxWidth: .infinity).frame(height: 200)
+                BodyPair(muscles: w.ex.muscles, height: 170).frame(maxWidth: .infinity).frame(height: 220)
             }
-            Button(action: full) {
+            Button { fiche = true } label: {
                 Image(systemName: "info.circle").font(.system(size: 18, weight: .semibold)).frame(width: 38, height: 38)
             }.buttonStyle(.plain).v3Glass(Circle(), interactive: true).padding(10)
-                .accessibilityLabel("Fiche de l'exercice et mode complet")
+                .accessibilityLabel("Fiche de l'exercice")
         }
         .background(V3C.card).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .onAppear { store.ask(w.ex.id) }
+        .onChange(of: w.ex.id) { _, id in store.ask(id) }
+    }
+
+    /// « La dernière fois », la progression conseillée et l'aide pour trouver ses charges.
+    var lastTime: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if w.deload == true { Text("🧘 Semaine de décharge : charges à 60 %, une série en moins.").font(.callout).foregroundStyle(.cyan) }
+            if !w.previous.isEmpty {
+                (Text("↗ La dernière fois\(lastDateText) : ").foregroundColor(.secondary) + Text(w.previous).fontWeight(.semibold))
+                    .font(.system(size: 17)).fixedSize(horizontal: false, vertical: true)
+            }
+            if !w.ex.hint.isEmpty { Text("↑ \(w.ex.hint)").font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+            if let st = w.stag, !st.isEmpty { Text("⚠ \(st)").font(.callout).foregroundStyle(.yellow) }
+            Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { help.toggle() } } label: {
+                Label("Aide pour trouver mes charges", systemImage: "arrow.left.and.right").font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14).frame(height: 36)
+            }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).v3Glass(Capsule(), interactive: true)
+            if help {
+                Group {
+                    if let r = w.rec {
+                        Text("Ton record : **\(Fmt.num(r.kg)) kg × \(r.r)** (1RM estimé \(Fmt.num(r.e1)) kg). Pour \(w.target ?? 10) répétitions, vise environ **\(Fmt.num(w.sug ?? 0)) kg**. Si toutes les séries passent facilement, ajoute 2,5 kg la prochaine fois.")
+                    } else {
+                        Text("Pas encore d'historique ici. Fais une première série légère de \(w.target ?? 10) reps : si elle est facile, ajoute 5 kg ; si tu finis à 1 ou 2 reps de l'échec, c'est la bonne charge.")
+                    }
+                }.font(.callout).foregroundStyle(.white.opacity(0.9)).transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
+    }
+    var lastDateText: String {
+        guard let t = w.lastDate, t > 0 else { return "" }
+        let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "d MMM"
+        return " (\(f.string(from: Date(timeIntervalSince1970: t / 1000))))"
     }
 
     var sets: some View {
@@ -169,12 +207,13 @@ struct V3Workout: View {
                 .foregroundStyle(s.t == "e" ? Color.cyan : s.t == "d" ? V3C.accentSoft : s.t == "f" ? Color.pink : .secondary)
             Button { editing = i } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text(s.kg.isEmpty ? "—" : Fmt.kg(s.kg)).v3Rounded(22)
+                    Text(s.kg.isEmpty ? "—" : Fmt.kg(s.kg)).v3Rounded(24)
                     Text(" kg").font(.subheadline).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Text(s.r.isEmpty ? "—" : s.r).v3Rounded(22)
+                    Text("  ×  ").font(.headline).foregroundStyle(.secondary)
+                    Text(s.r.isEmpty ? "—" : s.r).v3Rounded(24)
                     Text(" rép.").font(.subheadline).foregroundStyle(.secondary)
-                    if s.pr { Text(" PR").font(.caption.weight(.bold)).foregroundStyle(V3C.accent) }
+                    if s.pr { Text("  PR").font(.caption.weight(.heavy)).foregroundStyle(V3C.accent) }
+                    Spacer(minLength: 8)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Button {
@@ -359,4 +398,103 @@ struct V3Plan: View {
             .navigationTitle(w.name).navigationBarTitleDisplayMode(.inline)
         }.preferredColorScheme(.dark)
     }
+}
+
+
+/// Fiche ⓘ de l'exercice : muscles, exécution, mes réglages machine, historique et record.
+struct V3Fiche: View {
+    let w: V3.Workout
+    let saveGuide: (String) -> Void
+    let full: () -> Void
+    @State private var guide = ""
+    @Environment(\.dismiss) private var dismiss
+    private var steps: [String] {
+        (w.tip ?? "").replacingOccurrences(of: "! ", with: "!|").replacingOccurrences(of: ". ", with: ".|")
+            .split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(w.ex.n).font(.system(size: 28, weight: .heavy))
+                    HStack(spacing: 18) {
+                        BodyPair(muscles: w.ex.muscles, height: 130)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("**Principal** · \(w.ex.muscles.first ?? "—")")
+                            if let e = w.equip, !e.isEmpty { Text("**Matériel** · \(e)") }
+                            Text("**Séries** · \(w.sets.count) × \(w.ex.reps)")
+                            Text("**Repos** · \(w.ex.rest) s")
+                        }.font(.subheadline)
+                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+                    if !steps.isEmpty {
+                        V3Header("Exécution")
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(steps.enumerated()), id: \.offset) { i, t in
+                                HStack(alignment: .top, spacing: 10) { Text("\(i + 1)").v3Rounded(15, .bold).foregroundStyle(V3C.accent); Text(t) }
+                            }
+                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+                    }
+                    V3Header("Mes réglages")
+                    TextField("Ex. siège cran 4, poulie tout en haut, corde", text: $guide, axis: .vertical)
+                        .lineLimit(2...4).padding(14).v3Card(18)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Mon historique").font(.headline)
+                            Spacer()
+                            if let r = w.rec { Text("Record \(Fmt.num(r.kg)) × \(r.r)").v3Rounded(15).foregroundStyle(V3C.accentSoft) }
+                        }
+                        if let h = w.hist, h.count > 1 {
+                            Chart(Array(h.enumerated()), id: \.offset) { i, v in
+                                LineMark(x: .value("Séance", i), y: .value("kg", v)).foregroundStyle(V3C.accent)
+                                    .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round)).interpolationMethod(.monotone)
+                                PointMark(x: .value("Séance", i), y: .value("kg", v)).foregroundStyle(V3C.accent).symbolSize(24)
+                            }.chartYScale(domain: .automatic(includesZero: false)).chartXAxis(.hidden).frame(height: 90)
+                        } else { Text("La courbe apparaît après deux séances.").font(.footnote).foregroundStyle(.secondary) }
+                        if let r = w.rec { Text("1RM estimé : \(Fmt.num(r.e1)) kg").font(.footnote).foregroundStyle(.secondary) }
+                    }.padding(16).v3Card()
+                    Button(action: full) {
+                        Label("Photos, vidéos, techniques et options", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity).frame(height: 48)
+                    }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
+                }.padding(16)
+            }
+            .background(V3Background())
+            .navigationTitle("Fiche de l'exercice").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+        }
+        .preferredColorScheme(.dark)
+        .onAppear { guide = w.guide ?? "" }
+        .onDisappear { if guide != (w.guide ?? "") { saveGuide(guide) } }
+    }
+}
+
+/// Image (GIF animé compris) : SwiftUI n'anime pas les UIImage animées, UIImageView si.
+struct AnimatedImage: UIViewRepresentable {
+    let image: UIImage
+    func makeUIView(context: Context) -> UIImageView {
+        let v = UIImageView(); v.contentMode = .scaleAspectFill; v.clipsToBounds = true
+        v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        v.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        return v
+    }
+    func updateUIView(_ v: UIImageView, context: Context) { if v.image !== image { v.image = image; v.startAnimating() } }
+}
+
+/// Vidéo de démonstration en boucle, sans son.
+struct LoopingVideo: UIViewRepresentable {
+    let url: URL
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var looper: AVPlayerLooper?
+        let player = AVQueuePlayer()
+    }
+    func makeUIView(context: Context) -> PlayerView {
+        let v = PlayerView()
+        (v.layer as? AVPlayerLayer)?.player = v.player
+        (v.layer as? AVPlayerLayer)?.videoGravity = .resizeAspectFill
+        v.player.isMuted = true
+        v.looper = AVPlayerLooper(player: v.player, templateItem: AVPlayerItem(url: url))
+        v.player.play()
+        return v
+    }
+    func updateUIView(_ v: PlayerView, context: Context) {}
 }
