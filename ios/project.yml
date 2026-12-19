@@ -35,7 +35,7 @@ targets:
     info:
       path: CarnetSport/Info.plist
       properties:
-        CFBundleDisplayName: Carnet
+        CFBundleDisplayName: Antares
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
@@ -93,7 +93,7 @@ targets:
     info:
       path: CarnetWidget/Info.plist
       properties:
-        CFBundleDisplayName: Carnet
+        CFBundleDisplayName: Antares
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -119,7 +119,7 @@ targets:
     info:
       path: CarnetWatch/Info.plist
       properties:
-        CFBundleDisplayName: Carnet
+        CFBundleDisplayName: Antares
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
@@ -152,7 +152,7 @@ targets:
     info:
       path: WatchWidget/Info.plist
       properties:
-        CFBundleDisplayName: Carnet
+        CFBundleDisplayName: Antares
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

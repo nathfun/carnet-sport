@@ -62,7 +62,7 @@ targets:
     info:
       path: TestPlists/Phone/Info.plist
       properties:
-        CFBundleDisplayName: Antares
+        CFBundleDisplayName: Antares Test
   CarnetWidget:
     settings:
       base:
@@ -76,7 +76,7 @@ targets:
     info:
       path: TestPlists/Watch/Info.plist
       properties:
-        CFBundleDisplayName: Antares
+        CFBundleDisplayName: Antares Test
         WKCompanionAppBundleIdentifier: com.nathfun.carnettest
 
   CarnetComplication:
@@ -86,4 +86,4 @@ targets:
     info:
       path: TestPlists/Complication/Info.plist
       properties:
-        CFBundleDisplayName: Antares
+        CFBundleDisplayName: Antares Test
