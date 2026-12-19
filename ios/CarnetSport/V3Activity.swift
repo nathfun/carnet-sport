@@ -2,57 +2,141 @@ import SwiftUI
 import MapKit
 import Charts
 
-/// Détail d'une course ou d'une sortie vélo : carte (agrandissable), chiffres, temps intermédiaires,
-/// graphiques d'allure ou de vitesse, de cardio et d'altitude, meilleurs efforts.
+/// Palette « plus lent → plus rapide », comme Garmin.
+enum V3Heat {
+    static let colors: [Color] = [
+        Color(red: 0.12, green: 0.25, blue: 0.62), Color(red: 0.16, green: 0.40, blue: 0.85), Color(red: 0.33, green: 0.60, blue: 0.95),
+        Color(red: 0.45, green: 0.75, blue: 0.30), Color(red: 0.62, green: 0.80, blue: 0.22), Color(red: 0.96, green: 0.80, blue: 0.30),
+        Color(red: 0.93, green: 0.55, blue: 0.20), Color(red: 0.88, green: 0.35, blue: 0.18), Color(red: 0.80, green: 0.18, blue: 0.16)]
+    static var legend: LinearGradient { LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing) }
+}
+
+/// Mesure affichable sur le tracé et dans les graphiques.
+enum V3Metric: String, CaseIterable, Identifiable {
+    case speed, hr, alt, power
+    var id: String { rawValue }
+    func label(_ run: Bool) -> String { switch self { case .speed: return run ? "Allure" : "Vitesse"; case .hr: return "Cardio"; case .alt: return "Altitude"; case .power: return "Puissance" } }
+}
+
+/// Toutes les séries d'une sortie, alignées point par point, avec la distance en km.
+struct V3Series {
+    let r: V3Store.Route
+    let km: [Double]
+    let n: Int
+    init(_ r: V3Store.Route) {
+        self.r = r
+        n = r.t.count
+        km = r.d.count == r.t.count ? r.d.map { max(0, $0) / 1000 } : (0..<r.t.count).map { Double($0) }
+    }
+    func raw(_ m: V3Metric) -> [Double] { switch m { case .speed: return r.v; case .hr: return r.hr; case .alt: return r.alt; case .power: return r.w } }
+    func has(_ m: V3Metric) -> Bool { let a = raw(m); return a.count == n && a.filter { m == .alt ? $0 != -1 : $0 > 0 }.count > n / 3 }
+    /// Valeur affichée (allure en s/km, vitesse en km/h), lissée sur quelques points.
+    func values(_ m: V3Metric) -> [Double?] {
+        let a = raw(m); guard a.count == n else { return [] }
+        let ok: (Double) -> Bool = { m == .alt ? $0 != -1 : (m == .speed ? $0 > (r.run ? 1.2 : 0.5) : $0 > (m == .hr ? 40 : 0)) }
+        let half = m == .alt ? 0 : (m == .power ? 4 : 2)
+        return (0..<n).map { i in
+            guard ok(a[i]) else { return nil }
+            var s = 0.0, c = 0.0
+            for j in max(0, i - half)...min(n - 1, i + half) where ok(a[j]) { s += a[j]; c += 1 }
+            let v = s / c
+            if m == .speed { return r.run ? 1000 / v : v * 3.6 }
+            return v
+        }
+    }
+    func index(at x: Double) -> Int {
+        var lo = 0, hi = max(0, km.count - 1)
+        while lo < hi { let mid = (lo + hi) / 2; if km[mid] < x { lo = mid + 1 } else { hi = mid } }
+        return lo
+    }
+    var coords: [CLLocationCoordinate2D?] { r.ll.map { $0.count >= 2 && ($0[0] != 0 || $0[1] != 0) ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil } }
+}
+
+func v3hms(_ s: Double) -> String { let v = Int(s.rounded()); return v >= 3600 ? "\(v / 3600):\(String(format: "%02d", v % 3600 / 60)):\(String(format: "%02d", v % 60))" : "\(v / 60):\(String(format: "%02d", v % 60))" }
+
+/// Détail d'une course ou d'une sortie vélo : carte colorée (agrandissable), chiffres, graphiques à parcourir au doigt,
+/// zones, temps intermédiaires et meilleurs efforts.
 struct V3ActivityDetail: View {
     let r: V3Store.Route
+    let S: V3Series
+    @State private var sel: Double?
     @State private var bigMap = false
-    private var coords: [CLLocationCoordinate2D] { r.ll.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil } }
+    @State private var overlay: V3Metric = .speed
+    init(r: V3Store.Route) { self.r = r; S = V3Series(r) }
     private var tint: Color { r.run ? .blue : V3C.green }
-    func mmss(_ s: Double) -> String { let v = Int(s.rounded()); return v >= 3600 ? "\(v / 3600):\(String(format: "%02d", v % 3600 / 60)):\(String(format: "%02d", v % 60))" : "\(v / 60):\(String(format: "%02d", v % 60))" }
+    private var selIdx: Int? { sel.map { S.index(at: $0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if coords.count > 1 {
+            if S.coords.compactMap({ $0 }).count > 1 {
                 Button { bigMap = true } label: {
-                    RouteMap(coords: coords, tint: tint, interactive: false)
-                        .frame(height: 230).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(alignment: .bottomTrailing) {
-                            Label("Agrandir", systemImage: "arrow.up.left.and.arrow.down.right").font(.caption.weight(.semibold))
-                                .padding(.horizontal, 10).frame(height: 30).foregroundStyle(.white).v3Glass(Capsule()).padding(10)
+                    RouteMap(S: S, metric: S.has(overlay) ? overlay : .speed, sel: selIdx, interactive: false)
+                        .frame(height: 260).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .overlay(alignment: .bottomLeading) { legend.padding(10) }
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.footnote.weight(.bold))
+                                .frame(width: 34, height: 34).foregroundStyle(.white).v3Glass(Circle()).padding(10)
                         }
                 }.buttonStyle(V3PressStyle())
+                overlayPicker
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-                V3Tile(emoji: "📏", value: Fmt.num(r.dist / 1000, 2), unit: " km", label: "distance")
-                V3Tile(emoji: "⏱️", value: mmss(r.moving), label: "en mouvement")
-                if r.run { V3Tile(emoji: "⚡️", value: r.dist > 0 ? mmss(r.moving / (r.dist / 1000)) : "—", unit: " /km", label: "allure moyenne") }
-                else { V3Tile(emoji: "⚡️", value: r.moving > 0 ? Fmt.num(r.dist / r.moving * 3.6) : "—", unit: " km/h", label: "vitesse moyenne") }
-                V3Tile(emoji: "⛰️", value: "\(Int(r.elev))", unit: " m", label: "dénivelé +")
-                if r.hrAvg > 0 { V3Tile(emoji: "❤️", value: "\(Int(r.hrAvg))", unit: " bpm", label: "FC moyenne") }
-                if r.hrMax > 0 { V3Tile(emoji: "🔥", value: "\(Int(r.hrMax))", unit: " bpm", label: "FC max") }
-                if r.cad > 0 { V3Tile(emoji: "🦶", value: "\(Int(r.cad))", unit: r.run ? " pas/min" : " tr/min", label: "cadence") }
-                if !r.run && r.vMax > 0 { V3Tile(emoji: "🚀", value: Fmt.num(r.vMax * 3.6), unit: " km/h", label: "vitesse max") }
-                if r.watts > 0 { V3Tile(emoji: "⚙️", value: "\(Int(r.watts))", unit: " W", label: "puissance moy.") }
-            }
+            tiles
+            V3Header("Glisse ton doigt sur une courbe")
+            if S.has(.speed) { V3RouteChart(S: S, metric: .speed, sel: $sel) }
+            if S.has(.hr) { V3RouteChart(S: S, metric: .hr, sel: $sel, avg: r.hrAvg) }
+            if S.has(.alt) { V3RouteChart(S: S, metric: .alt, sel: $sel) }
+            if S.has(.power) { V3RouteChart(S: S, metric: .power, sel: $sel, avg: r.watts) }
+            zones
             if !r.splits.isEmpty { splits }
-            series
             if !r.efforts.isEmpty {
                 V3Header("Meilleurs efforts")
                 V3Group {
                     ForEach(Array(r.efforts.enumerated()), id: \.offset) { i, e in
                         if i > 0 { V3Divider() }
-                        HStack { Text(e.n).font(.subheadline.weight(.semibold)); if e.pr { Text("PR").font(.caption2.weight(.heavy)).foregroundStyle(V3C.accent) }; Spacer(); Text(mmss(e.sec)).v3Rounded(17) }
+                        HStack { Text(e.n).font(.subheadline.weight(.semibold)); if e.pr { Text("🏆 Record").font(.caption2.weight(.heavy)).foregroundStyle(V3C.accent) }; Spacer(); Text(v3hms(e.sec)).v3Rounded(17) }
                             .padding(.horizontal, 16).frame(minHeight: 46)
                     }
                 }
             }
         }
-        .fullScreenCover(isPresented: $bigMap) {
-            ZStack(alignment: .topTrailing) {
-                RouteMap(coords: coords, tint: tint, interactive: true).ignoresSafeArea()
-                V3RoundButton(symbol: "xmark") { bigMap = false }.padding(.top, 8).padding(.trailing, 16)
-            }
+        .fullScreenCover(isPresented: $bigMap) { V3BigMap(S: S, overlay: $overlay, sel: $sel) }
+    }
+
+    var legend: some View {
+        HStack(spacing: 6) {
+            Text(overlay == .alt ? "Bas" : "Plus lent").font(.system(size: 10, weight: .semibold))
+            Capsule().fill(V3Heat.legend).frame(width: 70, height: 6)
+            Text(overlay == .alt ? "Haut" : overlay == .speed ? "Plus rapide" : "Plus intense").font(.system(size: 10, weight: .semibold))
+        }.padding(.horizontal, 10).frame(height: 26).foregroundStyle(.white).v3Glass(Capsule())
+    }
+    var overlayPicker: some View {
+        let ms = V3Metric.allCases.filter { S.has($0) }
+        return Group { if ms.count > 1 {
+            Picker("Couleurs du tracé", selection: $overlay) { ForEach(ms) { Text($0.label(r.run)).tag($0) } }.pickerStyle(.segmented)
+        } }
+    }
+
+    var tiles: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+            V3Tile(emoji: "📏", value: Fmt.num(r.dist / 1000, 2), unit: " km", label: "distance")
+            V3Tile(emoji: "⏱️", value: v3hms(r.moving), label: "en mouvement")
+            if r.run { V3Tile(emoji: "⚡️", value: r.dist > 0 ? v3hms(r.moving / (r.dist / 1000)) : "—", unit: " /km", label: "allure moyenne") }
+            else { V3Tile(emoji: "⚡️", value: r.moving > 0 ? Fmt.num(r.dist / r.moving * 3.6) : "—", unit: " km/h", label: "vitesse moyenne") }
+            V3Tile(emoji: "⛰️", value: "\(Int(r.elev))", unit: " m", label: "dénivelé +")
+            if r.hrAvg > 0 { V3Tile(emoji: "❤️", value: "\(Int(r.hrAvg))", unit: " bpm", label: "FC moyenne") }
+            if r.hrMax > 0 { V3Tile(emoji: "🔥", value: "\(Int(r.hrMax))", unit: " bpm", label: "FC max") }
+            if r.cad > 0 { V3Tile(emoji: "🦶", value: "\(Int(r.cad))", unit: r.run ? " pas/min" : " tr/min", label: "cadence") }
+            if !r.run && r.vMax > 0 { V3Tile(emoji: "🚀", value: Fmt.num(r.vMax * 3.6), unit: " km/h", label: "vitesse max") }
+            if r.watts > 0 { V3Tile(emoji: "⚙️", value: "\(Int(r.watts))", unit: " W", label: "puissance moy.") }
+        }
+    }
+
+    @ViewBuilder var zones: some View {
+        ForEach(Array(r.zones.enumerated()), id: \.offset) { _, z in V3ZoneCard(z: z) }
+        if !r.run && !S.has(.power) {
+            Text("⚙️ Pas de puissance sur cette sortie : les zones de puissance apparaissent avec un capteur de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+        } else if !r.run && r.ftp <= 0 {
+            Text("⚙️ Règle ta FTP dans Réglages › Profil sportif pour voir tes zones de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
     }
 
@@ -61,73 +145,264 @@ struct V3ActivityDetail: View {
         let speeds = sp.map { $0.sec > 0 ? $0.km / $0.sec : 0 }
         let top = speeds.max() ?? 1
         let fast = speeds.firstIndex(of: top) ?? -1
+        let slow = speeds.firstIndex(of: speeds.filter { $0 > 0 }.min() ?? 0) ?? -1
         return VStack(alignment: .leading, spacing: 8) {
             V3Header("Temps intermédiaires")
             VStack(spacing: 6) {
                 ForEach(Array(sp.enumerated()), id: \.offset) { i, x in
                     HStack(spacing: 10) {
                         Text(r.run ? (x.km < 0.97 ? Fmt.num(x.km, 2) : "\(i + 1)") : Fmt.num(sp.prefix(i + 1).reduce(0) { $0 + $1.km }, 0) + " km").v3Rounded(14).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
-                        Text(r.run ? mmss(x.sec / max(x.km, 0.01)) : Fmt.num(speeds[i] * 3600)).v3Rounded(16).frame(width: 54, alignment: .leading)
+                        Text(r.run ? v3hms(x.sec / max(x.km, 0.01)) : Fmt.num(speeds[i] * 3600)).v3Rounded(16).frame(width: 54, alignment: .leading)
                         GeometryReader { g in
-                            Capsule().fill(i == fast ? V3C.accent : tint.opacity(0.55)).frame(width: max(6, g.size.width * CGFloat(speeds[i] / max(top, 0.0001))))
+                            Capsule().fill(i == fast ? V3C.accent : i == slow ? Color.gray : tint.opacity(0.55)).frame(width: max(6, g.size.width * CGFloat(speeds[i] / max(top, 0.0001))))
                         }.frame(height: 10)
                         if x.elev != 0 { Text("\(x.elev > 0 ? "+" : "")\(Int(x.elev)) m").font(.caption2).foregroundStyle(.secondary).frame(width: 46, alignment: .trailing) }
                         if x.hr > 0 { Text("\(Int(x.hr))").v3Rounded(12, .medium).foregroundStyle(.red.opacity(0.8)).frame(width: 30, alignment: .trailing) }
                     }.frame(height: 24)
                 }
             }.padding(16).v3Card()
-            if r.run, fast >= 0 { Text("Plus rapide : km \(fast + 1) en \(mmss(sp[fast].sec / max(sp[fast].km, 0.01)))/km.").font(.caption).foregroundStyle(.secondary) }
+            if fast >= 0 { Text("En orange le plus rapide, en gris le plus lent.").font(.caption).foregroundStyle(.secondary) }
         }
-    }
-
-    struct P: Identifiable { let id: Int; let x: Double; let y: Double }
-    func points(_ ys: [Double], transform: (Double) -> Double?) -> [P] {
-        var out: [P] = []
-        for (i, y) in ys.enumerated() where y >= 0 && i < r.d.count {
-            if let v = transform(y) { out.append(P(id: i, x: r.d[i] >= 0 ? r.d[i] / 1000 : Double(i), y: v)) }
-        }
-        return out
-    }
-    @ViewBuilder var series: some View {
-        let speed = points(r.v) { v in r.run ? (v > 1.2 ? 1000 / v / 60 : nil) : (v > 0.5 ? v * 3.6 : nil) }
-        let hr = points(r.hr) { $0 > 40 ? $0 : nil }
-        let alt = points(r.alt) { $0 }
-        if speed.count > 5 { seriesChart(r.run ? "Allure (min/km)" : "Vitesse (km/h)", speed, tint, invert: r.run) }
-        if hr.count > 5 { seriesChart("Fréquence cardiaque (bpm)", hr, .red, invert: false) }
-        if alt.count > 5 { seriesChart("Altitude (m)", alt, .gray, invert: false, area: true) }
-    }
-    func seriesChart(_ title: String, _ pts: [P], _ c: Color, invert: Bool, area: Bool = false) -> some View {
-        let ys = pts.map(\.y)
-        let lo = (ys.min() ?? 0), hi = (ys.max() ?? 1)
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            Chart(pts) { p in
-                if area {
-                    AreaMark(x: .value("km", p.x), yStart: .value("min", lo), yEnd: .value("y", p.y)).foregroundStyle(c.opacity(0.3).gradient)
-                }
-                LineMark(x: .value("km", p.x), y: .value("y", p.y)).foregroundStyle(c).lineStyle(StrokeStyle(lineWidth: 1.8)).interpolationMethod(.monotone)
-            }
-            .chartYScale(domain: invert ? [hi, lo] : [lo, hi])
-            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 5)) { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text("\(Fmt.num(d, 0)) km") } } } }
-            .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(invert ? "\(Int(d)):\(String(format: "%02d", Int((d - floor(d)) * 60)))" : Fmt.num(d, 0)) } } } }
-            .frame(height: 150)
-        }.padding(16).v3Card()
     }
 }
 
-/// Carte du parcours (Apple Plans). En grand : zoom, déplacement et rotation libres.
-struct RouteMap: View {
-    let coords: [CLLocationCoordinate2D]
-    let tint: Color
-    let interactive: Bool
+/// Graphique d'une série en fonction de la distance, à parcourir au doigt.
+struct V3RouteChart: View {
+    let S: V3Series
+    let metric: V3Metric
+    @Binding var sel: Double?
+    var avg: Double = 0
+    var height: CGFloat = 150
+    var compact = false
+    struct P: Identifiable { let id: Int; let x: Double; let y: Double }
+    var color: Color { switch metric { case .speed: return S.r.run ? .blue : V3C.green; case .hr: return .red; case .alt: return .gray; case .power: return .yellow } }
+    var unit: String { switch metric { case .speed: return S.r.run ? " /km" : " km/h"; case .hr: return " bpm"; case .alt: return " m"; case .power: return " W" } }
+    var title: String { switch metric { case .speed: return S.r.run ? "Allure" : "Vitesse"; case .hr: return "Fréquence cardiaque"; case .alt: return "Altitude"; case .power: return "Puissance" } }
+    func fmt(_ v: Double) -> String { metric == .speed && S.r.run ? v3hms(v) : metric == .speed ? Fmt.num(v) : "\(Int(v.rounded()))" }
+    var pts: [P] {
+        let vals = S.values(metric); guard !vals.isEmpty else { return [] }
+        let step = max(1, vals.count / 320)
+        return stride(from: 0, to: vals.count, by: step).compactMap { i in vals[i].map { P(id: i, x: S.km[i], y: $0) } }
+    }
     var body: some View {
+        let p = pts
+        let ys = p.map(\.y).sorted()
+        let lo = ys.isEmpty ? 0 : ys[Int(Double(ys.count - 1) * (metric == .speed && S.r.run ? 0.02 : 0))]
+        let hi = ys.isEmpty ? 1 : ys[Int(Double(ys.count - 1) * (metric == .speed && S.r.run ? 0.98 : 1))]
+        let pad = max((hi - lo) * 0.08, 1)
+        let invert = metric == .speed && S.r.run
+        let at: P? = sel.flatMap { x in p.min { abs($0.x - x) < abs($1.x - x) } }
+        let mean = p.isEmpty ? 0 : (avg > 0 ? (metric == .speed && !S.r.run ? avg * 3.6 : avg) : p.map(\.y).reduce(0, +) / Double(p.count))
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(compact ? .subheadline.weight(.semibold) : .headline)
+                Spacer()
+                if let a = at {
+                    Text(fmt(a.y) + unit).v3Rounded(compact ? 15 : 18, .bold).foregroundStyle(color == .gray ? .white : color)
+                    Text("· \(Fmt.num(a.x, 2)) km").font(.caption).foregroundStyle(.secondary)
+                } else if !compact {
+                    Text("moy. " + fmt(mean) + unit).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Chart {
+                ForEach(p) { q in
+                    if metric == .alt {
+                        AreaMark(x: .value("km", q.x), yStart: .value("bas", lo - pad), yEnd: .value("v", q.y)).foregroundStyle(color.opacity(0.35).gradient)
+                    }
+                    LineMark(x: .value("km", q.x), y: .value("v", min(max(q.y, lo - pad), hi + pad))).foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1.6)).interpolationMethod(.monotone)
+                }
+                if metric != .alt && !compact { RuleMark(y: .value("moy", mean)).foregroundStyle(.white.opacity(0.35)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4])) }
+                if let a = at {
+                    RuleMark(x: .value("sel", a.x)).foregroundStyle(.white.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1))
+                    PointMark(x: .value("sel", a.x), y: .value("v", min(max(a.y, lo - pad), hi + pad))).foregroundStyle(color == .gray ? .white : color).symbolSize(60)
+                }
+            }
+            .chartXSelection(value: $sel)
+            .chartXScale(domain: 0...(S.km.last ?? 1))
+            .chartYScale(domain: invert ? [hi + pad, lo - pad] : [lo - pad, hi + pad])
+            .chartXAxis { AxisMarks(values: .automatic(desiredCount: 5)) { v in AxisGridLine(); if !compact { AxisValueLabel { if let d = v.as(Double.self) { Text("\(Fmt.num(d, 0)) km") } } } } }
+            .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: compact ? 2 : 4)) { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(fmt(d)) } } } }
+            .frame(height: height)
+            .sensoryFeedback(.selection, trigger: at?.id)
+        }
+        .padding(compact ? 12 : 16).v3Card()
+    }
+}
+
+/// Carte du parcours (Apple Plans) avec le tracé coloré selon la vitesse, le cardio, l'altitude ou la puissance.
+struct RouteMap: View {
+    let S: V3Series
+    let metric: V3Metric
+    var sel: Int?
+    let interactive: Bool
+    struct Seg { let pts: [CLLocationCoordinate2D]; let c: Int }
+    var segs: [Seg] {
+        let cs = S.coords
+        let vals = S.values(metric)
+        guard vals.count == cs.count, cs.count > 1 else {
+            return [Seg(pts: cs.compactMap { $0 }, c: 4)]
+        }
+        let ys = vals.compactMap { $0 }.sorted()
+        guard ys.count > 10 else { return [Seg(pts: cs.compactMap { $0 }, c: 4)] }
+        let lo = ys[Int(Double(ys.count - 1) * 0.05)], hi = ys[Int(Double(ys.count - 1) * 0.95)]
+        let invert = metric == .speed && S.r.run // allure : plus petit = plus rapide
+        func bucket(_ v: Double?) -> Int {
+            guard let v, hi > lo else { return 4 }
+            var f = (v - lo) / (hi - lo); if invert { f = 1 - f }
+            return min(8, max(0, Int(f * 9)))
+        }
+        var out: [Seg] = []; var cur: [CLLocationCoordinate2D] = []; var cb = -1
+        for i in 0..<cs.count {
+            guard let c = cs[i] else { continue }
+            let b = bucket(vals[i])
+            if b != cb && !cur.isEmpty { cur.append(c); out.append(Seg(pts: cur, c: cb)); cur = [] }
+            cur.append(c); cb = b
+        }
+        if cur.count > 1 { out.append(Seg(pts: cur, c: cb)) }
+        return out
+    }
+    var body: some View {
+        let ss = segs
+        let cs = S.coords
         Map(initialPosition: .automatic, interactionModes: interactive ? .all : []) {
-            MapPolyline(coordinates: coords).stroke(tint, style: StrokeStyle(lineWidth: interactive ? 5 : 4, lineCap: .round, lineJoin: .round))
-            if let a = coords.first { Annotation("Départ", coordinate: a) { Circle().fill(V3C.green).frame(width: 14, height: 14).overlay(Circle().stroke(.white, lineWidth: 2)) } }
-            if let b = coords.last { Annotation("Arrivée", coordinate: b) { Circle().fill(.red).frame(width: 14, height: 14).overlay(Circle().stroke(.white, lineWidth: 2)) } }
+            ForEach(Array(ss.enumerated()), id: \.offset) { _, s in
+                MapPolyline(coordinates: s.pts).stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: interactive ? 8 : 6.5, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(Array(ss.enumerated()), id: \.offset) { _, s in
+                MapPolyline(coordinates: s.pts).stroke(V3Heat.colors[s.c], style: StrokeStyle(lineWidth: interactive ? 5 : 4, lineCap: .round, lineJoin: .round))
+            }
+            if let a = cs.compactMap({ $0 }).first { Annotation("", coordinate: a) { Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(.white, V3C.green) } }
+            if let b = cs.compactMap({ $0 }).last { Annotation("", coordinate: b) { Image(systemName: "flag.checkered.circle.fill").font(.title3).foregroundStyle(.white, .black) } }
+            if let i = sel, i < cs.count, let c = cs[i] {
+                Annotation("", coordinate: c) { Circle().fill(V3C.accent).frame(width: 18, height: 18).overlay(Circle().stroke(.white, lineWidth: 3)).shadow(radius: 3) }
+            }
         }
         .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
         .mapControls { if interactive { MapCompass(); MapScaleView(); MapPitchToggle() } }
+    }
+}
+
+/// Carte en plein écran : zoom, déplacement, couleurs au choix, et une courbe en bas pour se balader sur le parcours.
+struct V3BigMap: View {
+    let S: V3Series
+    @Binding var overlay: V3Metric
+    @Binding var sel: Double?
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let ms = V3Metric.allCases.filter { S.has($0) }
+        ZStack {
+            RouteMap(S: S, metric: S.has(overlay) ? overlay : .speed, sel: sel.map { S.index(at: $0) }, interactive: true).ignoresSafeArea()
+            VStack(spacing: 10) {
+                HStack {
+                    if ms.count > 1 {
+                        Menu {
+                            Picker("Couleurs du tracé", selection: $overlay) { ForEach(ms) { Text($0.label(S.r.run)).tag($0) } }
+                        } label: {
+                            Label(overlay.label(S.r.run), systemImage: "square.3.layers.3d").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14).frame(height: 40).foregroundStyle(.white).v3Glass(Capsule(), interactive: true)
+                        }
+                    }
+                    Spacer()
+                    V3RoundButton(symbol: "xmark") { dismiss() }
+                }
+                Spacer()
+                HStack(spacing: 6) {
+                    Text(overlay == .alt ? "Bas" : "Plus lent").font(.caption2.weight(.semibold))
+                    Capsule().fill(V3Heat.legend).frame(width: 110, height: 7)
+                    Text(overlay == .alt ? "Haut" : overlay == .speed ? "Plus rapide" : "Plus intense").font(.caption2.weight(.semibold))
+                }.padding(.horizontal, 12).frame(height: 30).foregroundStyle(.white).v3Glass(Capsule())
+                if S.has(overlay) || S.has(.speed) {
+                    V3RouteChart(S: S, metric: S.has(overlay) ? overlay : .speed, sel: $sel, height: 80, compact: true)
+                }
+            }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+/// Temps passé dans chaque zone (cardio, allure ou puissance).
+struct V3ZoneCard: View {
+    let z: V3Store.Zone
+    static let hrC: [Color] = [.gray, .blue, V3C.green, .orange, .red]
+    static let sixC: [Color] = [.gray, .blue, V3C.green, .yellow, .orange, .red]
+    var title: String { switch z.k { case "hr": return "Zones de fréquence cardiaque"; case "pace": return "Zones d'allure"; default: return "Zones de puissance" } }
+    var names: [String] {
+        switch z.k {
+        case "hr": return ["Récupération", "Endurance", "Tempo", "Seuil", "Anaérobie"]
+        case "pace": return ["Endurance", "Modéré", "Tempo", "Seuil", "VO2 max", "Anaérobie"]
+        default: return ["Récup. active", "Endurance", "Tempo", "Seuil", "VO2 max", "Anaérobie"]
+        }
+    }
+    func range(_ i: Int) -> String {
+        let b = z.b
+        switch z.k {
+        case "pace":
+            guard b.count >= 5 else { return "" }
+            if i == 0 { return "> \(v3hms(b[0]))" }; if i == 5 { return "< \(v3hms(b[4]))" }
+            return "\(v3hms(b[i]))–\(v3hms(b[i - 1]))"
+        default:
+            let u = z.k == "hr" ? " bpm" : " W"
+            guard b.count >= names.count - 1 else { return "" }
+            if i == 0 { return "≤ \(Int(b[0]))\(u)" }; if i == names.count - 1 { return "> \(Int(b[i - 1]))\(u)" }
+            return "\(Int(b[i - 1]) + 1)–\(Int(b[i]))\(u)"
+        }
+    }
+    var body: some View {
+        let tot = max(1, z.sec.reduce(0, +)), mx = max(1, z.sec.max() ?? 1)
+        let cs = z.sec.count == 5 ? Self.hrC : Self.sixC
+        VStack(alignment: .leading, spacing: 8) {
+            V3Header(title)
+            VStack(spacing: 10) {
+                ForEach(Array(z.sec.enumerated()), id: \.offset) { i, s in
+                    HStack(spacing: 10) {
+                        Text("Z\(i + 1)").font(.caption.weight(.heavy)).foregroundStyle(.black).frame(width: 28, height: 22).background(cs[min(i, cs.count - 1)], in: RoundedRectangle(cornerRadius: 6))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(i < names.count ? names[i] : "").font(.caption.weight(.semibold))
+                            Text(range(i)).font(.caption2).foregroundStyle(.secondary)
+                        }.frame(width: 96, alignment: .leading)
+                        GeometryReader { g in Capsule().fill(cs[min(i, cs.count - 1)].opacity(0.85)).frame(width: max(4, g.size.width * CGFloat(s / mx))) }.frame(height: 10)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("\(Int((s / tot * 100).rounded())) %").v3Rounded(14, .bold)
+                            Text(v3hms(s)).font(.caption2).foregroundStyle(.secondary)
+                        }.frame(width: 52, alignment: .trailing)
+                    }
+                }
+            }.padding(16).v3Card()
+            if !z.src.isEmpty { Text(z.src).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4) }
+        }
+    }
+}
+
+/// Comparaison avec les sorties précédentes du même sport.
+struct V3CardioCompare: View {
+    let c: V3Store.Cmp
+    struct B: Identifiable { let id: Int; let label: String; let v: Double; let me: Bool }
+    var body: some View {
+        let bars = c.rows.enumerated().map { i, r in B(id: i, label: Date(timeIntervalSince1970: r.t / 1000).formatted(.dateTime.day().month(.defaultDigits).locale(Locale(identifier: "fr_FR"))), v: r.v, me: r.me) }
+        let vs = bars.map(\.v) + (c.goal > 0 ? [c.goal] : [])
+        let lo = c.run ? (vs.min() ?? 0) - 15 : 0, hi = c.run ? (vs.max() ?? 1) + 10 : (vs.max() ?? 1) * 1.15
+        VStack(alignment: .leading, spacing: 8) {
+            V3Header("Par rapport à tes autres sorties")
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(c.notes.enumerated()), id: \.offset) { _, n in
+                    HStack(alignment: .top, spacing: 10) { Text(n.first ?? "").font(.title3); Text(n.count > 1 ? n[1] : "").font(.subheadline).fixedSize(horizontal: false, vertical: true) }
+                }
+                Chart {
+                    ForEach(bars) { b in
+                        // pour l'allure, barre plus haute = plus rapide
+                        BarMark(x: .value("date", b.label), y: .value("v", c.run ? hi - b.v : b.v), width: .ratio(0.62))
+                            .foregroundStyle(b.me ? V3C.accent : Color.white.opacity(0.22)).cornerRadius(5)
+                            .annotation(position: .top) { if b.me { Text(c.run ? v3hms(b.v) : Fmt.num(b.v)).font(.caption2.weight(.bold)).foregroundStyle(V3C.accent) } }
+                    }
+                    if c.run && c.goal > 0 { RuleMark(y: .value("objectif", hi - c.goal)).foregroundStyle(V3C.green).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
+                }
+                .chartYScale(domain: 0...(c.run ? hi - lo : hi))
+                .chartYAxis(.hidden)
+                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.system(size: 9)) } }
+                .frame(height: 150)
+                Text(c.run ? "Allure moyenne de tes dernières courses : plus la barre est haute, plus tu étais rapide.\(c.goal > 0 ? " En vert, ton objectif." : "") En orange : cette sortie." : "Vitesse moyenne de tes dernières sorties. En orange : cette sortie.").font(.caption2).foregroundStyle(.secondary)
+            }.padding(16).v3Card()
+        }
     }
 }
 

@@ -35,6 +35,7 @@ struct V3AnalysisSheet: View {
                             if let h = a.hr, h > 0 { V3Tile(emoji: "❤️", value: "\(Int(h))", unit: " bpm", label: "cardio moyen") }
                             if let p = a.prs, !p.isEmpty { V3Tile(emoji: "🏆", value: "\(p.count)", label: "record\(p.count > 1 ? "s" : "")") }
                         } }
+                        if let c = a.cmp, c.rows.count > 1 { V3CardioCompare(c: c) }
                         if let p = a.prs, !p.isEmpty { Text("🏆 " + p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
                         if let ex = a.ex, !ex.isEmpty {
                             V3Header("Exercices")

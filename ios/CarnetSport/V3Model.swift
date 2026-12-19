@@ -83,7 +83,7 @@ struct V3: Decodable {
     struct GymPerf: Decodable { var count = 0; var tons: Double = 0; var records = 0; var avg = 0; var weeks: [Double] = []; var months: [Month] = []; var e1: [Rec] = []; var ex: [ExPerf] = [] }
     struct CardioPerf: Decodable { var count = 0; var km: Double = 0; var longest: Double = 0; var pace: Double? = 0; var weeks: [Double] = [] }
     struct Perf: Decodable { var gym = GymPerf(); var run = CardioPerf(); var bike = CardioPerf() }
-    struct Settings: Decodable { var sports = ""; var pace = ""; var fcmax = 0; var perWeek = 1; var exRest = 90; var theme = ""; var objective = "" }
+    struct Settings: Decodable { var sports = ""; var pace = ""; var fcmax = 0; var ftp = 0; var perWeek = 1; var exRest = 90; var theme = ""; var objective = "" }
     struct MEx: Decodable, Identifiable { let id, n: String; let sets: Int; let reps: String; let rest: Int; let ss: Bool; let m: [String] }
     struct Model: Decodable, Identifiable { let id: String; let ex: [MEx]; let last: Double }
     struct FoodRow: Decodable { let n, e: String; let g, kcal: Double; let m: String }
@@ -160,13 +160,33 @@ final class V3Store: ObservableObject {
     @Published var videos: [String: URL] = [:]
     struct ASet: Decodable, Hashable { let t: String; let kg: Double; let r: Double }
     struct AEx: Decodable { let n: String; let sets: [ASet]; let vol: Double }
-    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var ex: [AEx]? }
+    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var ex: [AEx]?; var cmp: Cmp? }
     struct HistItem: Decodable, Identifiable { let id, name, kind: String; let at: Double; let sub: String }
     struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
     struct Split: Decodable { let km, sec, hr, elev: Double }
     struct Effort: Decodable { let n: String; let sec: Double; let pr: Bool }
-    struct Route: Decodable { let id: String; let run: Bool; let ll: [[Double]]; let t, d, v, hr, alt: [Double]
-        let dist, moving, elev, hrAvg, hrMax, cad, vMax, watts: Double; let splits: [Split]; let efforts: [Effort] }
+    struct Zone: Decodable { let k: String; let sec: [Double]; let b: [Double]; var src: String = "" }
+    struct Route: Decodable {
+        var id = "", run = false
+        var ll: [[Double]] = [], t: [Double] = [], d: [Double] = [], v: [Double] = [], hr: [Double] = [], alt: [Double] = [], w: [Double] = []
+        var dist = 0.0, moving = 0.0, elev = 0.0, hrAvg = 0.0, hrMax = 0.0, cad = 0.0, vMax = 0.0, watts = 0.0, ftp = 0.0
+        var splits: [Split] = [], efforts: [Effort] = [], zones: [Zone] = []
+        enum K: String, CodingKey { case id, run, ll, t, d, v, hr, alt, w, dist, moving, elev, hrAvg, hrMax, cad, vMax, watts, ftp, splits, efforts, zones }
+        init(from dec: Decoder) throws {
+            let c = try dec.container(keyedBy: K.self)
+            func n(_ k: K) -> Double { ((try? c.decodeIfPresent(Double.self, forKey: k)) ?? nil) ?? 0 }
+            func a(_ k: K) -> [Double] { ((try? c.decodeIfPresent([Double].self, forKey: k)) ?? nil) ?? [] }
+            id = try c.decode(String.self, forKey: .id); run = ((try? c.decodeIfPresent(Bool.self, forKey: .run)) ?? nil) ?? false
+            ll = ((try? c.decodeIfPresent([[Double]].self, forKey: .ll)) ?? nil) ?? []
+            t = a(.t); d = a(.d); v = a(.v); hr = a(.hr); alt = a(.alt); w = a(.w)
+            dist = n(.dist); moving = n(.moving); elev = n(.elev); hrAvg = n(.hrAvg); hrMax = n(.hrMax); cad = n(.cad); vMax = n(.vMax); watts = n(.watts); ftp = n(.ftp)
+            splits = ((try? c.decodeIfPresent([Split].self, forKey: .splits)) ?? nil) ?? []
+            efforts = ((try? c.decodeIfPresent([Effort].self, forKey: .efforts)) ?? nil) ?? []
+            zones = ((try? c.decodeIfPresent([Zone].self, forKey: .zones)) ?? nil) ?? []
+        }
+    }
+    struct CmpRow: Decodable { let t, v, km: Double; let me: Bool }
+    struct Cmp: Decodable { let run: Bool; var goal = 0.0; var avg = 0.0; let notes: [[String]]; let rows: [CmpRow] }
     @Published var routes: [String: Route] = [:]
     @Published var analysis: [String: Analysis] = [:]
     @Published var history: [HistItem] = []

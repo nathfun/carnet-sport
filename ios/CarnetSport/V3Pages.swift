@@ -343,6 +343,7 @@ struct V3SettingsPage: View {
     @ObservedObject var ui = PhoneUI.shared
     @State private var pace = 0
     @State private var fcmax = 190
+    @State private var ftp = 0
     @State private var perWeek = 3
     @State private var exRest = 90
     @State private var sports: Set<String> = ["gym", "run", "bike"]
@@ -403,6 +404,9 @@ struct V3SettingsPage: View {
                 sportsRow; V3Divider(inset: 58)
                 stepRow("figure.run", "Objectif d'allure", paceText(pace), { pace = max(150, pace - 5); set("goalPace", pace) }, { pace = min(600, pace + 5); set("goalPace", pace) }); V3Divider(inset: 58)
                 stepRow("heart", "FC max", "\(fcmax)", { fcmax = max(121, fcmax - 1); set("fcmax", fcmax) }, { fcmax = min(229, fcmax + 1); set("fcmax", fcmax) })
+                if sports.contains("bike") { V3Divider(inset: 58)
+                    stepRow("bolt", "FTP (vélo)", ftp > 0 ? "\(ftp) W" : "À régler", { ftp = ftp > 0 ? max(80, ftp - 5) : 200; set("ftp", ftp) }, { ftp = ftp > 0 ? min(600, ftp + 5) : 200; set("ftp", ftp) })
+                }
             }
             V3Header("Séances")
             V3Group {
@@ -424,7 +428,7 @@ struct V3SettingsPage: View {
             guard !loaded else { return }
             loaded = true
             let st = d.settings
-            fcmax = st.fcmax > 0 ? st.fcmax : 190; perWeek = st.perWeek; exRest = st.exRest
+            fcmax = st.fcmax > 0 ? st.fcmax : 190; ftp = st.ftp; perWeek = st.perWeek; exRest = st.exRest
             let p = st.pace.split(separator: ":").compactMap { Int($0) }; pace = p.count == 2 ? p[0] * 60 + p[1] : 0
             let names = st.sports.lowercased()
             sports = Set([names.contains("muscu") ? "gym" : nil, names.contains("course") ? "run" : nil, names.contains("vélo") ? "bike" : nil].compactMap { $0 })

@@ -75,14 +75,14 @@ async function ensureWebhook(env, origin) {
   return r.ok;
 }
 async function actDetail(env, u, id) {
-  const ck = 'act:' + id, hit = await env.KV.get(ck, 'json'); if (hit) return hit;
+  const ck = 'act2:' + id, hit = await env.KV.get(ck, 'json'); if (hit) return hit;
   const tok = await stravaToken(env, u); if (!tok) return null;
   const H = { headers: { Authorization: 'Bearer ' + tok } };
-  const [ar, sr] = await Promise.all([fetch('https://www.strava.com/api/v3/activities/' + id, H), fetch(`https://www.strava.com/api/v3/activities/${id}/streams?keys=time,distance,latlng,altitude,heartrate,velocity_smooth,moving,cadence&key_by_type=true`, H)]);
+  const [ar, sr] = await Promise.all([fetch('https://www.strava.com/api/v3/activities/' + id, H), fetch(`https://www.strava.com/api/v3/activities/${id}/streams?keys=time,distance,latlng,altitude,heartrate,velocity_smooth,moving,cadence,watts&key_by_type=true`, H)]);
   if (!ar.ok) return null;
   const a = await ar.json(), st = sr.ok ? await sr.json() : {};
   const g = k => (st[k] && st[k].data) || [];
-  const T = g('time'), D = g('distance'), LL = g('latlng'), ALT = g('altitude'), HR = g('heartrate'), V = g('velocity_smooth'), MV = g('moving'), CAD = g('cadence');
+  const T = g('time'), D = g('distance'), LL = g('latlng'), ALT = g('altitude'), HR = g('heartrate'), V = g('velocity_smooth'), MV = g('moving'), CAD = g('cadence'), PW = g('watts');
   const run = RUN.includes(a.sport_type || a.type), n = T.length;
   // découpage par km (course) ou par 5 km (vélo), calculé sur les données complètes
   let splits = [];
@@ -103,7 +103,7 @@ async function actDetail(env, u, id) {
     elev: a.total_elevation_gain, hrAvg: a.average_heartrate || null, hrMax: a.max_heartrate || null, cad: a.average_cadence ? Math.round(a.average_cadence * (run ? 2 : 1)) : null,
     cal: a.calories || null, vMax: a.max_speed || null, watts: a.average_watts || null, desc: a.description || '',
     splits, efforts: (a.best_efforts || []).map(e => ({ name: e.name, sec: e.moving_time, dist: e.distance, pr: e.pr_rank || 0 })),
-    s: { t: pick(T), d: pick(D, x => Math.round(x)), v: pick(V, x => Math.round(x * 100) / 100), hr: pick(HR), alt: pick(ALT, x => Math.round(x * 10) / 10), cad: pick(CAD), ll: pick(LL, p => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]) },
+    s: { t: pick(T), d: pick(D, x => Math.round(x)), v: pick(V, x => Math.round(x * 100) / 100), hr: pick(HR), alt: pick(ALT, x => Math.round(x * 10) / 10), cad: pick(CAD), w: pick(PW), ll: pick(LL, p => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]) },
   };
   await env.KV.put(ck, JSON.stringify(out), { expirationTtl: 60 * 86400 });
   return out;

@@ -238,6 +238,20 @@ function perfViews(){
   const lib=[...c.allEx().values()].map(e=>{const m=c.metaOf(e.id)||{}; return {id:String(e.id),n:e.n||'',m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||m.eq||'')};}).filter(e=>e.n).sort((a,b)=>a.n.localeCompare(b.n,'fr'));
   return {pv:out,lib};
 }
+// comparaison d'une course ou d'une sortie vélo avec les précédentes (comme la version web)
+function cmpOf(l){ const S=C().S(), run=l.kind==='run', val=x=>run?(x.pace||x.sec/x.km):(x.kmh||x.km/(x.sec/3600));
+  const same=S.log.filter(x=>x.kind===l.kind&&x.km&&x.sec), before=same.filter(x=>x.start<l.start), H=[...before.slice(-11),l];
+  const goal=run?(+window.PROFILE?.goal?.()||0):0, v=val(l), notes=[], mm=s=>Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0'), f1=x=>(Math.round(x*10)/10).toString().replace('.',',');
+  const p5=before.slice(-5).map(val).filter(isFinite), avg=p5.length?p5.reduce((a,b)=>a+b,0)/p5.length:null;
+  if(run){ if(goal) notes.push([v<=goal?'🎯':'🏃',v<=goal?'Objectif '+mm(goal)+'/km atteint !':Math.round(v-goal)+' s/km de plus que ton objectif '+mm(goal)+'.']);
+    if(avg) notes.push(Math.abs(avg-v)<1?['➡️','Même allure que la moyenne de tes 5 dernières courses ('+mm(avg)+'/km).']:[v<avg?'📈':'📉',(v<avg?'Plus rapide':'Plus lent')+' que tes 5 dernières courses ('+mm(avg)+'/km) de '+Math.round(Math.abs(avg-v))+' s/km.']);
+    if(l.km>=3){ const t=Math.round(l.sec*Math.pow(10/l.km,1.06)), h=Math.floor(t/3600); notes.push(['🔮','À ce rythme, ton 10 km théorique serait d\'environ '+(h?h+' h '+String(Math.floor(t%3600/60)).padStart(2,'0'):Math.floor(t/60)+' min '+String(t%60).padStart(2,'0')+' s')+'.']); } }
+  else { if(avg) notes.push([v>avg?'📈':'📉',(v>avg?'Plus rapide':'Plus lent')+' que tes 5 dernières sorties ('+f1(avg)+' km/h).']);
+    if(l.elev&&l.km) notes.push(['⛰️',Math.round(l.elev/l.km)+' m de D+ par km'+(l.elev/l.km>12?' : une vraie sortie de grimpeur !':'.')]); }
+  const sim=before.filter(x=>Math.abs(x.km-l.km)/l.km<0.15); if(sim.length){ const r=1+sim.filter(x=>run?val(x)<v-0.5:val(x)>v+0.05).length; notes.push(['🏅',(r===1?'Ta meilleure':r+'ᵉ meilleure')+' sur '+(sim.length+1)+' sorties de distance proche (±15 %).']); }
+  const longest=Math.max(0,...before.map(x=>x.km)); if(before.length&&l.km>longest) notes.push(['🚀','Ta plus longue '+(run?'course':'sortie')+' : '+f1(l.km)+' km.']);
+  return {run,goal,avg:avg||0,notes,rows:H.filter(x=>isFinite(val(x))).map(x=>({t:+x.start,v:Math.round(val(x)*100)/100,km:Math.round(x.km*10)/10,me:x===l}))};
+}
 function v3More(){
   const c=C(), S=c.S(), now=Date.now(), logs=S.log.filter(l=>!l.hide||l.src==='indoor');
   // calendrier : séances faites (400 j) et prévues (60 j)
@@ -267,7 +281,7 @@ function v3More(){
   if(perf.run.pace>=99999) perf.run.pace=0;
   // réglages (lecture)
   const P=window.PROFILE, sp={gym:'Muscu',run:'Course',bike:'Vélo'};
-  const settings={sports:P.sports().map(k=>sp[k]||k).join(', '),pace:P.goalTxt?.()||'',fcmax:+P.fcmax?.()||0,perWeek:+S.set.goal||1,exRest:+S.set.exRest||90,
+  const settings={sports:P.sports().map(k=>sp[k]||k).join(', '),pace:P.goalTxt?.()||'',fcmax:+P.fcmax?.()||0,ftp:+S.set.ftp||0,perWeek:+S.set.goal||1,exRest:+S.set.exRest||90,
     theme:String(S.set.theme||'verre'),objective:String(S.tools?.cal?.goal||'')};
   // modèles détaillés
   const models=S.program.filter(p=>p.ex?.length&&p.kind!=='pr').map(p=>({id:String(p.id),ex:p.ex.map(e=>({id:String(e.id),n:c.allEx().get(e.id)?.n||e.n||'',sets:+e.sets||3,reps:String(e.reps||''),rest:+e.rest||90,ss:!!e.ss,m:[c.metaOf(e.id)?.m].filter(Boolean)})),
@@ -388,6 +402,7 @@ function command(m) {
     if(k==='goal'){ const n=parseInt(v); if(n>=1&&n<=14) S.set.goal=n; }
     else if(k==='exRest'){ const n=parseInt(v); if(n>=15&&n<=600) S.set.exRest=n; }
     else if(k==='fcmax'){ const n=parseInt(v); if(n>120&&n<230){ S.set.fcmax=n; if(S.set.zones) delete S.set.zones.hr; } }
+    else if(k==='ftp'){ const n=parseInt(v); if(n>=80&&n<=600) S.set.ftp=n; else delete S.set.ftp; }
     else if(k==='goalPace'){ const n=parseInt(v); if(n>=150&&n<=600) S.set.goalPace=n; else delete S.set.goalPace; }
     else if(k==='sports'){ const L=String(v).split(',').filter(x=>['gym','run','bike'].includes(x)); if(L.length) S.set.sports=L; }
     c.save(); c.render(); sync(); return; }
@@ -400,16 +415,26 @@ function command(m) {
     c.save(); c.render(); sync(); return; }
   if(m.op==='analysis'){ const l=S.log.find(x=>String(x.id)===String(m.value)); if(!l){ post('analysis',{id:String(m.value)}); return; }
     if((l.kind==='run'||l.kind==='bike') && window.ACT?.detail){ (async()=>{ const D=await window.ACT.detail(l); if(!D||!D.s){ return; }
-      const s=D.s, n=(s.t||[]).length, step=Math.max(1,Math.ceil(n/320)), pick=a=>Array.isArray(a)?a.filter((_,i)=>i%step===0).map(v=>v==null?-1:+v):[];
-      const ll=Array.isArray(s.ll)?s.ll.filter((_,i)=>i%Math.max(1,Math.ceil(s.ll.length/900))===0).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[+p[0],+p[1]]):[];
-      post('route',{id:String(l.id),run:l.kind==='run',ll,t:pick(s.t),d:pick(s.d),v:pick(s.v),hr:pick(s.hr),alt:pick(s.alt),
-        dist:+D.dist||0,moving:+D.moving||0,elev:+D.elev||0,hrAvg:+D.hrAvg||0,hrMax:+D.hrMax||0,cad:+D.cad||0,vMax:+D.vMax||0,watts:+D.watts||0,
+      const s=D.s, n=(s.t||[]).length, step=Math.max(1,Math.ceil(n/900)), ok=a=>Array.isArray(a)&&a.length===n;
+      const pick=a=>ok(a)?a.filter((_,i)=>i%step===0).map(v=>v==null||!isFinite(+v)?-1:+v):[];
+      const ll=ok(s.ll)?s.ll.filter((_,i)=>i%step===0).map(p=>Array.isArray(p)&&p.length>=2?[+p[0],+p[1]]:[0,0]):[];
+      // temps passé par zone, calculé sur toutes les données
+      const Z=window.PROFILE?.zones?.()||{hr:[130,162,178,194]}, run=l.kind==='run';
+      const zt=(val,b,k)=>{ if(!ok(s.t)) return null; const out=Array(k).fill(0); let any=0; for(let i=1;i<n;i++){ const v=val(i); if(v==null||!isFinite(v)) continue; any=1; const dt=Math.min(30,s.t[i]-s.t[i-1]); let z=b.findIndex(x=>v<=x); if(z<0) z=k-1; out[z]+=dt; } return any?out:null; };
+      const zones=[];
+      const hrT=ok(s.hr)?zt(i=>s.hr[i]>40?s.hr[i]:null,Z.hr,5):null;
+      if(hrT) zones.push({k:'hr',sec:hrT,b:Z.hr,src:Z.src==='strava'?'Zones de ton compte Strava.':'Zones calculées sur ta FC max ('+(window.PROFILE?.fcmax?.()||'')+' bpm).'});
+      if(run&&Z.pace&&ok(s.v)){ const pt=zt(i=>s.v[i]>1.2?-1000/s.v[i]:null,Z.pace.map(x=>-x),6); if(pt) zones.push({k:'pace',sec:pt,b:Z.pace,src:'Allure réelle (Strava utilise l\'allure ajustée à la pente).'}); }
+      const W=ok(s.w)?s.w:null, ftp=+S.set.ftp||0;
+      if(!run&&W&&ftp){ const pw=zt(i=>W[i]==null?null:+W[i],[.55,.75,.9,1.05,1.2].map(f=>Math.round(f*ftp)),6); if(pw) zones.push({k:'power',sec:pw,b:[.55,.75,.9,1.05,1.2].map(f=>Math.round(f*ftp)),src:'Zones de Coggan sur ta FTP ('+ftp+' W, modifiable dans Réglages).'}); }
+      post('route',{id:String(l.id),run,ll,t:pick(s.t),d:pick(s.d),v:pick(s.v),hr:pick(s.hr),alt:pick(s.alt),w:W?pick(W):[],
+        dist:+D.dist||0,moving:+D.moving||0,elev:+D.elev||0,hrAvg:+D.hrAvg||0,hrMax:+D.hrMax||0,cad:+D.cad||0,vMax:+D.vMax||0,watts:+D.watts||0,ftp,zones,
         splits:(D.splits||[]).map(x=>({km:+x.km||0,sec:+x.sec||0,hr:+x.hr||0,elev:+(x.elev||x.dz||0)})),
         efforts:(D.efforts||[]).filter(e=>e.sec).map(e=>({n:String(e.name||''),sec:+e.sec,pr:e.pr===1||e.pr_rank===1}))});
     })(); }
     const dur=Math.round(((l.end||l.start)-l.start)/6e4);
     post('analysis',{id:String(l.id),name:l.name||'Séance',kind:kindOf(l),start:+l.start,minutes:dur,km:+l.km||0,sec:+l.sec||0,elev:+l.elev||0,hr:+(l.hr||l.avgHr||0),
-      kcal:+(l.kcal||0),vol:Math.round(+l.vol||0),prs:(l.prs||[]).map(String),feel:String(l.feel||''),note:String(l.note||''),
+      cmp:(l.kind==='run'||l.kind==='bike')&&l.km&&l.sec?cmpOf(l):null,kcal:+(l.kcal||0),vol:Math.round(+l.vol||0),prs:(l.prs||[]).map(String),feel:String(l.feel||''),note:String(l.note||''),
       ex:(l.ex||[]).map(x=>({n:x.n||c.allEx().get(x.id)?.n||'',sets:(x.sets||[]).filter(z=>z.ok!==false).map(z=>({t:z.t||'',kg:+z.kg||0,r:+(z.r||0)})),
         vol:Math.round((x.sets||[]).filter(z=>z.t!=='e').reduce((a,z)=>a+(+z.kg||0)*(+z.r||0),0))}))}); return; }
   if(m.op==='history'){ const L=S.log.filter(l=>!l.hide||l.src==='indoor').sort((a,b)=>b.start-a.start).slice(0,400).map(l=>({id:String(l.id),name:l.name||'Séance',kind:kindOf(l),at:+l.start,
