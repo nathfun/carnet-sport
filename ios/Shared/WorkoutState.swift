@@ -28,6 +28,8 @@ struct WorkoutState: Codable, Equatable {
     var total: Int?
     var next: String?
     var restMsg: String?
+    /// Couleur choisie sur l'iPhone (Réglages › Apparence), pour habiller la montre pareil.
+    var palette: String?
 
     var indoor: Bool { current?.sid == "indoor-run" || current?.sid == "indoor-bike" }
     static let idle = WorkoutState(active: false)

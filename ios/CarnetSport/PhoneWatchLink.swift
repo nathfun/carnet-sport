@@ -12,7 +12,12 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
-    func send(_ s: WorkoutState) {
+    /// Renvoie le dernier état (par exemple après un changement de couleur).
+    func resend() { if let l = last { send(l) } }
+
+    func send(_ state: WorkoutState) {
+        var s = state
+        s.palette = UserDefaults.standard.string(forKey: "v3Accent") ?? "orange"
         last = s
         guard WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isWatchAppInstalled, let data = s.encoded() else { return }

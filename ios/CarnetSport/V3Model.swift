@@ -255,6 +255,11 @@ final class V3Store: ObservableObject {
               let v = try? JSONDecoder().decode(V3.self, from: json) else { return }
         data = v
         if let id = v.workout?.ex.id { ask(id) }
+        // Pour Siri : la réponse doit marcher même app fermée.
+        let ud = UserDefaults.standard
+        if let p = v.home.planned { ud.set("\(p.name)|\(p.count)|\(p.minutes)", forKey: "siri.planned") } else { ud.set("", forKey: "siri.planned") }
+        ud.set(v.home.flame, forKey: "siri.flame"); ud.set(v.home.sessions, forKey: "siri.sessions"); ud.set(v.home.goal, forKey: "siri.goal")
+        ud.set(Date().timeIntervalSince1970, forKey: "siri.at")
     }
     /// Demande la démonstration d'un exercice (photo, GIF ou vidéo) à la vue web, au plus toutes les 4 s.
     func ask(_ id: String) {

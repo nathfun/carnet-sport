@@ -80,6 +80,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
 
     private func apply(_ s: WorkoutState) {
         let old = state
+        if let p = s.palette, p != UserDefaults.standard.string(forKey: "palette") { UserDefaults.standard.set(p, forKey: "palette") }
         state = s
         waiting = !queue.isEmpty
         if let data = try? JSONEncoder().encode(Storage(state: s, events: queue, stamp: stamp)) {

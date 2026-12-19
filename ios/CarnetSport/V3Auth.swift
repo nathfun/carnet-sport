@@ -1,0 +1,226 @@
+import SwiftUI
+import WebKit
+
+/// Connexion, création de compte et premiers réglages, en natif.
+/// Les champs sont remplis dans la page web cachée, qui garde toute la logique (serveur, synchro).
+struct V3Auth: View {
+    let status: Dashboard.Login
+    @State private var name = ""
+    @State private var user = ""
+    @State private var pass = ""
+    @State private var pass2 = ""
+    @State private var by = ""
+    @State private var h = ""
+    @State private var w = ""
+    @State private var goal = ""
+    @State private var obj = ""
+    @State private var prog = "beg"
+    @State private var sending = false
+    @State private var failure = false
+    @State private var mode = ""
+    @FocusState private var focus: Field?
+    enum Field { case name, user, pass, pass2 }
+    private var m: String { status.mode ?? "login" }
+
+    var body: some View {
+        ZStack {
+            V3Background()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    if m == "setup" { setup } else { card }
+                    if !status.error.isEmpty { Label(status.error, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+                    if failure { Text("Connexion indisponible. Réessaie, ou passe par la version complète.").font(.footnote).foregroundStyle(.secondary) }
+                    if m != "setup" { links }
+                }
+                .padding(.horizontal, 22).padding(.top, 40).padding(.bottom, 60)
+                .frame(maxWidth: 520).frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .foregroundStyle(V3C.ink)
+        .preferredColorScheme(V3C.scheme)
+        .tint(V3C.accent)
+        .onAppear(perform: load)
+        .onChange(of: m) { _, _ in load(); failure = false }
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: m)
+    }
+
+    func load() {
+        guard mode != m else { return }
+        mode = m
+        if let v = status.name, !v.isEmpty { name = v }
+        if let v = status.u, !v.isEmpty { user = v }
+        if let v = status.by, !v.isEmpty { by = v }
+        if let v = status.h, !v.isEmpty { h = v }
+        if let v = status.w, !v.isEmpty { w = v }
+    }
+
+    var header: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image("LaunchLogo").resizable().scaledToFit().frame(width: 64, height: 64)
+                .padding(14).background(LinearGradient(colors: V3C.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .shadow(color: V3C.accent.opacity(0.45), radius: 20, y: 8)
+            Text(m == "setup" ? "Bienvenue" : "Antares").font(.subheadline.weight(.bold)).foregroundStyle(V3C.accentSoft)
+            Text(status.title ?? "Connexion").font(.system(size: 34, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+            if let l = status.lead, !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    // MARK: connexion, création, première fois
+
+    @ViewBuilder var card: some View {
+        if m == "noinvite" {
+            Text("Demande-lui de t'envoyer le lien depuis Réglages › Compte › Inviter un ami, puis ouvre-le sur cet iPhone.")
+                .font(.subheadline).foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+        } else {
+            VStack(spacing: 0) {
+                if m != "login" { input("Prénom", $name, .name, content: .givenName); Divider() }
+                input(m == "login" ? "Pseudo" : "Pseudo (pour te connecter)", $user, .user, content: .username)
+                Divider()
+                secure(m == "login" ? "Mot de passe" : "Mot de passe (6 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
+                if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }
+            }
+            .padding(.horizontal, 16).v3Card()
+            Button(action: submit) {
+                HStack(spacing: 8) {
+                    if busy { ProgressView().tint(.white) }
+                    Text(busy ? (m == "login" ? "Connexion…" : "Création…") : (m == "login" ? "Me connecter" : "Créer mon compte"))
+                }
+            }
+            .buttonStyle(V3PrimaryStyle(height: 54))
+            .disabled(busy || !ready).opacity(ready ? 1 : 0.55)
+            if m == "login" { Text("Mot de passe oublié ? Demande à Nathan de le réinitialiser.").font(.footnote).foregroundStyle(.secondary) }
+            if m == "claim" { Text("Une copie de tes données d'avant reste sur le serveur, au cas où.").font(.footnote).foregroundStyle(.secondary) }
+        }
+    }
+    private var busy: Bool { status.busy || sending }
+    private var ready: Bool {
+        switch m {
+        case "login": return !user.isEmpty && !pass.isEmpty
+        case "register": return !name.isEmpty && !user.isEmpty && pass.count >= 6 && pass == pass2
+        default: return !user.isEmpty && pass.count >= 6
+        }
+    }
+    func input(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
+        TextField(title, text: b).textContentType(content).autocorrectionDisabled().textInputAutocapitalization(f == .name ? .words : .never)
+            .focused($focus, equals: f).submitLabel(.next).onSubmit { focus = f == .name ? .user : .pass }
+            .frame(minHeight: 52)
+    }
+    func secure(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
+        SecureField(title, text: b).textContentType(content).focused($focus, equals: f)
+            .submitLabel(m == "register" && f == .pass ? .next : .go)
+            .onSubmit { if m == "register" && f == .pass { focus = .pass2 } else { submit() } }
+            .frame(minHeight: 52)
+    }
+
+    @ViewBuilder var links: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(status.links ?? [], id: \.self) { l in
+                Button { UISelectionFeedbackGenerator().selectionChanged(); click("[data-au=mode][data-v=\"\(l.v)\"]") } label: { Text(l.t).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+            }
+            if status.local {
+                Button { PhoneUI.shared.command("loginView", "local") } label: {
+                    Text("Continuer sans compte (tout reste sur cet iPhone)").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            Button { PhoneUI.shared.command("loginView", "classic") } label: { Text("Version complète").font(.footnote).foregroundStyle(.tertiary) }
+        }.padding(.top, 6)
+    }
+
+    // MARK: premiers réglages
+
+    var setup: some View {
+        let sp = Set(status.sports ?? [])
+        return VStack(alignment: .leading, spacing: 16) {
+            Text("Trois réglages et c'est parti. Tout se modifie ensuite dans Réglages.").font(.subheadline).foregroundStyle(.secondary)
+            V3Header("Tes sports")
+            HStack(spacing: 10) {
+                ForEach([("gym", "🏋️", "Muscu"), ("run", "🏃", "Course"), ("bike", "🚴", "Vélo")], id: \.0) { k in
+                    let on = sp.contains(k.0)
+                    Button { UISelectionFeedbackGenerator().selectionChanged(); click("[data-au=sport][data-v=\"\(k.0)\"]") } label: {
+                        VStack(spacing: 6) { Text(k.1).font(.system(size: 30)); Text(k.2).font(.subheadline.weight(.semibold)) }
+                            .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .foregroundStyle(on ? Color.white : V3C.ink)
+                            .background(on ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }.buttonStyle(V3PressStyle())
+                }
+            }
+            if status.progs == true {
+                V3Header("Ton programme de muscu")
+                V3Group {
+                    ForEach(Array([("beg", "Débutant", "2 séances « corps entier » sur machines guidées"), ("nathan", "Programme de Nathan", "4 séances machines (pecs, dos) + séance records"), ("none", "Je crée le mien", "Tu pars de zéro dans Séances")].enumerated()), id: \.offset) { i, p in
+                        if i > 0 { V3Divider() }
+                        Button { prog = p.0 } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: prog == p.0 ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(prog == p.0 ? V3C.accent : .secondary)
+                                VStack(alignment: .leading, spacing: 2) { Text(p.1).font(.headline).foregroundStyle(V3C.ink); Text(p.2).font(.footnote).foregroundStyle(.secondary) }
+                                Spacer()
+                            }.padding(.horizontal, 16).frame(minHeight: 62).contentShape(Rectangle())
+                        }.buttonStyle(V3PressStyle())
+                    }
+                }
+            }
+            V3Header("Toi")
+            HStack(spacing: 10) {
+                small("Naissance", "2006", $by, .numberPad)
+                small("Taille (cm)", "176", $h, .numberPad)
+                small("Poids (kg)", "70", $w, .decimalPad)
+            }
+            if status.run == true {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Objectif d'allure en course (facultatif)").font(.caption).foregroundStyle(.secondary)
+                    TextField("ex. 5:30 (min/km)", text: $goal).keyboardType(.numbersAndPunctuation)
+                }.padding(14).v3Card(18)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Tes objectifs en une phrase (facultatif)").font(.caption).foregroundStyle(.secondary)
+                TextField("ex. me remettre en forme, perdre 5 kg", text: $obj)
+            }.padding(14).v3Card(18)
+            Button {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                run(fields: fields(), radio: prog, click: "[data-au=setup]")
+            } label: { Label("C'est parti", systemImage: "flame.fill") }
+            .buttonStyle(V3PrimaryStyle(height: 54)).disabled(sp.isEmpty || sending).opacity(sp.isEmpty ? 0.55 : 1)
+        }
+    }
+    func small(_ t: String, _ ph: String, _ b: Binding<String>, _ k: UIKeyboardType) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(t).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            TextField(ph, text: b).keyboardType(k).font(.system(size: 20, weight: .semibold, design: .rounded))
+        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(18)
+    }
+    func fields() -> [String: String] { ["au-by": by, "au-h": h, "au-w": w, "au-goal": goal, "au-obj": obj] }
+
+    // MARK: envoi à la page web
+
+    func submit() {
+        guard !busy, ready else { return }
+        focus = nil
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        var f = ["au-u": user, "au-p": pass]
+        if m != "login" { f["au-name"] = name }
+        if m == "register" { f["au-p2"] = pass2 }
+        run(fields: f, click: "[data-au=\(m)]") { pass = ""; pass2 = "" }
+    }
+    func click(_ selector: String) { run(fields: [:], click: selector) }
+    func run(fields: [String: String], radio: String? = nil, click: String, done: (() -> Void)? = nil) {
+        sending = true; failure = false
+        let script = """
+        for (const [k, v] of Object.entries(fields)) { const el = document.getElementById(k); if (el) el.value = v; }
+        if (radio) { const r = document.querySelector('input[name=au-prog][value="' + radio + '"]'); if (r) r.checked = true; }
+        const b = document.querySelector(sel);
+        if (!b || b.disabled) return false;
+        b.click();
+        return true;
+        """
+        Task { @MainActor in
+            defer { sending = false }
+            do {
+                let ok = try await NativeBridge.shared.webView.callAsyncJavaScript(script, arguments: ["fields": fields, "radio": radio ?? "", "sel": click], in: nil, contentWorld: .page)
+                failure = ok as? Bool != true
+            } catch { failure = true }
+            done?()
+        }
+    }
+}

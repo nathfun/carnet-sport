@@ -841,6 +841,7 @@ struct V3AppearancePage: View {
                     Button {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         withAnimation(.easeInOut(duration: 0.3)) { accent = p.rawValue }
+                        DispatchQueue.main.async { PhoneWatchLink.shared.resend() }
                     } label: { swatch(p) }.buttonStyle(V3PressStyle())
                 }
             }

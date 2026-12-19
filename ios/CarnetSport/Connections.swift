@@ -12,9 +12,59 @@ struct LaunchWorkout: AppIntent {
         return .result()
     }
 }
+/// Attend que l'app (et sa page web) soit prête, au plus 10 s.
+@MainActor func waitForApp() async -> Bool {
+    for _ in 0..<50 {
+        if let d = PhoneUI.shared.dashboard, d.view != "auth" { return true }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+    }
+    return false
+}
+
+struct AddWeight: AppIntent {
+    static var title: LocalizedStringResource = "Ajouter une pesée"
+    static var description = IntentDescription("Note ton poids du jour dans Antares.")
+    static var openAppWhenRun = true
+    @Parameter(title: "Poids (kg)", inclusiveRange: (30, 250), requestValueDialog: "Combien pèses-tu, en kilos ?")
+    var kg: Double
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard await waitForApp() else { return .result(dialog: "Antares n'est pas prêt, réessaie dans un instant.") }
+        PhoneUI.shared.command("meas", "", extra: ["t": Date().timeIntervalSince1970 * 1000, "kg": (kg * 10).rounded() / 10])
+        return .result(dialog: "C'est noté : \(Fmt.num(kg)) kg.")
+    }
+}
+
+struct TodaySession: AppIntent {
+    static var title: LocalizedStringResource = "Ma séance du jour"
+    static var description = IntentDescription("Te dit ce qui est prévu aujourd'hui.")
+    static var openAppWhenRun = false
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let ud = UserDefaults.standard
+        let p = (ud.string(forKey: "siri.planned") ?? "").split(separator: "|").map(String.init)
+        if p.count == 3 { return .result(dialog: "Aujourd'hui : \(p[0]), \(p[1]) exercices, environ \(p[2]) minutes. Dis « Lance ma séance avec Antares » pour commencer.") }
+        let s = ud.integer(forKey: "siri.sessions"), g = max(1, ud.integer(forKey: "siri.goal"))
+        return .result(dialog: "Rien de prévu aujourd'hui : jour de repos. Tu en es à \(s) séance\(s > 1 ? "s" : "") sur \(g) cette semaine.")
+    }
+}
+
+struct MyStreak: AppIntent {
+    static var title: LocalizedStringResource = "Ma flamme"
+    static var description = IntentDescription("Combien de semaines de suite tu tiens ton objectif.")
+    static var openAppWhenRun = false
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let ud = UserDefaults.standard, n = ud.integer(forKey: "siri.flame"), s = ud.integer(forKey: "siri.sessions"), g = max(1, ud.integer(forKey: "siri.goal"))
+        let left = max(0, g - s)
+        let week = left == 0 ? "Cette semaine est déjà validée 💪" : "Encore \(left) séance\(left > 1 ? "s" : "") cette semaine pour la garder."
+        return .result(dialog: n > 0 ? "🔥 \(n) semaine\(n > 1 ? "s" : "") de suite. \(week)" : "Ta flamme n'est pas encore allumée. \(week)")
+    }
+}
+
 struct TrainingShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent:LaunchWorkout(),phrases:["Lance ma séance avec \(.applicationName)"],shortTitle:"Lancer ma séance",systemImageName:"dumbbell")
+        AppShortcut(intent: LaunchWorkout(), phrases: ["Lance ma séance avec \(.applicationName)", "Commence ma séance sur \(.applicationName)"], shortTitle: "Lancer ma séance", systemImageName: "dumbbell")
+        AppShortcut(intent: TodaySession(), phrases: ["Ma séance du jour sur \(.applicationName)", "Qu'est-ce que j'ai aujourd'hui sur \(.applicationName)"], shortTitle: "Séance du jour", systemImageName: "calendar")
+        AppShortcut(intent: AddWeight(), phrases: ["Ajoute une pesée dans \(.applicationName)", "Note mon poids dans \(.applicationName)"], shortTitle: "Ajouter une pesée", systemImageName: "scalemass")
+        AppShortcut(intent: MyStreak(), phrases: ["Ma flamme sur \(.applicationName)", "Combien de semaines de suite sur \(.applicationName)"], shortTitle: "Ma flamme", systemImageName: "flame")
     }
 }
 
@@ -25,8 +75,6 @@ struct Connections: View {
     let backdrop: LinearGradient
     @Environment(\.dismiss) var dismiss
     @ObservedObject var model = PhoneUI.shared
-    @AppStorage("nativeBoard2") var board=false
-    @AppStorage("compactWorkout") var compact=false
     @AppStorage("healthGPS") var gps=false
     @AppStorage("healthAuto") var automatic=false
     @AppStorage("waterRemind") var water=false
@@ -42,10 +90,9 @@ struct Connections: View {
             List {
                 Section {
                     Button { routine=true } label: { Label("Configurer ma semaine",systemImage:"calendar") }
-                    Toggle("Nouvelle interface native (V3)",isOn:$v3)
-                    Toggle("Mode salle simplifié",isOn:$compact)
+                    Toggle("Interface native",isOn:$v3)
                 } header: { Text("Entraînement") } footer: {
-                    Text(compact ? "Une série à la fois, en grand. Désactive pour retrouver le tableau complet." : "Tableau complet : démonstrations, historique, techniques et supersets.").font(.footnote).foregroundStyle(.secondary)
+                    Text(v3 ? "Coupe-la seulement en cas de souci : l'app repasse sur la version web, avec les mêmes données." : "Version web de secours. Réactive l'interface native pour retrouver l'app complète.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
                     Toggle("Inclure le tracé GPS",isOn:$gps)
