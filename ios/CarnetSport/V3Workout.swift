@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import AVFoundation
+import ImageIO
 
 /// Mode salle natif. Chaque action est envoyée à la vue web (même logique, mêmes données) ;
 /// « Mode complet » ouvre le mode salle web pour la fiche ⓘ, les techniques et l'ajout d'exercices.
@@ -130,7 +131,7 @@ struct V3Workout: View {
             if let url = store.videos[w.ex.id] {
                 LoopingVideo(url: url).frame(height: 220).frame(maxWidth: .infinity).clipped()
             } else if let img = store.media[w.ex.id] {
-                AnimatedImage(image: img).frame(height: 220).frame(maxWidth: .infinity).clipped()
+                AnimatedImage(image: img, data: store.animData[w.ex.id]).frame(height: 220).frame(maxWidth: .infinity).clipped()
             } else {
                 BodyPair(muscles: w.ex.muscles, height: 170).frame(maxWidth: .infinity).frame(height: 220)
             }
@@ -485,18 +486,35 @@ struct V3Fiche: View {
 }
 
 /// Image (GIF animé compris) : SwiftUI n'anime pas les UIImage animées, UIImageView si.
+/// GIF animé lu par ImageIO à la vitesse d'origine (comme un navigateur), sinon image fixe.
 struct AnimatedImage: UIViewRepresentable {
     let image: UIImage
+    var data: Data? = nil
+    final class Token { var stop = false }
+    final class Coord { var token: Token?; var count = -1 }
+    func makeCoordinator() -> Coord { Coord() }
     func makeUIView(context: Context) -> UIImageView {
         let v = UIImageView(); v.contentMode = .scaleAspectFill; v.clipsToBounds = true
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         v.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         return v
     }
-    func updateUIView(_ v: UIImageView, context: Context) { if v.image !== image { v.image = image; v.startAnimating() } }
+    func updateUIView(_ v: UIImageView, context: Context) {
+        let c = context.coordinator
+        if let data {
+            guard c.count != data.count else { return }
+            c.token?.stop = true
+            let t = Token(); c.token = t; c.count = data.count
+            v.stopAnimating(); v.image = image.images?.first ?? image
+            CGAnimateImageDataWithBlock(data as CFData, nil) { [weak v] _, cg, stop in
+                if t.stop || v == nil { stop.pointee = true; return }
+                v?.image = UIImage(cgImage: cg)
+            }
+        } else if v.image !== image { c.token?.stop = true; c.count = -1; v.image = image; v.startAnimating() }
+    }
+    static func dismantleUIView(_ v: UIImageView, coordinator: Coord) { coordinator.token?.stop = true }
 }
 
-/// Vidéo de démonstration en boucle, sans son.
 struct LoopingVideo: UIViewRepresentable {
     let url: URL
     final class PlayerView: UIView {

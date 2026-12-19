@@ -1,0 +1,473 @@
+import SwiftUI
+import Charts
+
+// MARK: - Petites briques communes
+
+private struct V3StepRow: View {
+    let icon: String, title: String, value: String
+    let minus: () -> Void, plus: () -> Void
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+            VStack(alignment: .leading, spacing: 0) { Text(title).font(.system(size: 16)); Text(value).v3Rounded(15).foregroundStyle(.secondary) }
+            Spacer()
+            V3RoundButton(symbol: "minus", size: 34, action: { UISelectionFeedbackGenerator().selectionChanged(); minus() })
+            V3RoundButton(symbol: "plus", size: 34, action: { UISelectionFeedbackGenerator().selectionChanged(); plus() })
+        }.padding(.horizontal, 16).frame(minHeight: 58)
+    }
+}
+
+private struct V3Pills: View {
+    let options: [(String, String)]
+    let selected: String
+    let pick: (String) -> Void
+    var body: some View {
+        V3Flow(spacing: 8) {
+            ForEach(options, id: \.0) { o in
+                Button { UISelectionFeedbackGenerator().selectionChanged(); pick(o.0) } label: {
+                    Text(o.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
+                        .foregroundStyle(o.0 == selected ? Color.white : V3C.ink)
+                        .background(Capsule().fill(o.0 == selected ? V3C.accent : V3C.fill))
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+private struct V3ActionRow: View {
+    let icon: String, title: String
+    var tint: Color = V3C.accentSoft
+    var busy = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(tint).frame(width: 28)
+                Text(title).font(.system(size: 17)).foregroundStyle(tint == .red ? .red : V3C.ink)
+                Spacer()
+                if busy { ProgressView() } else { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+        }.buttonStyle(V3PressStyle())
+    }
+}
+
+// MARK: - Compte
+
+/// Tout ce qui n'est pas déjà dans Réglages : compte et synchro, Strava, salle, objectifs, Spotify, décharge, aide.
+struct V3AccountPage: View {
+    let open: (String) -> Void
+    @ObservedObject var store = V3Store.shared
+    @ObservedObject var ui = PhoneUI.shared
+    @State private var obj = ""
+    @State private var gym = ""
+    @State private var spotify = ""
+    @State private var loaded = false
+    @State private var busy = ""
+    @State private var confirmLogout = false
+    @State private var confirmStrava = false
+    var a: V3Store.Acct? { store.acct }
+
+    var body: some View {
+        V3Page(title: "Compte") {
+            if let a { content(a) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+        }
+        .onAppear { ui.command("acct") }
+        .onDisappear {
+            guard let a = store.acct, loaded else { return }
+            for (k, v, old) in [("obj", obj, a.obj), ("gym", gym, a.gym), ("spotify", spotify, a.spotify)] where v != old { ui.command("setpref", v, extra: ["key": k]) }
+        }
+        .onReceive(store.$acct) { a in
+            guard let a else { return }
+            busy = ""
+            if !loaded { obj = a.obj; gym = a.gym; spotify = a.spotify; loaded = true }
+        }
+        .confirmationDialog("Te déconnecter de cet appareil ?", isPresented: $confirmLogout, titleVisibility: .visible) {
+            Button("Me déconnecter", role: .destructive) { ui.command("acctdo", "logout") }
+        } message: { Text("Tes données sont retirées de cet iPhone. Elles restent sur ton compte.") }
+        .confirmationDialog("Déconnecter Strava ?", isPresented: $confirmStrava, titleVisibility: .visible) {
+            Button("Déconnecter", role: .destructive) { busy = "strava"; ui.command("acctdo", "sunlink") }
+        } message: { Text("Tes nouvelles sorties n'arriveront plus toutes seules.") }
+    }
+
+    func act(_ k: String) { busy = k; UIImpactFeedbackGenerator(style: .light).impactOccurred(); ui.command("acctdo", k) }
+
+    @ViewBuilder func content(_ a: V3Store.Acct) -> some View {
+        // compte
+        VStack(alignment: .leading, spacing: 12) {
+            if a.on {
+                HStack(spacing: 14) {
+                    Text(String((a.name.isEmpty ? a.u : a.name).prefix(1)).uppercased()).font(.system(size: 24, weight: .bold)).foregroundStyle(.white).frame(width: 56, height: 56)
+                        .background(V3C.accentGradient, in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(a.name.isEmpty ? a.u : a.name).font(.title3.weight(.semibold))
+                        Text("@\(a.u)\(a.admin ? " · administrateur" : "")").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Text(a.last > 0 ? "Dernière synchro : " + Date(timeIntervalSince1970: a.last / 1000).formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(Locale(identifier: "fr_FR"))) : "Jamais synchronisé")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Text("Tu utilises l'app sans compte").font(.headline)
+                Text("Tout reste sur cet iPhone, sans synchro avec tes autres appareils ni amis.").font(.subheadline).foregroundStyle(.secondary)
+                Button { ui.command("acctdo", "login") } label: { Text("Me connecter ou créer un compte") }.buttonStyle(V3PrimaryStyle(height: 48))
+            }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+        if a.on {
+            V3Group {
+                V3ActionRow(icon: "arrow.triangle.2.circlepath", title: "Synchroniser maintenant", busy: busy == "save") { act("save") }; V3Divider(inset: 58)
+                V3ActionRow(icon: "person.badge.plus", title: "Inviter un ami") { act("invite") }; V3Divider(inset: 58)
+                V3ActionRow(icon: "key", title: "Mot de passe et administration") { open("settings:reglages") }
+            }
+        }
+        // Strava
+        if a.cardio {
+            V3Header("Strava")
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Text("S").font(.system(size: 20, weight: .black)).foregroundStyle(.white).frame(width: 40, height: 40).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: RoundedRectangle(cornerRadius: 10))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(stravaTitle(a)).font(.headline)
+                        Text(stravaText(a)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let s = a.strava, s.configured {
+                    if s.connected {
+                        HStack(spacing: 10) {
+                            Button { act("spull") } label: { Label(busy == "spull" ? "Récupération…" : "Récupérer maintenant", systemImage: "arrow.down.circle").frame(maxWidth: .infinity).frame(height: 42) }
+                                .buttonStyle(.plain).font(.subheadline.weight(.semibold)).v3Glass(Capsule(), interactive: true)
+                            Button { confirmStrava = true } label: { Text("Déconnecter").frame(height: 42).padding(.horizontal, 16) }
+                                .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.red).v3Glass(Capsule(), interactive: true)
+                        }
+                    } else {
+                        Button { open("acct:slink") } label: { Text("Connecter Strava").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
+                            .buttonStyle(.plain).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule())
+                    }
+                }
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+        }
+        // profil
+        V3Header("Pour les conseils et Claude")
+        VStack(alignment: .leading, spacing: 14) {
+            field("Mes objectifs", "ex. me remettre en forme", $obj, key: "obj")
+            Divider()
+            field("Ma salle", "facultatif", $gym, key: "gym")
+            Divider()
+            field("Ma playlist Spotify", "https://open.spotify.com/playlist/…", $spotify, key: "spotify", url: true)
+            Text("Dans Spotify : ta playlist, ⋯, Partager, Copier le lien. Un bouton la lance pendant tes séances.").font(.caption2).foregroundStyle(.secondary)
+        }.padding(16).v3Card()
+        // décharge
+        V3Header("Semaine de décharge")
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Une semaine plus légère (charges à 60 %, une série en moins) est conseillée toutes les :").font(.subheadline).foregroundStyle(.secondary)
+            V3Pills(options: [("6", "6 semaines"), ("7", "7 semaines"), ("8", "8 semaines")], selected: "\(a.deload)") { act("deload" + $0) }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+        // reste
+        V3Header("Calendrier et aide")
+        V3Group {
+            V3ActionRow(icon: "calendar.badge.plus", title: "Exporter mes séances (.ics)") { act("ics") }; V3Divider(inset: 58)
+            V3ActionRow(icon: "book", title: "Revoir le guide de l'app") { open("acct:guide") }; V3Divider(inset: 58)
+            V3ActionRow(icon: "externaldrive", title: "Sauvegarde et import") { open("settings:reglages") }
+        }
+        if a.on {
+            V3Group { V3ActionRow(icon: "rectangle.portrait.and.arrow.right", title: "Me déconnecter de cet appareil", tint: .red) { confirmLogout = true } }
+        }
+        Text("Antares · version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))\(a.embedded ? " · mise à jour depuis Xcode" : "")")
+            .font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+    }
+
+    func stravaTitle(_ a: V3Store.Acct) -> String {
+        guard a.on else { return "Strava" }
+        guard let s = a.strava else { return "Vérification…" }
+        if s.err { return "Serveur injoignable" }
+        if !s.configured { return "Pas encore branché" }
+        return s.connected ? "Connecté" + (s.name.isEmpty ? "" : " · \(s.name)") : "Non connecté"
+    }
+    func stravaText(_ a: V3Store.Acct) -> String {
+        guard a.on else { return "Connecte-toi à ton compte Carnet pour relier Strava." }
+        guard let s = a.strava else { return "" }
+        if s.err { return "Réessaie dans un moment." }
+        if !s.configured { return "Les clés Strava ne sont pas encore ajoutées sur ton serveur (secrets GitHub)." }
+        return s.connected ? "Tes courses et sorties vélo arrivent toutes seules, même app fermée." : "Connecte ton compte : tes courses et sorties vélo arriveront toutes seules dans l'app."
+    }
+    func field(_ title: String, _ ph: String, _ b: Binding<String>, key: String, url: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            TextField(ph, text: b).font(.body).submitLabel(.done)
+                .keyboardType(url ? .URL : .default).textInputAutocapitalization(url ? .never : .sentences).autocorrectionDisabled(url)
+                .onSubmit { ui.command("setpref", b.wrappedValue, extra: ["key": key]); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        }
+    }
+}
+
+// MARK: - Calories
+
+struct V3CaloriesPage: View {
+    @ObservedObject var store = V3Store.shared
+    @ObservedObject var ui = PhoneUI.shared
+    @State private var c: V3Store.CalIn?
+    @State private var age = 20
+    @State private var h = 176.0
+    @State private var bf = ""
+    static let neat: [(String, String, Double)] = [("assis", "Assis", 0.15), ("moments", "Debout par moments", 0.3), ("souvent", "Debout souvent", 0.45), ("actif", "Très actif", 0.6)]
+    static let met: [(String, String, Double)] = [("leg", "Légère", 4), ("moy", "Moyenne", 6), ("int", "Intense", 8)]
+    static let goals: [(String, String, String, Double)] = [("perte", "Perdre du poids", "−20 %", -0.2), ("maintien", "Maintien", "±0 %", 0), ("prise", "Prise de masse", "+10 %", 0.1)]
+    static let meals: [Int: [(String, String, Double, Bool)]] = [
+        1: [("Repas", "12 h – 14 h", 100, false)],
+        2: [("Déjeuner", "12 h – 14 h", 45, false), ("Dîner", "19 h 30 – 21 h", 55, false)],
+        3: [("Petit-déjeuner", "7 h – 9 h", 25, false), ("Déjeuner", "12 h – 14 h", 40, false), ("Dîner", "19 h 30 – 21 h", 35, false)],
+        4: [("Petit-déjeuner", "7 h – 9 h", 25, false), ("Déjeuner", "12 h – 14 h", 35, false), ("Goûter", "16 h – 17 h", 10, true), ("Dîner", "19 h 30 – 21 h", 30, false)],
+        5: [("Petit-déjeuner", "7 h – 9 h", 20, false), ("Collation", "10 h – 11 h", 10, true), ("Déjeuner", "12 h – 14 h", 30, false), ("Goûter", "16 h – 17 h", 10, true), ("Dîner", "19 h 30 – 21 h", 30, false)],
+        6: [("Petit-déjeuner", "7 h – 9 h", 20, false), ("Collation", "10 h – 11 h", 8, true), ("Déjeuner", "12 h – 14 h", 28, false), ("Goûter", "16 h – 17 h", 8, true), ("Dîner", "19 h 30 – 21 h", 28, false), ("Collation du soir", "22 h", 8, true)],
+        7: [("Petit-déjeuner", "7 h – 9 h", 18, false), ("Collation", "10 h – 11 h", 8, true), ("Déjeuner", "12 h – 14 h", 26, false), ("Goûter", "16 h – 17 h", 8, true), ("Après la séance", "18 h – 19 h", 8, true), ("Dîner", "19 h 30 – 21 h", 24, false), ("Collation du soir", "22 h", 8, true)]]
+    static let mcol: [Color] = [Color(red: 1, green: 0.54, blue: 0.24), Color(red: 0.18, green: 0.42, blue: 1), Color(red: 0.55, green: 0.36, blue: 0.96), Color(red: 0.06, green: 0.73, blue: 0.51), Color(red: 0.96, green: 0.25, blue: 0.37), Color(red: 0.96, green: 0.71, blue: 0), Color(red: 0.02, green: 0.71, blue: 0.83)]
+    static let cP = Color(red: 0.18, green: 0.42, blue: 1), cF = Color(red: 0.96, green: 0.71, blue: 0), cC = Color(red: 0.06, green: 0.73, blue: 0.51)
+
+    struct R { let bmr, neat, sport, tdee, kcal, p, f, carb: Double; let goals: [String: Double] }
+    func calc(_ c: V3Store.CalIn, w: Double) -> R {
+        let lbm = c.bf > 0 ? w * (1 - c.bf / 100) : 0
+        let bmr = lbm > 0 ? 370 + 21.6 * lbm : 10 * w + 6.25 * h - 5 * Double(age) + (c.sex == "h" ? 5 : -161)
+        let neat = bmr * (Self.neat.first { $0.0 == c.neat }?.2 ?? 0.3)
+        let sport = Double(c.sess) * Double(c.min) / 60 * (Self.met.first { $0.0 == c.int }?.2 ?? 6) * w / 7
+        let tdee = bmr + neat + sport
+        var gs: [String: Double] = [:]; for g in Self.goals { gs[g.0] = (tdee * (1 + g.3)).rounded() }
+        let kcal = gs[c.goal] ?? tdee.rounded(), p = (1.8 * w).rounded(), f = (0.8 * w).rounded()
+        return R(bmr: bmr, neat: neat, sport: sport, tdee: tdee, kcal: kcal, p: p, f: f, carb: max(0, ((kcal - p * 4 - f * 9) / 4).rounded()), goals: gs)
+    }
+    func set(_ change: (inout V3Store.CalIn) -> Void) {
+        guard var x = c else { return }
+        change(&x); c = x
+        let enc = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(x))) as? [String: Any] ?? [:]
+        var o = enc; o["age"] = age; o["h"] = h
+        ui.command("calset", "", extra: ["c": o])
+    }
+    func n(_ v: Double) -> String { Fmt.num(v, 0) }
+
+    var body: some View {
+        V3Page(title: "Calories") {
+            if let c, let b = store.calc?.b { content(c, w: b.w) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+        }
+        .onAppear { ui.command("calget") }
+        .onReceive(store.$calc) { v in
+            guard let v, c == nil else { return }
+            c = v.c; age = v.b.age; h = v.b.h; bf = v.c.bf > 0 ? Fmt.num(v.c.bf) : ""
+        }
+    }
+
+    @ViewBuilder func content(_ c: V3Store.CalIn, w: Double) -> some View {
+        let r = calc(c, w: w)
+        let g = Self.goals.first { $0.0 == c.goal } ?? Self.goals[1]
+        // résultat
+        VStack(alignment: .leading, spacing: 8) {
+            Text(g.1.uppercased()).font(.footnote.weight(.bold)).foregroundStyle(V3C.accentSoft)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(n(r.kcal)).font(.system(size: 52, weight: .heavy, design: .rounded)).contentTransition(.numericText())
+                Text("kcal / jour").font(.headline).foregroundStyle(.secondary)
+            }
+            Text(c.goal == "maintien" ? "Ta dépense est de \(n(r.tdee)) kcal par jour : manger autant garde ton poids stable. Avec assez de protéines et la muscu, c'est la recomposition."
+                 : "Ta dépense est de \(n(r.tdee)) kcal par jour ; \(g.2), soit environ \(Fmt.num(abs(r.kcal - r.tdee) * 7 / 7700, 2)) kg \(r.kcal < r.tdee ? "perdu" : "pris") par semaine.")
+                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            gauge(r)
+            HStack(spacing: 16) {
+                Chart {
+                    SectorMark(angle: .value("p", r.p * 4), innerRadius: .ratio(0.68), angularInset: 1.5).foregroundStyle(Self.cP)
+                    SectorMark(angle: .value("l", r.f * 9), innerRadius: .ratio(0.68), angularInset: 1.5).foregroundStyle(Self.cF)
+                    SectorMark(angle: .value("g", r.carb * 4), innerRadius: .ratio(0.68), angularInset: 1.5).foregroundStyle(Self.cC)
+                }.frame(width: 112, height: 112)
+                .overlay { VStack(spacing: 0) { Text(n(r.kcal)).v3Rounded(17, .bold); Text("kcal").font(.caption2).foregroundStyle(.secondary) } }
+                VStack(alignment: .leading, spacing: 6) {
+                    macro(Self.cP, "\(n(r.p)) g", "protéines")
+                    macro(Self.cF, "\(n(r.f)) g", "lipides")
+                    macro(Self.cC, "\(n(r.carb)) g", "glucides")
+                    macro(.purple.opacity(0.7), "30 à 40 g", "fibres")
+                }
+            }.padding(.top, 6)
+        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: c)
+
+        // objectif
+        V3Header("Choisis ton objectif")
+        HStack(spacing: 8) {
+            ForEach(Self.goals, id: \.0) { o in
+                Button { set { $0.goal = o.0 } } label: {
+                    VStack(spacing: 3) {
+                        Text(o.1).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(n(r.goals[o.0] ?? 0)).v3Rounded(20, .bold)
+                        Text(o.0 == "maintien" ? "poids stable" : "≈ \(o.3 < 0 ? "−" : "+")\(Fmt.num(abs((r.goals[o.0] ?? 0) - r.tdee) * 7 / 7700, 2)) kg/sem.").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 12).v3Card(18)
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(c.goal == o.0 ? V3C.accent : .clear, lineWidth: 2))
+                }.buttonStyle(V3PressStyle())
+            }
+        }
+        // toi
+        V3Header("Toi")
+        V3Group {
+            HStack { Text("Tu es").font(.system(size: 16)); Spacer()
+                Picker("", selection: Binding(get: { c.sex }, set: { v in set { $0.sex = v } })) { Text("Un homme").tag("h"); Text("Une femme").tag("f") }.pickerStyle(.segmented).frame(width: 200)
+            }.padding(.horizontal, 16).frame(minHeight: 54)
+            V3Divider(inset: 16)
+            V3StepRow(icon: "birthday.cake", title: "Âge", value: "\(age) ans", minus: { age = max(10, age - 1); set { _ in } }, plus: { age = min(90, age + 1); set { _ in } })
+            V3Divider(inset: 58)
+            V3StepRow(icon: "ruler", title: "Taille", value: "\(Int(h)) cm", minus: { h = max(120, h - 1); set { _ in } }, plus: { h = min(230, h + 1); set { _ in } })
+            V3Divider(inset: 58)
+            HStack(spacing: 12) {
+                Image(systemName: "scalemass").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+                VStack(alignment: .leading, spacing: 0) { Text("Poids").font(.system(size: 16)); Text("\(Fmt.num(w)) kg · ta dernière pesée dans Moi").v3Rounded(15).foregroundStyle(.secondary) }
+                Spacer()
+            }.padding(.horizontal, 16).frame(minHeight: 58)
+            V3Divider(inset: 58)
+            HStack(spacing: 12) {
+                Image(systemName: "percent").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+                Text("Masse grasse").font(.system(size: 16)); Spacer()
+                TextField("facultatif", text: $bf).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
+                    .onChange(of: bf) { _, v in let x = Double(v.replacingOccurrences(of: ",", with: ".")) ?? 0; set { $0.bf = min(60, max(0, x)) } }
+                Text("%").foregroundStyle(.secondary)
+            }.padding(.horizontal, 16).frame(minHeight: 54)
+        }
+        Text(c.bf > 0 ? "Calcul avec ta masse grasse (formule de Katch-McArdle)." : "Calcul avec la formule de Mifflin-St Jeor. Ajoute ta masse grasse pour plus de précision.").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
+        // activité
+        V3Header("Au quotidien")
+        V3Pills(options: Self.neat.map { ($0.0, $0.1) }, selected: c.neat) { v in set { $0.neat = v } }
+        V3Header("Sport")
+        V3Group {
+            V3StepRow(icon: "calendar", title: "Séances par semaine", value: "\(c.sess)", minus: { set { $0.sess = max(0, $0.sess - 1) } }, plus: { set { $0.sess = min(14, $0.sess + 1) } })
+            V3Divider(inset: 58)
+            V3StepRow(icon: "timer", title: "Minutes par séance", value: "\(c.min) min", minus: { set { $0.min = max(10, $0.min - 5) } }, plus: { set { $0.min = min(240, $0.min + 5) } })
+        }
+        V3Pills(options: Self.met.map { ($0.0, "Intensité " + $0.1.lowercased()) }, selected: c.int) { v in set { $0.int = v } }
+        // postes
+        V3Header("Ta dépense, poste par poste")
+        VStack(spacing: 10) {
+            poste(V3C.accent, "Au repos", "Métabolisme de base", r.bmr, r.tdee, "Respirer, garder 37 °C, faire battre le cœur.")
+            poste(.blue, "Journée", "Activité hors sport", r.neat, r.tdee, "Marcher, les escaliers, aller en cours.")
+            poste(V3C.green, "Sport", "Tes séances", r.sport, r.tdee, "\(c.sess) séances de \(c.min) min par semaine, ramenées à un jour.")
+        }
+        // repas
+        meals(c, r)
+        Text("Estimation à ±10 % : pèse-toi 3 matins par semaine et ajuste de 150 kcal si ta moyenne bouge trop.").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
+    }
+
+    func gauge(_ r: R) -> some View {
+        let scale = max(r.tdee, r.kcal) * 1.08
+        return VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { geo in
+                let W = geo.size.width
+                ZStack(alignment: .leading) {
+                    Capsule().fill(V3C.fill)
+                    HStack(spacing: 2) {
+                        Rectangle().fill(V3C.accent).frame(width: W * r.bmr / scale)
+                        Rectangle().fill(Color.blue).frame(width: W * r.neat / scale)
+                        Rectangle().fill(V3C.green).frame(width: W * r.sport / scale)
+                    }.clipShape(Capsule())
+                    Rectangle().fill(V3C.ink).frame(width: 3, height: 22).offset(x: min(W - 3, W * r.kcal / scale))
+                }
+            }.frame(height: 14)
+            HStack(spacing: 12) {
+                legend(V3C.accent, "Repos \(n(r.bmr))"); legend(.blue, "Journée \(n(r.neat))"); legend(V3C.green, "Sport \(n(r.sport))")
+            }.font(.caption2).foregroundStyle(.secondary)
+        }.padding(.top, 6)
+    }
+    func legend(_ c: Color, _ t: String) -> some View { HStack(spacing: 4) { Circle().fill(c).frame(width: 7, height: 7); Text(t) } }
+    func macro(_ c: Color, _ v: String, _ l: String) -> some View {
+        HStack(spacing: 8) { Circle().fill(c).frame(width: 9, height: 9); Text(v).v3Rounded(15, .bold); Text(l).font(.footnote).foregroundStyle(.secondary) }
+    }
+    func poste(_ c: Color, _ tag: String, _ t: String, _ v: Double, _ tdee: Double, _ d: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            RoundedRectangle(cornerRadius: 3).fill(c).frame(width: 6)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack { Text(tag.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(c); Spacer(); Text("\(Int((v / max(tdee, 1) * 100).rounded())) %").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                HStack(alignment: .firstTextBaseline) { Text(t).font(.subheadline.weight(.semibold)); Spacer(); Text("\(n(v)) kcal").v3Rounded(17, .bold) }
+                Text(d).font(.caption).foregroundStyle(.secondary)
+            }
+        }.padding(14).v3Card(20)
+    }
+    @ViewBuilder func meals(_ c: V3Store.CalIn, _ r: R) -> some View {
+        let ms = Self.meals[c.meals] ?? Self.meals[3]!
+        let tw = ms.reduce(0) { $0 + $1.2 }
+        let snacks = ms.filter { $0.3 }.count, mains = max(1, ms.filter { !$0.3 }.count)
+        let pSnack = (r.p * 0.1).rounded(), pMain = ((r.p - pSnack * Double(snacks)) / Double(mains)).rounded()
+        let rows: [(String, String, Double, Int, Double, Double, Double)] = ms.map { m in
+            let k = (r.kcal * m.2 / tw).rounded(), pp = m.3 ? pSnack : pMain
+            let rest = max(0, k - pp * 4), share = rest / max(1, r.f * 9 + r.carb * 4)
+            return (m.0, m.1, k, Int((m.2 / tw * 100).rounded()), pp, (r.f * share).rounded(), (r.carb * share).rounded())
+        }
+        V3Header("Tes repas")
+        V3Group {
+            V3StepRow(icon: "fork.knife", title: "Répartis en", value: "\(c.meals) repas", minus: { set { $0.meals = max(1, $0.meals - 1) } }, plus: { set { $0.meals = min(7, $0.meals + 1) } })
+        }
+        VStack(spacing: 0) {
+            Chart(Array(rows.enumerated()), id: \.offset) { i, m in
+                SectorMark(angle: .value("k", m.2), innerRadius: .ratio(0.7), angularInset: 1.5).foregroundStyle(Self.mcol[i % Self.mcol.count])
+            }.frame(height: 170)
+            .overlay { VStack(spacing: 0) { Text(n(r.kcal)).v3Rounded(22, .bold); Text("kcal en \(c.meals) repas").font(.caption2).foregroundStyle(.secondary) } }
+            .padding(.vertical, 12)
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, m in
+                Divider()
+                HStack(spacing: 12) {
+                    Circle().fill(Self.mcol[i % Self.mcol.count]).frame(width: 10, height: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m.1).font(.caption2).foregroundStyle(.secondary)
+                        Text(m.0).font(.subheadline.weight(.semibold))
+                        HStack(spacing: 8) {
+                            Text("\(n(m.4)) g prot.").foregroundStyle(Self.cP); Text("\(n(m.5)) g lip.").foregroundStyle(Self.cF); Text("\(n(m.6)) g gluc.").foregroundStyle(Self.cC)
+                        }.font(.caption2.weight(.semibold))
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 0) { Text(n(m.2)).v3Rounded(17, .bold); Text("\(m.3) %").font(.caption2).foregroundStyle(.secondary) }
+                }.padding(.vertical, 10)
+            }
+        }.padding(.horizontal, 16).padding(.bottom, 4).v3Card()
+    }
+}
+
+// MARK: - Coach
+
+/// Une question pour Claude, avec tes séances et ton programme déjà résumés.
+struct V3CoachPage: View {
+    @ObservedObject var store = V3Store.shared
+    @ObservedObject var ui = PhoneUI.shared
+    @State private var q = ""
+    @State private var loaded = false
+    @State private var copied = false
+    @FocusState private var focus: Bool
+    var body: some View {
+        V3Page(title: "Coach") {
+            Text("Ta question part chez Claude avec tes dernières séances, tes records et ton programme. Tu n'as rien à réexpliquer.")
+                .font(.subheadline).foregroundStyle(.secondary)
+            V3Header("Idées de questions")
+            VStack(spacing: 8) {
+                ForEach(store.coach?.quick ?? [], id: \.self) { s in
+                    Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.3)) { q = s } } label: {
+                        HStack { Text(s).font(.subheadline).multilineTextAlignment(.leading).foregroundStyle(V3C.ink); Spacer(); Image(systemName: "arrow.up.left").font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft) }
+                            .padding(14).v3Card(18)
+                    }.buttonStyle(V3PressStyle())
+                }
+            }
+            V3Header("Ta question")
+            TextField("Écris ta question…", text: $q, axis: .vertical).lineLimit(3...8).focused($focus)
+                .padding(16).v3Card()
+            Button {
+                focus = false; UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                ui.command("coachprompt", q, extra: ["open": true])
+            } label: { Label("Demander à Claude", systemImage: "sparkles") }.buttonStyle(V3PrimaryStyle(height: 52))
+            Button {
+                focus = false; ui.command("coachprompt", q.isEmpty ? "(écris ta question ici)" : q, extra: ["open": false])
+            } label: { Label(copied ? "Résumé copié ✓" : "Copier mon résumé", systemImage: copied ? "checkmark" : "doc.on.doc").font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 48) }
+                .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
+            Text("Le bouton ouvre Claude avec ta question déjà écrite (et la copie, au cas où). Pour tes sorties course et vélo, Claude peut aussi lire ton Strava.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .onAppear { ui.command("coach") }
+        .onReceive(store.$coach) { c in if let c, !loaded { q = c.q; loaded = true } }
+        .onChange(of: store.coachPrompt) { _, cp in
+            guard let cp, !cp.p.isEmpty else { return }
+            UIPasteboard.general.string = cp.p
+            if cp.open, let s = String(cp.p.prefix(6000)).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), let u = URL(string: "https://claude.ai/new?q=" + s) {
+                UIApplication.shared.open(u)
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                withAnimation { copied = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { copied = false } }
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@ import Charts
 /// Pages natives ouvertes depuis les onglets (navigation iOS, retour par glissement).
 enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
-    case model(String), modelEdit(String), exercises, exercise(String), appearance
+    case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach
 }
 
 struct V3RouteView: View {
@@ -30,6 +30,9 @@ struct V3RouteView: View {
                 case .photos: V3PhotosPage(push: { _ in })
                 case .exercises: V3ExosPage(d: d)
                 case .appearance: V3AppearancePage()
+                case .account: V3AccountPage(open: open)
+                case .calories: V3CaloriesPage()
+                case .coach: V3CoachPage()
                 case .exercise(let id): V3ExoPage(id: id)
                 }
             }
@@ -401,11 +404,11 @@ struct V3SettingsPage: View {
     var body: some View {
         let s = d.settings
         V3Page(title: "Réglages") {
-            Button { open("settings:reglages") } label: {
+            NavigationLink(value: V3Route.account) {
                 HStack(spacing: 14) {
-                    Text(String(d.user.name.prefix(1)).uppercased()).font(.system(size: 24, weight: .bold)).frame(width: 54, height: 54)
+                    Text(String(d.user.name.prefix(1)).uppercased()).font(.system(size: 24, weight: .bold)).foregroundStyle(.white).frame(width: 54, height: 54)
                         .background(LinearGradient(colors: [V3C.gradient[0], V3C.gradient[2]], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
-                    VStack(alignment: .leading) { Text(d.user.name).font(.title3.weight(.semibold)); Text("Compte, synchronisation, Strava").font(.subheadline).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading) { Text(d.user.name).font(.title3.weight(.semibold)); Text("Compte, synchro, Strava, salle, rappels").font(.subheadline).foregroundStyle(.secondary) }
                     Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                 }.padding(16).v3Card().foregroundStyle(V3C.ink)
             }.buttonStyle(V3PressStyle())

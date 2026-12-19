@@ -572,7 +572,7 @@ struct V3Tools: View {
                             ForEach(Array(g.1.enumerated()), id: \.offset) { i, r in
                                 if i > 0 { V3Divider(inset: 62) }
                                 Button {
-                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); default: open(r.3) }
+                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.calories); case "tool:coach": push(.coach); default: open(r.3) }
                                 } label: {
                                     V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2)
                                 }.buttonStyle(V3PressStyle())

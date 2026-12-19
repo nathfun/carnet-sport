@@ -240,6 +240,15 @@ function perfViews(){
   const lib=[...c.allEx().values()].map(e=>{const m=c.metaOf(e.id)||{}; return {id:String(e.id),n:e.n||'',m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||m.eq||'')};}).filter(e=>e.n).sort((a,b)=>a.n.localeCompare(b.n,'fr'));
   return {pv:out,lib};
 }
+async function sendAcct(){ const c=C(), S=c.S(), Y=window.SYNC, on=!!Y?.on?.(), cf=Y?.cfg?.()||{}, u=cf.user||{}, P=window.PROFILE; let st=null;
+  if(on){ try{ st=await (await Y.api('/strava/status')).json(); }catch(_){ st={err:true}; } }
+  post('acct',{on,name:String(u.name||u.u||''),u:String(u.u||''),admin:!!u.admin,last:+cf.last||0,
+    strava:st?{configured:!!st.configured,connected:!!st.connected,name:String(st.name||'').trim(),err:!!st.err}:null,
+    obj:String(S.set.obj||''),gym:String(S.set.gym||''),spotify:String(S.set.spotify||''),deload:+(window.DELOAD?.cfg?.().every||7),
+    cardio:!!(P?.has?.('run')||P?.has?.('bike')),embedded:location.protocol==='file:'}); }
+function sendCal(){ const c=C(), S=c.S(), b=c.body(); S.tools ||= {};
+  const cal={sex:'h',neat:'moments',sess:6,min:75,int:'moy',goal:'maintien',meals:3,bf:'',...S.tools.cal};
+  post('calc',{c:{...cal,bf:+cal.bf||0},b:{w:+b.w||0,h:+b.h||0,age:+b.age||0}}); }
 // exercices qui ont un GIF, une photo ou une vidéo
 async function sendMediaList(){ try{ await C().media.ready(); const ids=new Set();
   await C().media.tx(st=>{ const q=st.raw.index('ex').openKeyCursor(); q.onsuccess=()=>{ const cur=q.result; if(cur){ ids.add(String(cur.key)); cur.continue(); } }; },true);
@@ -421,6 +430,7 @@ function command(m) {
     else if(k==='program'){ V.seancesSub(v||'modeles'); V.modelsOpen?.(null); c.go('program'); }
     else if(k==='progress'){ c.openSection('progress'); if(v) setTimeout(()=>document.querySelector(`[data-jr=tab][data-v="${CSS.escape(v)}"]`)?.click(),0); }
     else if(k==='settings'){ V.settingsGoto(v||'reglages'); c.go('settings'); }
+    else if(k==='acct'){ command({op:'acctdo',value:v}); return; }
     else if(['me','compare','succes','tools','home'].includes(k)) c.openSection(k);
     sync(); return; }
   if(m.op==='guide' && d){ const e=d.ex[d.cur]; if(e){ S.guides ||= {}; S.guides[e.id]=String(m.value).slice(0,500); c.save(); } sync(); return; }
@@ -429,6 +439,7 @@ function command(m) {
     if(k==='goal'){ const n=parseInt(v); if(n>=1&&n<=14) S.set.goal=n; }
     else if(k==='exRest'){ const n=parseInt(v); if(n>=15&&n<=600) S.set.exRest=n; }
     else if(k==='fcmax'){ const n=parseInt(v); if(n>120&&n<230){ S.set.fcmax=n; if(S.set.zones) delete S.set.zones.hr; } }
+    else if(['obj','gym','spotify'].includes(k)){ const t=String(v||'').trim().slice(0,200); if(k==='spotify'&&t&&!/^https:\/\/open\.spotify\.com\//.test(t)){ c.toast('Lien Spotify invalide'); } else { if(t) S.set[k]=t; else delete S.set[k]; } }
     else if(k==='ftp'){ const n=parseInt(v); if(n>=80&&n<=600) S.set.ftp=n; else delete S.set.ftp; }
     else if(k==='goalPace'){ const n=parseInt(v); if(n>=150&&n<=600) S.set.goalPace=n; else delete S.set.goalPace; }
     else if(k==='sports'){ const L=String(v).split(',').filter(x=>['gym','run','bike'].includes(x)); if(L.length) S.set.sports=L; }
@@ -487,6 +498,30 @@ function command(m) {
   if(m.op==='photos'){ sendPhotos(); return; }
   if(m.op==='sip'){ const k=dayKey(Date.now()); S.water ||= {}; S.water[k]=Math.max(0,(S.water[k]||0)+(+m.value>0?1:-1)); c.save(); sync(); return; }
   if(m.op==='media'){ sendMedia(String(m.value)); return; }
+  if(m.op==='acct'){ sendAcct(); return; }
+  if(m.op==='acctdo'){ (async()=>{ const Y=window.SYNC, cf=Y?.cfg?.()||{}, a=String(m.value); if(!Y) return;
+      try{
+        if(a==='save'){ await Y.run({loud:true}); }
+        else if(a==='spull'){ cf.strava=true; Y.saveCfg(); await Y.run({loud:true}); }
+        else if(a==='sunlink'){ await Y.post('/strava/unlink'); cf.strava=false; Y.saveCfg(); c.toast('Strava déconnecté'); }
+        else if(a==='slink'){ const j=await Y.post('/strava/link'); if(j.url){ location.href=j.url; return; } }
+        else if(a==='invite'){ press({sync:'invite'}); }
+        else if(a==='login'){ Y.setLocal(false); c.render(); sync(); return; }
+        else if(a==='logout'){ await Y.run(); try{ await Y.api('/auth/logout',{method:'POST'}); }catch(_){} await Y.wipe(); return; }
+        else if(a==='guide'){ press({act:'goto',v:'guide'}); sync(); return; }
+        else if(a==='ics'){ press({ex:'ics'}); }
+        else if(String(a).startsWith('deload')){ const n=+a.slice(6); if(window.DELOAD&&[6,7,8].includes(n)){ window.DELOAD.cfg().every=n; c.save(); } }
+      }catch(e){ c.toast('Serveur injoignable pour le moment'); }
+      sendAcct(); })(); return; }
+  if(m.op==='calget'){ sendCal(); return; }
+  if(m.op==='calset'){ S.tools ||= {}; const o=m.c||{}, cal={sex:'h',neat:'moments',sess:6,min:75,int:'moy',goal:'maintien',meals:3,bf:'',...S.tools.cal};
+    for(const k of ['sex','neat','int','goal']) if(typeof o[k]==='string') cal[k]=o[k];
+    for(const [k,a,b] of [['sess',0,14],['min',10,240],['meals',1,7]]) if(o[k]!=null) cal[k]=Math.min(b,Math.max(a,Math.round(+o[k])));
+    if(o.bf!=null) cal.bf=+o.bf>0?Math.min(60,+o.bf):'';
+    S.tools.cal=cal; if(o.age) S.body.birth=new Date().getFullYear()-Math.min(90,Math.max(10,+o.age)); if(o.h) S.body.h=Math.min(230,Math.max(120,+o.h));
+    c.save(); sendCal(); sync(); return; }
+  if(m.op==='coach'){ post('coach',{quick:(c.QUICK?.()||[]).map(String),q:String(S.coachQ||'')}); return; }
+  if(m.op==='coachprompt'){ const q=String(m.value||'').trim(); S.coachQ=q; c.save(); post('coachprompt',{p:String(c.coachPrompt?.(q||(c.QUICK?.()||[''])[0])||''),open:!!m.open}); return; }
   if(m.op==='medialist'){ sendMediaList(); return; }
   if(m.op==='exinfo'){ post('exinfo',exInfo(String(m.value))); return; }
   if(m.op==='setguide'){ S.guides ||= {}; const t=String(m.text||'').slice(0,500); if(t) S.guides[String(m.value)]=t; else delete S.guides[String(m.value)]; c.save(); post('exinfo',exInfo(String(m.value))); return; }

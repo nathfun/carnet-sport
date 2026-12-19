@@ -180,6 +180,20 @@ final class V3Store: ObservableObject {
     @Published var exos: [String: V3.Exo] = [:]
     @Published var exinfo: [String: V3.ExInfo] = [:]
     @Published var mediaIDs: Set<String> = []
+    /// Données brutes des GIF animés, lus à la bonne vitesse par AnimatedImage.
+    var animData: [String: Data] = [:]
+    struct StravaSt: Decodable { let configured, connected: Bool; let name: String; let err: Bool }
+    struct Acct: Decodable { let on: Bool; let name, u: String; let admin: Bool; let last: Double; var strava: StravaSt?; let obj, gym, spotify: String; let deload: Int; let cardio, embedded: Bool }
+    struct CalIn: Codable, Equatable { var sex, neat: String; var sess, min: Int; var int, goal: String; var meals: Int; var bf: Double }
+    struct CalB: Decodable { let w, h: Double; let age: Int }
+    struct Calc: Decodable { let c: CalIn; let b: CalB }
+    struct Coach: Decodable { let quick: [String]; let q: String }
+    struct CoachPrompt: Decodable { let p: String; let open: Bool }
+    @Published var acct: Acct?
+    @Published var calc: Calc?
+    @Published var coach: Coach?
+    struct CP: Equatable { let p: String; let open: Bool; let n: Int }
+    @Published var coachPrompt: CP?
     struct IDs: Decodable { let ids: [String] }
     struct Zone: Decodable { let k: String; let sec: [Double]; let b: [Double]; var src: String = "" }
     struct Route: Decodable {
@@ -211,6 +225,10 @@ final class V3Store: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         switch type {
         case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
+        case "acct": if let a = try? JSONDecoder().decode(Acct.self, from: data) { acct = a }
+        case "calc": if let c = try? JSONDecoder().decode(Calc.self, from: data) { calc = c }
+        case "coach": if let c = try? JSONDecoder().decode(Coach.self, from: data) { coach = c }
+        case "coachprompt": if let c = try? JSONDecoder().decode(CoachPrompt.self, from: data) { coachPrompt = CP(p: c.p, open: c.open, n: (coachPrompt?.n ?? 0) + 1) }
         case "exinfo": if let e = try? JSONDecoder().decode(V3.ExInfo.self, from: data) { exinfo[e.id] = e }
         case "medialist": if let l = try? JSONDecoder().decode(IDs.self, from: data) { mediaIDs = Set(l.ids) }
         case "exo": if let e = try? JSONDecoder().decode(V3.Exo.self, from: data) { exos[e.id] = e }
@@ -245,7 +263,7 @@ final class V3Store: ObservableObject {
         PhoneUI.shared.command("media", id)
     }
     func receiveMedia(_ body: [String: Any]) {
-        if let id = body["id"] as? String, ((body["data"] as? String) ?? "").isEmpty { media[id] = nil; videos[id] = nil; return }
+        if let id = body["id"] as? String, ((body["data"] as? String) ?? "").isEmpty { media[id] = nil; videos[id] = nil; animData[id] = nil; return }
         guard let id = body["id"] as? String, let s = body["data"] as? String,
               let comma = s.firstIndex(of: ","), let bytes = Data(base64Encoded: String(s[s.index(after: comma)...])) else { return }
         let type = (body["mime"] as? String ?? "").lowercased()
@@ -254,7 +272,11 @@ final class V3Store: ObservableObject {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("demo-\(abs(id.hashValue)).\(ext)")
             try? bytes.write(to: url)
             videos[id] = url
-        } else if let img = Self.animated(bytes) ?? UIImage(data: bytes) {
+        } else if let img = Self.animated(bytes) {
+            animData[id] = bytes
+            media[id] = img
+        } else if let img = UIImage(data: bytes) {
+            animData[id] = nil
             media[id] = img
         }
     }

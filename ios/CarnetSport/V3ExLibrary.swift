@@ -12,7 +12,7 @@ struct V3ExMedia: View {
         ZStack {
             LinearGradient(colors: V3C.mediaBG, startPoint: .top, endPoint: .bottom)
             if let url = store.videos[id] { LoopingVideo(url: url) }
-            else if let img = store.media[id] { AnimatedImage(image: img) }
+            else if let img = store.media[id] { AnimatedImage(image: img, data: store.animData[id]) }
             else { BodyPair(muscles: muscle.isEmpty ? [] : [muscle], height: bodyHeight) }
         }
         .onAppear { if store.mediaIDs.contains(id) { store.ask(id) } }
