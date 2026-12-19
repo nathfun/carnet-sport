@@ -12,6 +12,9 @@ struct V3Layer: View {
     @State private var web = false
     @State private var classicWorkout = false
     @State private var paths: [String: [V3Route]] = [:]
+    @State private var progressSeg = 0
+    @State private var perfCat = 0
+    func goPerf(_ c: Int) { perfCat = c; progressSeg = 1; tab = "progress"; ui.command("view", "progress") }
     func path(_ t: String) -> Binding<[V3Route]> { Binding(get: { paths[t] ?? [] }, set: { paths[t] = $0 }) }
     func push(_ r: V3Route) { paths[tab, default: []].append(r) }
 
@@ -66,11 +69,11 @@ struct V3Layer: View {
 
     @ViewBuilder func tabs(_ d: V3) -> some View {
         TabView(selection: Binding(get: { tab }, set: { t in tab = t; ui.command("view", t); UISelectionFeedbackGenerator().selectionChanged() })) {
-            V3Nav(path: path("home"), open: open) { V3Home(d: d, open: open, goTab: { tab = $0 }, push: push) }
+            V3Nav(path: path("home"), open: open) { V3Home(d: d, open: open, goTab: { tab = $0 }, push: push, goPerf: goPerf) }
                 .tabItem { Label("Accueil", systemImage: "house.fill") }.tag("home")
             V3Nav(path: path("program"), open: open) { V3Program(d: d, open: open, push: push) }
                 .tabItem { Label("Séances", systemImage: "dumbbell.fill") }.tag("program")
-            V3Nav(path: path("progress"), open: open) { V3Progress(d: d, open: open, push: push) }
+            V3Nav(path: path("progress"), open: open) { V3ProgressTab(d: d, open: open, push: push, seg: $progressSeg, cat: $perfCat) }
                 .tabItem { Label("Progrès", systemImage: "chart.bar.fill") }.tag("progress")
             V3Nav(path: path("tools"), open: open) { V3Tools(open: open, push: push) }
                 .tabItem { Label("Outils", systemImage: "square.grid.2x2.fill") }.tag("tools")
@@ -162,6 +165,7 @@ struct V3Home: View {
     let open: (String) -> Void
     let goTab: (String) -> Void
     var push: (V3Route) -> Void = { _ in }
+    var goPerf: (Int) -> Void = { _ in }
     @ObservedObject var ui = PhoneUI.shared
     private var dateText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM"; return f.string(from: Date())
@@ -175,9 +179,9 @@ struct V3Home: View {
                 week
                 flame
                 HStack(spacing: 10) {
-                    V3Tile(emoji: "🏋️", value: "\(d.home.sessions)", unit: " / \(d.home.goal)", label: "séances")
-                    V3Tile(emoji: "🏃", value: Fmt.num(d.home.runKm), label: "km de course")
-                    V3Tile(emoji: "💪", value: Fmt.tons(d.home.volume), label: "soulevés")
+                    Button { goPerf(0) } label: { V3Tile(emoji: "🏋️", value: "\(d.home.sessions)", unit: " / \(d.home.goal)", label: "séances") }.buttonStyle(V3PressStyle())
+                    Button { goPerf(1) } label: { V3Tile(emoji: "🏃", value: Fmt.num(d.home.runKm), label: "km de course") }.buttonStyle(V3PressStyle())
+                    Button { goPerf(0) } label: { V3Tile(emoji: "💪", value: Fmt.tons(d.home.volume), label: "soulevés") }.buttonStyle(V3PressStyle())
                 }
                 if !d.home.upcoming.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -303,9 +307,19 @@ struct V3Program: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 V3Title(title: "Séances")
-                V3Segment(options: ["Modèles", "Calendrier", "Exercices"], selected: Binding(get: { seg }, set: { v in
-                    if v == 1 { open("program:cal") } else if v == 2 { open("program:exos") } else { seg = v }
-                }))
+                V3Segment(options: ["Modèles", "Calendrier", "Exercices"], selected: $seg)
+                if seg == 1 { V3CalendarBody(d: d, open: open).transition(.opacity) }
+                else if seg == 2 { V3ExerciseLibrary(d: d, open: open).transition(.opacity) }
+                else { models }
+            }.padding(.horizontal, 16).padding(.bottom, 140)
+            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: seg)
+        }
+        .scrollIndicators(.hidden)
+        .background(V3Background())
+    }
+
+    @ViewBuilder var models: some View {
+        Group {
                 VStack(alignment: .leading, spacing: 8) {
                     V3Header("Mes séances · \(d.templates.count)")
                     V3Group {
@@ -340,10 +354,7 @@ struct V3Program: View {
                         Label("Créer un programme personnalisé", systemImage: "sparkles").foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 52)
                     }
                 }
-            }.padding(.horizontal, 16).padding(.bottom, 140)
         }
-        .scrollIndicators(.hidden)
-        .background(V3Background())
     }
 }
 
@@ -531,8 +542,12 @@ struct V3AthleteCard: View {
         .accessibilityAddTraits(.isButton).accessibilityHint("Touche pour retourner la carte, fais-la pencher avec le doigt")
     }
     var shine: some View {
-        LinearGradient(colors: [.clear, .white.opacity(0.28), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .offset(x: CGFloat(motion.roll) * 260 + drag.width, y: CGFloat(motion.pitch) * 120 + drag.height / 2).allowsHitTesting(false)
+        GeometryReader { g in
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.38), .init(color: .white.opacity(0.26), location: 0.5),
+                                   .init(color: .clear, location: 0.62), .init(color: .clear, location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .frame(width: g.size.width * 3, height: g.size.height * 3)
+                .position(x: g.size.width / 2 + CGFloat(motion.roll) * 320 + drag.width, y: g.size.height / 2 + CGFloat(motion.pitch) * 160 + drag.height / 2)
+        }.allowsHitTesting(false)
     }
     var front: some View {
         ZStack(alignment: .topLeading) {

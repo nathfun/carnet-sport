@@ -68,6 +68,12 @@ struct V3Bars: View {
 struct V3CalendarPage: View {
     let d: V3
     let open: (String) -> Void
+    var body: some View { V3Page(title: "Calendrier") { V3CalendarBody(d: d, open: open) } }
+}
+
+struct V3CalendarBody: View {
+    let d: V3
+    let open: (String) -> Void
     @State private var month = Date()
     @State private var selected = Date()
     private let cal: Calendar = { var c = Calendar(identifier: .gregorian); c.firstWeekday = 2; c.locale = Locale(identifier: "fr_FR"); return c }()
@@ -83,7 +89,7 @@ struct V3CalendarPage: View {
     var monthTitle: String { let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "LLLL yyyy"; return f.string(from: month).capitalized }
 
     var body: some View {
-        V3Page(title: "Calendrier") {
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
                 V3RoundButton(symbol: "chevron.left", size: 38) { shift(-1) }
                 Spacer(); Text(monthTitle).font(.headline); Spacer()

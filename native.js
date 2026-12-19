@@ -144,6 +144,7 @@ function v3(){
       weight:last||0,delta:first&&last?Math.round((last-first)*10)/10:0}
   };
   try{ Object.assign(out, v3More()); }catch(_){}
+  try{ Object.assign(out, perfViews()); }catch(e){ console.log('perfViews',e); }
   if(d&&d.ex?.length){
     const e=d.ex[d.cur], hist=c.lastSets(e.id)?.filter(x=>x.t!=='e');
     out.workout={id:String(d.id),index:d.cur,total:d.ex.length,name:d.name||'Séance',start:+d.start,
@@ -169,6 +170,74 @@ function fiche(e){
     deload:e.sets.some(x=>x.deload), stag:String(e.stag||'')};
 }
 function dayKey(t){const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+/* Performances détaillées, comme la version web (tuiles, graphiques, records, dernières sorties). */
+function perfViews(){
+  const c=C(), S=c.S(), now=new Date(), logs=S.log.filter(l=>!l.hide||l.src==='indoor').sort((a,b)=>a.start-b.start);
+  const fr=(v,d=0)=>Number(v||0).toLocaleString('fr-FR',{maximumFractionDigits:d,minimumFractionDigits:0});
+  const mm=s=>{ s=Math.round(s||0); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+  const dS=t=>new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+  const mon=new Date(); mon.setDate(mon.getDate()-(mon.getDay()+6)%7); mon.setHours(0,0,0,0);
+  const W=[...Array(12)].map((_,i)=>+mon-(11-i)*7*DAYMS), wl=W.map(w=>{const d=new Date(w); return d.getDate()+'/'+(d.getMonth()+1);});
+  const Mb=n=>[...Array(n)].map((_,i)=>{const d=new Date(now.getFullYear(),now.getMonth()-(n-1-i),1); return d;});
+  const ml=M=>M.map(d=>d.toLocaleDateString('fr-FR',{month:'short'}).replace('.',''));
+  const inW=(l,w)=>l.start>=w&&l.start<w+7*DAYMS, inM=(l,d)=>{const x=new Date(l.start); return x.getFullYear()===d.getFullYear()&&x.getMonth()===d.getMonth();};
+  const row=l=>({id:String(l.id),e:kindOf(l)==='run'?'🏃':kindOf(l)==='bike'?'🚴':'🏋️',t:l.name||'Séance',s:dS(l.start)+(l.km?' · '+fr(l.km,1)+' km':'')+(l.sec?' · '+mm(l.sec)+(l.kind==='run'&&l.km?' · '+mm(l.sec/l.km)+'/km':''):'')});
+  const out={};
+  // course
+  { const R=logs.filter(l=>l.kind==='run'&&l.km), M=Mb(8), thisM=R.filter(l=>inM(l,now)), yr=R.filter(l=>new Date(l.start).getFullYear()===now.getFullYear());
+    const pace=l=>l.sec/l.km, last5=R.filter(l=>l.km>=3).slice(-5), avg=last5.length?last5.reduce((a,l)=>a+pace(l),0)/last5.length:0;
+    const best=(f,min)=>R.filter(l=>l.km>=min&&l.sec).reduce((b,l)=>!b||f(l)<f(b)?l:b,null);
+    const f5=best(pace,5), ten=best(l=>l.sec,9.9), lg=R.reduce((b,l)=>!b||l.km>b.km?l:b,null), cl=R.reduce((b,l)=>!b||(l.elev||0)>(b.elev||0)?l:b,null), goal=window.PROFILE.goal?.();
+    out.run={empty:!R.length,tiles:[{l:'Ce mois-ci',v:fr(thisM.reduce((a,l)=>a+l.km,0),1)+' km',s:thisM.length+' sortie'+(thisM.length>1?'s':'')},{l:'En '+now.getFullYear(),v:fr(yr.reduce((a,l)=>a+l.km,0))+' km',s:yr.length+' sorties'},
+        {l:'Allure récente',v:avg?mm(avg)+'/km':'—',s:'5 dernières'},goal?{l:'Objectif '+mm(goal)+'/km',v:avg&&avg<=goal?'Atteint':avg?'+'+mm(avg-goal):'—',s:avg&&avg<=goal?'bravo':'à gagner par km'}:{l:'Sorties',v:String(R.length),s:'au total'}],
+      charts:[{t:'Kilomètres par semaine',v:W.map(w=>R.filter(l=>inW(l,w)).reduce((a,l)=>a+l.km,0)),x:wl,f:'km1',n:'Les 12 dernières semaines.'},
+        {t:'Allure moyenne par mois',v:M.map(m=>{const x=R.filter(l=>inM(l,m)&&l.km>=3&&l.sec); return x.length?x.reduce((a,l)=>a+l.sec,0)/x.reduce((a,l)=>a+l.km,0):0;}),x:ml(M),f:'pace',n:'Plus la barre est haute, plus tu étais rapide.',inv:true}],
+      recs:[ten&&{e:'🏁',l:'Meilleur 10 km et plus',v:mm(ten.sec/ten.km*10),s:dS(ten.start)},f5&&{e:'⚡',l:'Meilleure allure (5 km et plus)',v:mm(pace(f5))+'/km',s:fr(f5.km,1)+' km · '+dS(f5.start)},
+        lg&&{e:'📏',l:'Plus longue sortie',v:fr(lg.km,1)+' km',s:dS(lg.start)},cl&&cl.elev&&{e:'⛰️',l:'Plus de dénivelé',v:cl.elev+' m D+',s:fr(cl.km,1)+' km · '+dS(cl.start)}].filter(Boolean),
+      rows:[],last:R.slice(-6).reverse().map(row)}; }
+  // vélo
+  { const R=logs.filter(l=>l.kind==='bike'&&l.km), M=Mb(8), thisM=R.filter(l=>inM(l,now)), yr=R.filter(l=>new Date(l.start).getFullYear()===now.getFullYear());
+    const kmh=l=>l.sec?l.km/l.sec*3600:0, top=f=>R.reduce((b,l)=>!b||f(l)>f(b)?l:b,null), lg=top(l=>l.km), cl=top(l=>l.elev||0), fast=R.filter(l=>l.km>=30&&l.sec).reduce((b,l)=>!b||kmh(l)>kmh(b)?l:b,null);
+    const l5=R.slice(-5), v5=l5.reduce((a,l)=>a+(l.sec||0),0)?l5.reduce((a,l)=>a+l.km,0)/l5.reduce((a,l)=>a+(l.sec||0),0)*3600:0;
+    out.bike={empty:!R.length,tiles:[{l:'Ce mois-ci',v:fr(thisM.reduce((a,l)=>a+l.km,0))+' km',s:thisM.length+' sortie'+(thisM.length>1?'s':'')},{l:'En '+now.getFullYear(),v:fr(yr.reduce((a,l)=>a+l.km,0))+' km',s:fr(yr.reduce((a,l)=>a+(l.elev||0),0))+' m D+'},
+        {l:'Vitesse moy.',v:v5?fr(v5,1)+' km/h':'—',s:'5 dernières'},{l:'Sorties',v:String(R.length),s:'au total'}],
+      charts:[{t:'Kilomètres par mois',v:M.map(m=>R.filter(l=>inM(l,m)).reduce((a,l)=>a+l.km,0)),x:ml(M),f:'km0',n:'Les 8 derniers mois.'},
+        {t:'Vitesse moyenne par mois',v:M.map(m=>{const x=R.filter(l=>inM(l,m)&&l.sec); return x.length?x.reduce((a,l)=>a+l.km,0)/x.reduce((a,l)=>a+l.sec,0)*3600:0;}),x:ml(M),f:'kmh',n:'En km/h. Le dénivelé fait baisser la moyenne.'},
+        {t:'Kilomètres par semaine',v:W.map(w=>R.filter(l=>inW(l,w)).reduce((a,l)=>a+l.km,0)),x:wl,f:'km0',n:''}],
+      recs:[lg&&{e:'📏',l:'Plus longue sortie',v:fr(lg.km,1)+' km',s:dS(lg.start)},cl&&cl.elev&&{e:'⛰️',l:'Plus de dénivelé',v:cl.elev+' m D+',s:fr(cl.km)+' km · '+dS(cl.start)},fast&&{e:'⚡',l:'Plus rapide (30 km et plus)',v:fr(kmh(fast),1)+' km/h',s:fr(fast.km)+' km · '+dS(fast.start)}].filter(Boolean),
+      rows:[],last:R.slice(-6).reverse().map(row)}; }
+  // muscu
+  { const L=logs.filter(l=>kindOf(l)==='gym'), M=Mb(6), REC=c.REC(), bw=c.body().w||70, goal=+S.set.goal||0, dur=l=>((l.end||l.start)-l.start)/6e4;
+    const recs=[...REC.entries()].map(([id,r])=>({id,...r})).filter(r=>r.n).sort((a,b)=>b.e1-a.e1).slice(0,10);
+    const yr=L.filter(s=>new Date(s.start).getFullYear()===now.getFullYear()&&(s.prs||[]).length);
+    out.gym={empty:!L.length,tiles:[{l:'Séances',v:String(L.length),s:'au total'},{l:'Soulevé',v:fr(L.reduce((a,l)=>a+(+l.vol||0),0)/1000,1)+' t',s:'au total'},
+        {l:'Records',v:String(L.reduce((a,l)=>a+(l.prs?.length||0),0)),s:'battus'},{l:'Durée moy.',v:(L.length?Math.round(L.reduce((a,l)=>a+dur(l),0)/L.length):0)+' min',s:'par séance'}],
+      charts:[{t:'Séances par semaine',v:W.map(w=>L.filter(l=>inW(l,w)).length),x:wl,f:'int',n:goal?'Objectif : '+goal+' par semaine.':'',goal},
+        {t:'Kilos soulevés par mois',v:M.map(m=>L.filter(l=>inM(l,m)).reduce((a,l)=>a+(+l.vol||0),0)),x:ml(M),f:'t',n:''}],
+      recs:[],rows:recs.map(r=>({id:String(r.id),t:r.n,s:'record '+fr(r.kg,1)+' kg × '+(r.r||1)+(r.t?' · '+dS(r.t):''),v:fr(r.e1,1)+' kg',v2:fr(r.e1/bw,2)+' × ton poids'})),
+      frise:yr.slice().reverse().slice(0,12).map(s=>({d:dS(s.start),t:s.prs.join(', ')})),last:L.slice(-6).reverse().map(row)}; }
+  // bilan du mois
+  { const start=new Date(now.getFullYear(),now.getMonth(),1), prev=new Date(now.getFullYear(),now.getMonth()-1,1), dayN=now.getDate();
+    const inRange=(l,a,b)=>l.start>=+a&&l.start<+b, prevEnd=new Date(prev.getFullYear(),prev.getMonth(),Math.min(dayN,28)+1);
+    const G=logs.filter(l=>kindOf(l)==='gym'&&inRange(l,start,now)), Gp=logs.filter(l=>kindOf(l)==='gym'&&inRange(l,prev,prevEnd));
+    const wk=[...Array(5)].map((_,i)=>G.filter(l=>Math.floor((new Date(l.start).getDate()-1)/7)===i).reduce((a,l)=>a+(+l.vol||0),0));
+    const ws=(S.body.weights||[]).filter(w=>w.t>=+start);
+    out.month={name:now.toLocaleDateString('fr-FR',{month:'long'}),gym:G.length,gymPrev:Gp.length,vol:Math.round(G.reduce((a,l)=>a+(+l.vol||0),0)),volPrev:Math.round(Gp.reduce((a,l)=>a+(+l.vol||0),0)),
+      prs:G.reduce((a,l)=>a+(l.prs?.length||0),0),run:Math.round(logs.filter(l=>l.kind==='run'&&inRange(l,start,now)).reduce((a,l)=>a+(+l.km||0),0)*10)/10,
+      bike:Math.round(logs.filter(l=>l.kind==='bike'&&inRange(l,start,now)).reduce((a,l)=>a+(+l.km||0),0)),
+      minutes:Math.round(logs.filter(l=>inRange(l,start,now)).reduce((a,l)=>a+((l.end||l.start)-l.start)/6e4,0)),weeks:wk,
+      w0:ws[0]?.kg||0,w1:ws.at(-1)?.kg||0};
+  }
+  // cette semaine
+  { const wkL=logs.filter(l=>l.start>=+mon);
+    out.week={gym:wkL.filter(l=>kindOf(l)==='gym').length,run:Math.round(wkL.filter(l=>l.kind==='run').reduce((a,l)=>a+(+l.km||0),0)*10)/10,
+      bike:Math.round(wkL.filter(l=>l.kind==='bike').reduce((a,l)=>a+(+l.km||0),0)),minutes:Math.round(wkL.reduce((a,l)=>a+((l.end||l.start)-l.start)/6e4,0)),
+      vol:Math.round(wkL.reduce((a,l)=>a+(+l.vol||0),0)),goal:+S.set.goal||1};
+  }
+  // bibliothèque d'exercices
+  const lib=[...c.allEx().values()].map(e=>{const m=c.metaOf(e.id)||{}; return {id:String(e.id),n:e.n||'',m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||m.eq||'')};}).filter(e=>e.n).sort((a,b)=>a.n.localeCompare(b.n,'fr'));
+  return {pv:out,lib};
+}
 function v3More(){
   const c=C(), S=c.S(), now=Date.now(), logs=S.log.filter(l=>!l.hide||l.src==='indoor');
   // calendrier : séances faites (400 j) et prévues (60 j)
@@ -313,6 +382,7 @@ function command(m) {
     else if(['me','compare','succes','tools','home'].includes(k)) c.openSection(k);
     sync(); return; }
   if(m.op==='guide' && d){ const e=d.ex[d.cur]; if(e){ S.guides ||= {}; S.guides[e.id]=String(m.value).slice(0,500); c.save(); } sync(); return; }
+  if(m.op==='detail'){ c.openSection('progress'); setTimeout(()=>{ const b=document.createElement('button'); b.dataset.jr='detail'; b.dataset.v=String(m.value); b.hidden=true; document.getElementById('app')?.append(b); b.click(); b.remove(); },0); return; }
   if(m.op==='photos'){ sendPhotos(); return; }
   if(m.op==='sip'){ const k=dayKey(Date.now()); S.water ||= {}; S.water[k]=Math.max(0,(S.water[k]||0)+(+m.value>0?1:-1)); c.save(); sync(); return; }
   if(m.op==='media'){ sendMedia(String(m.value)); return; }

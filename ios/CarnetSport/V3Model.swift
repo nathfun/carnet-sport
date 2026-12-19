@@ -93,6 +93,19 @@ struct V3: Decodable {
     struct Badges: Decodable { var list: [Badge] = []; var ch: Challenge? }
     struct Meas: Decodable { let t: Double; let bras: Double }
     struct Body: Decodable { var weights: [Weight] = []; var meas: [Meas] = []; var logs: [Double] = [] }
+    struct PVTile: Decodable { let l, v, s: String }
+    struct PVChart: Decodable { let t: String; let v: [Double]; let x: [String]; let f, n: String; var goal: Double?; var inv: Bool? }
+    struct PVRec: Decodable { let e, l, v, s: String }
+    struct PVRow: Decodable, Identifiable { let id, t, s, v, v2: String }
+    struct PVFrise: Decodable { let d, t: String }
+    struct PVLast: Decodable, Identifiable { let id, e, t, s: String }
+    struct PView: Decodable { var empty = true; var tiles: [PVTile] = []; var charts: [PVChart] = []; var recs: [PVRec] = []; var rows: [PVRow] = []; var frise: [PVFrise]?; var last: [PVLast] = [] }
+    struct MonthR: Decodable { let name: String; let gym, gymPrev: Int; let vol, volPrev: Double; let prs: Int; let run, bike: Double; let minutes: Int; let weeks: [Double]; let w0, w1: Double }
+    struct WeekR: Decodable { let gym: Int; let run, bike: Double; let minutes: Int; let vol: Double; let goal: Int }
+    struct PV: Decodable { var run: PView?; var bike: PView?; var gym: PView?; var month: MonthR?; var week: WeekR? }
+    struct LibEx: Decodable, Identifiable, Hashable { let id, n, m, eq: String }
+    var pv = PV()
+    var lib: [LibEx] = []
     var cal: [String: CalDay] = [:]
     var perf = Perf()
     var records: [Rec] = []
@@ -109,7 +122,7 @@ struct V3: Decodable {
     var me = Me()
     var workout: Workout?
 
-    enum CodingKeys: String, CodingKey { case user, home, templates, progress, me, workout, cal, perf, records, settings, models, nutri, badges, body }
+    enum CodingKeys: String, CodingKey { case user, home, templates, progress, me, workout, cal, perf, records, settings, models, nutri, badges, body, pv, lib }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         user = (try? c.decode(User.self, forKey: .user)) ?? User()
@@ -126,6 +139,8 @@ struct V3: Decodable {
         nutri = try? c.decode(Nutri.self, forKey: .nutri)
         badges = (try? c.decode(Badges.self, forKey: .badges)) ?? Badges()
         body = (try? c.decode(Body.self, forKey: .body)) ?? Body()
+        pv = (try? c.decode(PV.self, forKey: .pv)) ?? PV()
+        lib = (try? c.decode([LibEx].self, forKey: .lib)) ?? []
     }
 }
 
