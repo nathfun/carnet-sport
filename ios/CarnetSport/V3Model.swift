@@ -109,6 +109,13 @@ struct V3: Decodable {
     struct PVRow: Decodable, Identifiable { let id, t, s, v, v2: String }
     struct PVFrise: Decodable { let d, t: String }
     struct PVLast: Decodable, Identifiable { let id, e, t, s: String }
+    struct ExoItem: Decodable, Identifiable { let id, n, m: String; let at: Double; let count: Int; let rec: String; let e1: Double; let spark: [Double] }
+    struct KR: Decodable { let kg: Double; let r: Int }
+    struct ExoRec: Decodable { let kg: Double; let r: Int; let t, e1, bw: Double }
+    struct ExoPt: Decodable { let t, kg: Double; let r: Int }
+    struct ExoSet: Decodable { let kg: Double; let r: Int; let w: Bool }
+    struct ExoSess: Decodable { let t: Double; let lid: String; let vol: Double; let sets: [ExoSet] }
+    struct Exo: Decodable { let id, n: String; var since: Double?; var best: KR?; var delta: Double?; var rec: ExoRec?; var pts: [ExoPt]?; var hist: [ExoSess]? }
     struct PView: Decodable { var empty = true; var tiles: [PVTile] = []; var charts: [PVChart] = []; var recs: [PVRec] = []; var rows: [PVRow] = []; var frise: [PVFrise]?; var last: [PVLast] = []; var exos: [ExoItem]? }
     struct MonthR: Decodable { let name: String; let gym, gymPrev: Int; let vol, volPrev: Double; let prs: Int; let run, bike: Double; let minutes: Int; let weeks: [Double]; let w0, w1: Double }
     struct WeekR: Decodable { let gym: Int; let run, bike: Double; let minutes: Int; let vol: Double; let goal: Int }
@@ -167,14 +174,7 @@ final class V3Store: ObservableObject {
     struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
     struct Split: Decodable { let km, sec, hr, elev: Double }
     struct Effort: Decodable { let n: String; let sec: Double; let pr: Bool }
-    struct ExoItem: Decodable, Identifiable { let id, n, m: String; let at: Double; let count: Int; let rec: String; let e1: Double; let spark: [Double] }
-    struct KR: Decodable { let kg: Double; let r: Int }
-    struct ExoRec: Decodable { let kg: Double; let r: Int; let t, e1, bw: Double }
-    struct ExoPt: Decodable { let t, kg: Double; let r: Int }
-    struct ExoSet: Decodable { let kg: Double; let r: Int; let w: Bool }
-    struct ExoSess: Decodable { let t: Double; let lid: String; let vol: Double; let sets: [ExoSet] }
-    struct Exo: Decodable { let id, n: String; var since: Double?; var best: KR?; var delta: Double?; var rec: ExoRec?; var pts: [ExoPt]?; var hist: [ExoSess]? }
-    @Published var exos: [String: Exo] = [:]
+    @Published var exos: [String: V3.Exo] = [:]
     struct Zone: Decodable { let k: String; let sec: [Double]; let b: [Double]; var src: String = "" }
     struct Route: Decodable {
         var id = "", run = false
@@ -205,7 +205,7 @@ final class V3Store: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         switch type {
         case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
-        case "exo": if let e = try? JSONDecoder().decode(Exo.self, from: data) { exos[e.id] = e }
+        case "exo": if let e = try? JSONDecoder().decode(V3.Exo.self, from: data) { exos[e.id] = e }
         case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r }
         case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history
         case "nsearch": foods = (try? JSONDecoder().decode(V3List<Food>.self, from: data))?.list ?? []
