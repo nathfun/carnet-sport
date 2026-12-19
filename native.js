@@ -134,7 +134,9 @@ function v3(){
     user:{name:u.name||u.u||'Moi',handle:u.u||'',since:S.log.length?+[...S.log].sort((a,b)=>a.start-b.start)[0].start:now},
     home:{planned:planned?tplInfo(planned):null,week,flame:c.streak?.().n||0,sessions:window.weekCountNow?.()||0,goal:+S.set.goal||1,
       runKm:Math.round(wk.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,
-      volume:Math.round(wk.reduce((n,l)=>n+(+l.vol||0),0)),upcoming},
+      volume:Math.round(wk.reduce((n,l)=>n+(+l.vol||0),0)),upcoming,
+      done:(()=>{ const t0=new Date(); t0.setHours(0,0,0,0); return logs.filter(l=>l.start>=+t0).sort((a,b)=>b.start-a.start).map(l=>{ const k=kindOf(l), min=Math.round(((l.end||l.start)-l.start)/6e4);
+        return {id:String(l.id),name:l.name||'Séance',kind:k,at:+l.start,min:Math.max(0,min),km:+l.km||0,sec:+l.sec||0,vol:Math.round(+l.vol||0),prs:(l.prs||[]).length,elev:+l.elev||0}; }); })()},
     templates:S.program.filter(p=>p.ex?.length&&p.kind!=='pr').map(tplInfo),
     progress:{month:new Date().toLocaleDateString('fr-FR',{month:'long'}),gym:ml.filter(l=>kindOf(l)==='gym').length,
       run:Math.round(ml.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,
@@ -214,8 +216,8 @@ function perfViews(){
         {l:'Records',v:String(L.reduce((a,l)=>a+(l.prs?.length||0),0)),s:'battus'},{l:'Durée moy.',v:(L.length?Math.round(L.reduce((a,l)=>a+dur(l),0)/L.length):0)+' min',s:'par séance'}],
       charts:[{t:'Séances par semaine',v:W.map(w=>L.filter(l=>inW(l,w)).length),x:wl,f:'int',n:goal?'Objectif : '+goal+' par semaine.':'',goal},
         {t:'Kilos soulevés par mois',v:M.map(m=>L.filter(l=>inM(l,m)).reduce((a,l)=>a+(+l.vol||0),0)),x:ml(M),f:'t',n:''}],
-      recs:[],rows:recs.map(r=>({id:String(r.id),t:r.n,s:'record '+fr(r.kg,1)+' kg × '+(r.r||1)+(r.t?' · '+dS(r.t):''),v:fr(r.e1,1)+' kg',v2:fr(r.e1/bw,2)+' × ton poids'})),
-      frise:yr.slice().reverse().slice(0,12).map(s=>({d:dS(s.start),t:s.prs.join(', ')})),last:L.slice(-6).reverse().map(row)}; }
+      recs:[],rows:[],
+      frise:yr.slice().reverse().slice(0,12).map(s=>({d:dS(s.start),t:s.prs.join(', ')})),last:L.slice(-6).reverse().map(row),exos:exoList()}; }
   // bilan du mois
   { const start=new Date(now.getFullYear(),now.getMonth(),1), prev=new Date(now.getFullYear(),now.getMonth()-1,1), dayN=now.getDate();
     const inRange=(l,a,b)=>l.start>=+a&&l.start<+b, prevEnd=new Date(prev.getFullYear(),prev.getMonth(),Math.min(dayN,28)+1);
@@ -238,6 +240,19 @@ function perfViews(){
   const lib=[...c.allEx().values()].map(e=>{const m=c.metaOf(e.id)||{}; return {id:String(e.id),n:e.n||'',m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||m.eq||'')};}).filter(e=>e.n).sort((a,b)=>a.n.localeCompare(b.n,'fr'));
   return {pv:out,lib};
 }
+// historique d'un exercice de muscu (comme « Par exercice » sur la version web)
+function exHistN(id){ const S=C().S(); return S.log.filter(l=>kindOf(l)==='gym'&&(l.ex||[]).some(e=>e.id===id)).sort((a,b)=>a.start-b.start).map(l=>{ const e=l.ex.find(x=>x.id===id), sets=(e.sets||[]).filter(z=>z.ok!==false), w=sets.filter(x=>x.t!=='e');
+  const best=w.reduce((b,x)=>(+x.kg>b.kg||(+x.kg===b.kg&&+x.r>b.r))?{kg:+x.kg||0,r:+x.r||0}:b,{kg:0,r:0}); return {l,e,sets,best,vol:w.reduce((a,x)=>a+(+x.kg||0)*(+x.r||0),0)}; }); }
+function exoList(){ const c=C(), S=c.S(), REC=c.REC(), ids=[...new Set(S.log.filter(l=>kindOf(l)==='gym').flatMap(l=>(l.ex||[]).map(e=>e.id)))];
+  return ids.map(id=>{ const h=exHistN(id); if(!h.length) return null; const R=REC.get(id), last=h.at(-1);
+    return {id:String(id),n:String(last.e.n||c.allEx().get(id)?.n||''),m:String(c.metaOf(id)?.m||''),at:+last.l.start,count:h.length,rec:R?`${String(Math.round(R.kg*10)/10).replace('.',',')} kg × ${R.r||1}`:'',e1:R?Math.round(R.e1*10)/10:0,spark:h.slice(-12).map(x=>x.best.kg)}; })
+    .filter(Boolean).sort((a,b)=>b.at-a.at); }
+function exoDetail(id){ const c=C(), h=exHistN(id); if(!h.length) return {id:String(id),n:'',hist:[]}; const R=c.REC().get(id), bw=+c.body().w||0;
+  const best=h.reduce((b,x)=>x.best.kg>b.best.kg?x:b,h[0]);
+  return {id:String(id),n:String(h.at(-1).e.n||c.allEx().get(id)?.n||''),since:+h[0].l.start,best:best.best,delta:Math.round((best.best.kg-h[0].best.kg)*10)/10,
+    rec:R?{kg:+R.kg||0,r:+R.r||1,t:+R.t||0,e1:Math.round((+R.e1||0)*10)/10,bw:bw?Math.round(R.kg/bw*100)/100:0}:null,
+    pts:h.map(x=>({t:+x.l.start,kg:x.best.kg,r:x.best.r})),
+    hist:h.slice().reverse().map(x=>({t:+x.l.start,lid:String(x.l.id),vol:Math.round(x.vol),sets:x.sets.map(z=>({kg:+z.kg||0,r:+z.r||0,w:z.t==='e'}))}))}; }
 // comparaison d'une course ou d'une sortie vélo avec les précédentes (comme la version web)
 function cmpOf(l){ const S=C().S(), run=l.kind==='run', val=x=>run?(x.pace||x.sec/x.km):(x.kmh||x.km/(x.sec/3600));
   const same=S.log.filter(x=>x.kind===l.kind&&x.km&&x.sec), before=same.filter(x=>x.start<l.start), H=[...before.slice(-11),l];
@@ -256,10 +271,10 @@ function v3More(){
   const c=C(), S=c.S(), now=Date.now(), logs=S.log.filter(l=>!l.hide||l.src==='indoor');
   // calendrier : séances faites (400 j) et prévues (60 j)
   const days={};
-  for(const l of logs){ if(l.start<now-400*DAYMS) continue; const k=dayKey(l.start); (days[k] ||= {k:[],n:[],p:[]}); days[k].k.push(kindOf(l)); days[k].n.push(l.name||'Séance'); }
+  for(const l of logs){ if(l.start<now-400*DAYMS) continue; const k=dayKey(l.start); (days[k] ||= {k:[],n:[],p:[],i:[],s:[]}); days[k].k.push(kindOf(l)); days[k].n.push(l.name||'Séance'); days[k].i.push(String(l.id)); days[k].s.push(kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km`); }
   for(let i=0;i<60;i++){ const day=new Date(); day.setDate(day.getDate()+i); day.setHours(0,0,0,0);
     for(const p of window.VIEWS.plansAll(+day)){ const t=p.kind==='muscu'?S.program.find(x=>x.id===p.sid):null; const k=dayKey(+day);
-      (days[k] ||= {k:[],n:[],p:[]}); days[k].p.push((t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance'))+'|'+(p.kind==='muscu'?'gym':p.kind)); } }
+      (days[k] ||= {k:[],n:[],p:[],i:[],s:[]}); days[k].p.push((t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance'))+'|'+(p.kind==='muscu'?'gym':p.kind)); } }
   // performances
   const mon=new Date(); mon.setDate(mon.getDate()-(mon.getDay()+6)%7); mon.setHours(0,0,0,0);
   const weeks=(f,v)=>[...Array(12)].map((_,i)=>{const a=+mon-(11-i)*7*DAYMS,b=a+7*DAYMS; return logs.filter(l=>l.start>=a&&l.start<b&&f(l)).reduce((n,l)=>n+v(l),0);});
@@ -413,6 +428,7 @@ function command(m) {
     else if(a==='rename'){ const t=String(m.v||'').trim().slice(0,40); if(t) p.name=t; }
     else if(a==='add'){ press({act:'pickex',id:String(m.v),target:'program',si:String(S.program.indexOf(p))}); }
     c.save(); c.render(); sync(); return; }
+  if(m.op==='exo'){ post('exo',exoDetail(String(m.value))); return; }
   if(m.op==='analysis'){ const l=S.log.find(x=>String(x.id)===String(m.value)); if(!l){ post('analysis',{id:String(m.value)}); return; }
     if((l.kind==='run'||l.kind==='bike') && window.ACT?.detail){ (async()=>{ const D=await window.ACT.detail(l); if(!D||!D.s){ return; }
       const s=D.s, n=(s.t||[]).length, step=Math.max(1,Math.ceil(n/900)), ok=a=>Array.isArray(a)&&a.length===n;

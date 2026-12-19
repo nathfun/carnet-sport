@@ -167,6 +167,29 @@ struct V3ProgressTab: View {
             }
         }
         ForEach(Array(v.charts.enumerated()), id: \.offset) { _, c in chart(c, color: color) }
+        if let ex = v.exos, !ex.isEmpty {
+            NavigationLink(value: V3Route.exercises) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("🏋️ Par exercice").font(.headline)
+                        Spacer()
+                        Text("\(ex.count) exercices").font(.footnote).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    ForEach(ex.prefix(3)) { e in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(e.n).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text(e.rec.isEmpty ? "\(e.count) séance\(e.count > 1 ? "s" : "")" : "record \(e.rec)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if e.spark.count > 1 { V3Spark(values: e.spark).frame(width: 60, height: 22) }
+                        }
+                    }
+                    Text("Courbe, record, 1RM estimé et toutes tes séances pour chaque exercice.").font(.caption2).foregroundStyle(.secondary)
+                }.padding(16).v3Card().foregroundStyle(.white)
+            }.buttonStyle(V3PressStyle())
+        }
         if !v.rows.isEmpty {
             V3Header("Mes 1RM estimés")
             V3Group {

@@ -14,6 +14,8 @@ struct V3Layer: View {
     @State private var paths: [String: [V3Route]] = [:]
     @State private var progressSeg = 0
     @State private var perfCat = 0
+    @State private var programSeg = 0
+    func goCal() { programSeg = 1; paths["program"] = []; tab = "program"; ui.command("view", "program") }
     func goPerf(_ c: Int) { perfCat = c; progressSeg = 1; tab = "progress"; ui.command("view", "progress") }
     func path(_ t: String) -> Binding<[V3Route]> { Binding(get: { paths[t] ?? [] }, set: { paths[t] = $0 }) }
     func push(_ r: V3Route) { paths[tab, default: []].append(r) }
@@ -69,9 +71,9 @@ struct V3Layer: View {
 
     @ViewBuilder func tabs(_ d: V3) -> some View {
         TabView(selection: Binding(get: { tab }, set: { t in tab = t; ui.command("view", t); UISelectionFeedbackGenerator().selectionChanged() })) {
-            V3Nav(path: path("home"), open: open) { V3Home(d: d, open: open, goTab: { tab = $0 }, push: push, goPerf: goPerf) }
+            V3Nav(path: path("home"), open: open) { V3Home(d: d, open: open, goTab: { tab = $0 }, push: push, goPerf: goPerf, goCal: goCal) }
                 .tabItem { Label("Accueil", systemImage: "house.fill") }.tag("home")
-            V3Nav(path: path("program"), open: open) { V3Program(d: d, open: open, push: push) }
+            V3Nav(path: path("program"), open: open) { V3Program(d: d, open: open, push: push, seg: $programSeg, goPerf: goPerf) }
                 .tabItem { Label("Séances", systemImage: "dumbbell.fill") }.tag("program")
             V3Nav(path: path("progress"), open: open) { V3ProgressTab(d: d, open: open, push: push, seg: $progressSeg, cat: $perfCat) }
                 .tabItem { Label("Progrès", systemImage: "chart.bar.fill") }.tag("progress")
@@ -166,7 +168,9 @@ struct V3Home: View {
     let goTab: (String) -> Void
     var push: (V3Route) -> Void = { _ in }
     var goPerf: (Int) -> Void = { _ in }
+    var goCal: () -> Void = {}
     @ObservedObject var ui = PhoneUI.shared
+    @State private var detail: IDBox?
     private var dateText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM"; return f.string(from: Date())
     }
@@ -201,6 +205,44 @@ struct V3Home: View {
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
+        .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
+    }
+
+    /// Dernière activité du jour : ses chiffres, et le détail au toucher.
+    func doneCard(_ a: V3.Done, count: Int) -> some View {
+        Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); detail = IDBox(id: a.id) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(count > 1 ? "Fait aujourd'hui · \(count) activités" : "Fait aujourd'hui ✅").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                    Spacer()
+                    Text(Date(timeIntervalSince1970: a.at / 1000).formatted(.dateTime.hour().minute().locale(Locale(identifier: "fr_FR")))).font(.footnote).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 10) {
+                    Text(Fmt.emoji(a.kind)).font(.system(size: 30))
+                    Text(a.name).font(.system(size: 26, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading)
+                }
+                HStack(spacing: 18) {
+                    if a.kind == "gym" {
+                        stat(a.min > 0 ? Fmt.minutes(a.min) : "—", "durée")
+                        stat(Fmt.tons(a.vol), "soulevés")
+                        if a.prs > 0 { stat("\(a.prs) 🏆", "record\(a.prs > 1 ? "s" : "")") }
+                    } else {
+                        stat(Fmt.num(a.km, a.km >= 100 ? 0 : 1) + " km", "distance")
+                        if a.sec > 0 { stat(Fmt.minutes(Int(a.sec / 60)), "durée") }
+                        if a.km > 0 && a.sec > 0 {
+                            if a.kind == "run" { let p = Int(a.sec / a.km); stat("\(p / 60):\(String(format: "%02d", p % 60))", "/km") }
+                            else { stat(Fmt.num(a.km / a.sec * 3600) + " km/h", "moyenne") }
+                        }
+                        if a.elev > 0 { stat("\(Int(a.elev)) m", "D+") }
+                    }
+                }.padding(.top, 8)
+                HStack { Spacer(); Text("Voir le détail").font(.footnote.weight(.semibold)); Image(systemName: "chevron.right").font(.caption.weight(.bold)) }
+                    .foregroundStyle(V3C.accentSoft).padding(.top, 6)
+            }.foregroundStyle(.white).contentShape(Rectangle())
+        }.buttonStyle(V3PressStyle())
+    }
+    func stat(_ v: String, _ l: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) { Text(v).v3Rounded(18, .bold).lineLimit(1).minimumScaleFactor(0.7); Text(l).font(.caption2).foregroundStyle(.secondary) }
     }
 
     @ViewBuilder var today: some View {
@@ -211,6 +253,8 @@ struct V3Home: View {
                 Text(ui.session.detail).foregroundStyle(.secondary)
                 Button { ui.command("view", "workout") } label: { Label("Reprendre", systemImage: "play.fill") }
                     .buttonStyle(V3PrimaryStyle(height: 50)).padding(.top, 12)
+            } else if let a = d.home.done?.first {
+                doneCard(a, count: d.home.done?.count ?? 1)
             } else if let p = d.home.planned {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -240,8 +284,11 @@ struct V3Home: View {
     }
 
     var week: some View {
+        Button { UISelectionFeedbackGenerator().selectionChanged(); goCal() } label: { weekBody }.buttonStyle(V3PressStyle())
+    }
+    var weekBody: some View {
         VStack(alignment: .leading, spacing: 8) {
-            V3Header("Cette semaine")
+            HStack { V3Header("Cette semaine"); Spacer(); Text("Calendrier").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft); Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(V3C.accentSoft).padding(.trailing, 4) }
             HStack {
                 ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { i, l in
                     let s = i < d.home.week.count ? d.home.week[i] : 0
@@ -301,14 +348,15 @@ struct V3Program: View {
     let d: V3
     let open: (String) -> Void
     var push: (V3Route) -> Void = { _ in }
+    @Binding var seg: Int
+    var goPerf: (Int) -> Void = { _ in }
     @ObservedObject var ui = PhoneUI.shared
-    @State private var seg = 0
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 V3Title(title: "Séances")
                 V3Segment(options: ["Modèles", "Calendrier", "Exercices"], selected: $seg)
-                if seg == 1 { V3CalendarBody(d: d, open: open).transition(.opacity) }
+                if seg == 1 { V3CalendarBody(d: d, open: open, goPerf: goPerf).transition(.opacity) }
                 else if seg == 2 { V3ExerciseLibrary(d: d, open: open).transition(.opacity) }
                 else { models }
             }.padding(.horizontal, 16).padding(.bottom, 140)

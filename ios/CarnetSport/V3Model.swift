@@ -18,7 +18,9 @@ struct V3: Decodable {
         var runKm: Double = 0
         var volume = 0
         var upcoming: [Upcoming] = []
+        var done: [Done]?
     }
+    struct Done: Decodable, Identifiable { let id, name, kind: String; let at: Double; let min: Int; let km, sec: Double; let vol, prs: Int; let elev: Double }
     struct Entry: Decodable, Identifiable { let id, name, kind, sub: String; let at: Double }
     struct Progress: Decodable {
         var month = ""
@@ -76,7 +78,7 @@ struct V3: Decodable {
         var stag: String?
     }
     // Pages supplémentaires
-    struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = [] }
+    struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = []; var i: [String]?; var s: [String]? }
     struct Rec: Decodable, Identifiable { let id, n: String; let kg: Double; let r: Int; let e1: Double; let eq: String }
     struct Month: Decodable, Identifiable { let m: String; let t: Double; var id: String { m } }
     struct ExPerf: Decodable, Identifiable { let id, n, rec: String; let hist: [Double] }
@@ -107,7 +109,7 @@ struct V3: Decodable {
     struct PVRow: Decodable, Identifiable { let id, t, s, v, v2: String }
     struct PVFrise: Decodable { let d, t: String }
     struct PVLast: Decodable, Identifiable { let id, e, t, s: String }
-    struct PView: Decodable { var empty = true; var tiles: [PVTile] = []; var charts: [PVChart] = []; var recs: [PVRec] = []; var rows: [PVRow] = []; var frise: [PVFrise]?; var last: [PVLast] = [] }
+    struct PView: Decodable { var empty = true; var tiles: [PVTile] = []; var charts: [PVChart] = []; var recs: [PVRec] = []; var rows: [PVRow] = []; var frise: [PVFrise]?; var last: [PVLast] = []; var exos: [ExoItem]? }
     struct MonthR: Decodable { let name: String; let gym, gymPrev: Int; let vol, volPrev: Double; let prs: Int; let run, bike: Double; let minutes: Int; let weeks: [Double]; let w0, w1: Double }
     struct WeekR: Decodable { let gym: Int; let run, bike: Double; let minutes: Int; let vol: Double; let goal: Int }
     struct PV: Decodable { var run: PView?; var bike: PView?; var gym: PView?; var month: MonthR?; var week: WeekR? }
@@ -165,6 +167,14 @@ final class V3Store: ObservableObject {
     struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
     struct Split: Decodable { let km, sec, hr, elev: Double }
     struct Effort: Decodable { let n: String; let sec: Double; let pr: Bool }
+    struct ExoItem: Decodable, Identifiable { let id, n, m: String; let at: Double; let count: Int; let rec: String; let e1: Double; let spark: [Double] }
+    struct KR: Decodable { let kg: Double; let r: Int }
+    struct ExoRec: Decodable { let kg: Double; let r: Int; let t, e1, bw: Double }
+    struct ExoPt: Decodable { let t, kg: Double; let r: Int }
+    struct ExoSet: Decodable { let kg: Double; let r: Int; let w: Bool }
+    struct ExoSess: Decodable { let t: Double; let lid: String; let vol: Double; let sets: [ExoSet] }
+    struct Exo: Decodable { let id, n: String; var since: Double?; var best: KR?; var delta: Double?; var rec: ExoRec?; var pts: [ExoPt]?; var hist: [ExoSess]? }
+    @Published var exos: [String: Exo] = [:]
     struct Zone: Decodable { let k: String; let sec: [Double]; let b: [Double]; var src: String = "" }
     struct Route: Decodable {
         var id = "", run = false
@@ -195,6 +205,7 @@ final class V3Store: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         switch type {
         case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
+        case "exo": if let e = try? JSONDecoder().decode(Exo.self, from: data) { exos[e.id] = e }
         case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r }
         case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history
         case "nsearch": foods = (try? JSONDecoder().decode(V3List<Food>.self, from: data))?.list ?? []
@@ -269,6 +280,7 @@ enum Fmt {
         return f.string(from: NSNumber(value: v)) ?? "\(v)"
     }
     static func tons(_ kg: Int) -> String { kg >= 1000 ? num(Double(kg) / 1000) + " t" : "\(kg) kg" }
+    static func shortDate(_ ms: Double) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "d MMM"; return f.string(from: Date(timeIntervalSince1970: ms / 1000)) }
     static func minutes(_ m: Int) -> String { m >= 60 ? "\(m / 60) h \(String(format: "%02d", m % 60))" : "\(m) min" }
     static func emoji(_ kind: String) -> String { kind == "run" ? "🏃" : kind == "bike" ? "🚴" : "🏋️" }
 }

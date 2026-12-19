@@ -4,7 +4,7 @@ import Charts
 /// Pages natives ouvertes depuis les onglets (navigation iOS, retour par glissement).
 enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
-    case model(String), modelEdit(String)
+    case model(String), modelEdit(String), exercises, exercise(String)
 }
 
 struct V3RouteView: View {
@@ -28,6 +28,8 @@ struct V3RouteView: View {
                 case .history: V3HistoryPage()
                 case .pace: V3PacePage()
                 case .photos: V3PhotosPage(push: { _ in })
+                case .exercises: V3ExosPage(d: d)
+                case .exercise(let id): V3ExoPage(id: id)
                 }
             }
         }
@@ -78,6 +80,8 @@ struct V3CalendarPage: View {
 struct V3CalendarBody: View {
     let d: V3
     let open: (String) -> Void
+    var goPerf: ((Int) -> Void)? = nil
+    @State private var detailID: IDBox?
     @State private var month = Date()
     @State private var selected = Date()
     private let cal: Calendar = { var c = Calendar(identifier: .gregorian); c.firstWeekday = 2; c.locale = Locale(identifier: "fr_FR"); return c }()
@@ -115,6 +119,7 @@ struct V3CalendarBody: View {
             dayDetail
             monthSummary
         }
+        .sheet(item: $detailID) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in if abs(g.translation.width) > 60 && abs(g.translation.width) > abs(g.translation.height) * 1.5 { shift(g.translation.width < 0 ? 1 : -1) } })
     }
     func legend(_ c: Color, _ t: String) -> some View { HStack(spacing: 5) { Circle().fill(c).frame(width: 8, height: 8); Text(t) } }
@@ -145,7 +150,11 @@ struct V3CalendarBody: View {
             V3Group {
                 ForEach(Array((info?.n ?? []).enumerated()), id: \.offset) { i, n in
                     if i > 0 { V3Divider(inset: 62) }
-                    V3Row(leading: Text(Fmt.emoji(info?.k[i] ?? "gym")).font(.system(size: 24)).frame(width: 34), title: n, subtitle: "Faite", chevron: false)
+                    let id = (info?.i ?? []).count > i ? info!.i![i] : ""
+                    let sub = (info?.s ?? []).count > i ? info!.s![i] : ""
+                    Button { if !id.isEmpty { UISelectionFeedbackGenerator().selectionChanged(); detailID = IDBox(id: id) } } label: {
+                        V3Row(leading: Text(Fmt.emoji(info?.k[i] ?? "gym")).font(.system(size: 24)).frame(width: 34), title: n, subtitle: sub.isEmpty ? "Faite" : "Faite · " + sub, chevron: !id.isEmpty)
+                    }.buttonStyle(V3PressStyle()).disabled(id.isEmpty)
                 }
                 ForEach(Array((info?.p ?? []).enumerated()), id: \.offset) { i, p in
                     let parts = p.split(separator: "|").map(String.init)
@@ -166,10 +175,10 @@ struct V3CalendarBody: View {
         return VStack(alignment: .leading, spacing: 8) {
             V3Header("Bilan de \(f.string(from: month))")
             HStack(spacing: 10) {
-                V3Tile(emoji: "🏋️", value: "\(entries.filter { $0 == "gym" }.count)", label: "muscu")
-                V3Tile(emoji: "🏃", value: "\(entries.filter { $0 == "run" }.count)", label: "courses")
-                V3Tile(emoji: "🚴", value: "\(entries.filter { $0 == "bike" }.count)", label: "sorties vélo")
-            }
+                Button { goPerf?(0) } label: { V3Tile(emoji: "🏋️", value: "\(entries.filter { $0 == "gym" }.count)", label: "muscu") }.buttonStyle(V3PressStyle())
+                Button { goPerf?(1) } label: { V3Tile(emoji: "🏃", value: "\(entries.filter { $0 == "run" }.count)", label: "courses") }.buttonStyle(V3PressStyle())
+                Button { goPerf?(2) } label: { V3Tile(emoji: "🚴", value: "\(entries.filter { $0 == "bike" }.count)", label: "sorties vélo") }.buttonStyle(V3PressStyle())
+            }.disabled(goPerf == nil)
         }
     }
 }
