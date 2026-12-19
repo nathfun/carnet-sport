@@ -205,6 +205,8 @@ window.NUTRI = {
   suggest(tot) { const h = new Date().getHours(), when = h < 10 ? 'matin' : h < 14 ? 'midi' : h < 18 ? 'collation' : 'soir'; const L = IDEAS.map((_, i) => idea(i)).filter(x => x.when === when).sort((a, b) => b.p - a.p); return L[Math.floor((new Date().getDate()) % Math.max(1, L.length))] || null; },
   afterWorkout() { const s = this.suggest(); return s ? { n: s.n, p: Math.round(s.p), kcal: Math.round(s.kcal), items: s.it.map(y => y.f.n.toLowerCase() + ' ' + y.g + ' g').join(' · '), i: s.i } : null; },
   ate(i) { for (const y of idea(i).it) addEat(y.f.id, y.g); },
+  search(q) { const s = String(q || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); const all = foods(); const L = s ? all.filter(f => f.n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(s)) : all.slice(0, 40); return L.slice(0, 40).map(f => ({ id: String(f.id), n: f.n, e: EMO[f.cat] || '🍽️', pl: String(f.pl || ''), pg: +f.pg || 100, kcal: Math.round(f.kcal || 0), p: Math.round((f.p || 0) * 10) / 10 })); },
+  add(fid, g) { addEat(fid, g); },
   full() { const { rows, tot } = eaten(Date.now()), T = targets(), S = C().S(); return { kcal: Math.round(tot.kcal), p: Math.round(tot.p), g: Math.round(tot.g), l: Math.round(tot.l), tk: T.kcal, tp: T.p, tg: T.g, tl: T.l, water: S.water?.[day(Date.now())] || 0, rows: rows.map(r => ({ n: r.f.n, e: EMO[r.f.cat] || '🍽️', g: Math.round(r.g), kcal: Math.round(r.v.kcal), m: r.m || '' })) }; },
   today() { const { tot } = eaten(Date.now()), T = targets(); return { kcal: Math.round(tot.kcal), p: Math.round(tot.p), tk: T.kcal, tp: T.p }; }
 };

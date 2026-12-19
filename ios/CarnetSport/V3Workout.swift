@@ -79,7 +79,8 @@ struct V3Workout: View {
                 .presentationDetents([.medium]).presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $fiche) { V3Fiche(w: w, saveGuide: { act("guide", value: $0) }, full: { fiche = false; full() }).presentationDetents([.large]).presentationDragIndicator(.visible) }
-        .sheet(isPresented: $plan) { V3Plan(w: w, go: { i in plan = false; ui.command("goex", String(i)) }, full: { plan = false; full() }) .presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $plan) { V3Plan(w: w, go: { i in plan = false; ui.command("goex", String(i)) }, full: { plan = false; full() },
+                   act: { act($0) }, tech: { ui.command("tech2", $0) }, addEx: { ui.command("addex2", $0) }) .presentationDetents([.medium, .large]) }
         .sheet(isPresented: $note) {
             NavigationStack {
                 TextEditor(text: $noteText).padding().scrollContentBackground(.hidden)
@@ -375,6 +376,10 @@ struct V3Plan: View {
     let w: V3.Workout
     let go: (Int) -> Void
     let full: () -> Void
+    var act: (String) -> Void = { _ in }
+    var tech: (String) -> Void = { _ in }
+    var addEx: (String) -> Void = { _ in }
+    @State private var adding = false
     var body: some View {
         NavigationStack {
             List {
@@ -391,11 +396,23 @@ struct V3Plan: View {
                         }
                     }
                 } footer: { Text("Touche un exercice pour y aller.") }
-                Section {
-                    Button { full() } label: { Label("Ajouter un exercice, superset, techniques…", systemImage: "slider.horizontal.3") }
+                Section("Exercice en cours") {
+                    Button { adding = true } label: { Label("Ajouter un exercice", systemImage: "plus") }
+                    if w.index < w.total - 1 {
+                        Button { act("superset") } label: { Label(w.ex.superset.isEmpty ? "Superset avec le suivant" : "Défaire le superset", systemImage: "link") }
+                    }
                 }
+                Section("Techniques") {
+                    ForEach(["Dégressive", "Partielles", "Tempo", "Unilatéral", "Forcées", "Négatives", "Explosives", "Pause", "Rest-pause", "Isométrie"], id: \.self) { t in
+                        Button { UISelectionFeedbackGenerator().selectionChanged(); tech(t) } label: {
+                            HStack { Text(t).foregroundStyle(.white); Spacer(); if w.ex.tech.contains(t) { Image(systemName: "checkmark").foregroundStyle(V3C.accent) } }
+                        }
+                    }
+                }
+                Section { Button { full() } label: { Label("Mode complet (photos, options…)", systemImage: "slider.horizontal.3") } }
             }
             .navigationTitle(w.name).navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $adding) { if let d = V3Store.shared.data { V3ExercisePicker(d: d) { e in addEx(e.id) } } }
         }.preferredColorScheme(.dark)
     }
 }

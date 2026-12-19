@@ -1,0 +1,425 @@
+import SwiftUI
+import PhotosUI
+
+struct IDBox: Identifiable { let id: String }
+
+// MARK: - Analyse d'une séance
+
+struct V3AnalysisSheet: View {
+    let id: String
+    @ObservedObject var store = V3Store.shared
+    @ObservedObject var ui = PhoneUI.shared
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let a = store.analysis[id] {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(spacing: 12) {
+                            Text(Fmt.emoji(a.kind ?? "gym")).font(.system(size: 40))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.name ?? "Séance").font(.system(size: 26, weight: .heavy))
+                                if let t = a.start { Text(Date(timeIntervalSince1970: t / 1000).formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "fr_FR")))).font(.subheadline).foregroundStyle(.secondary) }
+                            }
+                        }
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                            if let m = a.minutes, m > 0 { V3Tile(emoji: "⏱️", value: Fmt.minutes(m), label: "durée") }
+                            if let v = a.vol, v > 0 { V3Tile(emoji: "💪", value: Fmt.tons(Int(v)), label: "soulevés") }
+                            if let k = a.km, k > 0 { V3Tile(emoji: "📏", value: Fmt.num(k), unit: " km", label: "distance") }
+                            if let k = a.km, k > 0, let s = a.sec, s > 0 {
+                                if a.kind == "run" { V3Tile(emoji: "⚡️", value: "\(Int(s / k) / 60):\(String(format: "%02d", Int(s / k) % 60))", unit: " /km", label: "allure") }
+                                else { V3Tile(emoji: "⚡️", value: Fmt.num(k / s * 3600), unit: " km/h", label: "vitesse moy.") }
+                            }
+                            if let e = a.elev, e > 0 { V3Tile(emoji: "⛰️", value: "\(Int(e))", unit: " m", label: "dénivelé") }
+                            if let h = a.hr, h > 0 { V3Tile(emoji: "❤️", value: "\(Int(h))", unit: " bpm", label: "cardio moyen") }
+                            if let p = a.prs, !p.isEmpty { V3Tile(emoji: "🏆", value: "\(p.count)", label: "record\(p.count > 1 ? "s" : "")") }
+                        }
+                        if let p = a.prs, !p.isEmpty { Text("🏆 " + p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+                        if let ex = a.ex, !ex.isEmpty {
+                            V3Header("Exercices")
+                            ForEach(Array(ex.enumerated()), id: \.offset) { _, e in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack { Text(e.n).font(.headline); Spacer(); if e.vol > 0 { Text(Fmt.tons(Int(e.vol))).v3Rounded(14).foregroundStyle(.secondary) } }
+                                    ForEach(Array(e.sets.enumerated()), id: \.offset) { i, s in
+                                        HStack {
+                                            Text(s.t == "e" ? "É" : s.t == "d" ? "D" : s.t == "f" ? "F" : "\(i + 1)").v3Rounded(14).foregroundStyle(.secondary).frame(width: 22)
+                                            Text("\(Fmt.num(s.kg)) kg × \(Int(s.r))").v3Rounded(17)
+                                            Spacer()
+                                        }
+                                    }
+                                }.padding(16).v3Card(22)
+                            }
+                        }
+                        if let n = a.note, !n.isEmpty { V3Header("Note"); Text(n).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22) }
+                    }.padding(16)
+                } else {
+                    ProgressView().padding(60)
+                }
+            }
+            .background(V3Background())
+            .navigationTitle("Analyse").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+        }
+        .preferredColorScheme(.dark)
+        .onAppear { ui.command("analysis", id) }
+    }
+}
+
+// MARK: - Historique complet (filtre animé par sport)
+
+struct V3HistoryPage: View {
+    @ObservedObject var store = V3Store.shared
+    @ObservedObject var ui = PhoneUI.shared
+    @State private var kind = "all"
+    @State private var detail: IDBox?
+    @Namespace private var ns
+    private var groups: [(String, [V3Store.HistItem])] {
+        let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "LLLL yyyy"
+        var out: [(String, [V3Store.HistItem])] = []
+        for h in store.history where kind == "all" || h.kind == kind {
+            let k = f.string(from: Date(timeIntervalSince1970: h.at / 1000)).capitalized
+            if let i = out.firstIndex(where: { $0.0 == k }) { out[i].1.append(h) } else { out.append((k, [h])) }
+        }
+        return out
+    }
+    var body: some View {
+        V3Page(title: "Historique") {
+            HStack(spacing: 8) {
+                ForEach([("all", "Tout"), ("gym", "🏋️ Muscu"), ("run", "🏃 Course"), ("bike", "🚴 Vélo")], id: \.0) { k in
+                    Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { kind = k.0 } } label: {
+                        Text(k.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(height: 34).foregroundStyle(.white)
+                            .background { if kind == k.0 { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "k", in: ns) } else { Capsule().fill(Color(white: 0.18)) } }
+                    }.buttonStyle(.plain)
+                }
+            }
+            if store.history.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(40) }
+            ForEach(groups, id: \.0) { g in
+                V3Header("\(g.0) · \(g.1.count)")
+                VStack(spacing: 0) {
+                    ForEach(g.1) { h in
+                        Button { detail = IDBox(id: h.id) } label: {
+                            V3Row(leading: Text(Fmt.emoji(h.kind)).font(.system(size: 24)).frame(width: 34), title: h.name,
+                                  subtitle: Date(timeIntervalSince1970: h.at / 1000).formatted(.dateTime.weekday(.abbreviated).day().locale(Locale(identifier: "fr_FR"))).capitalized + " · " + h.sub)
+                        }.buttonStyle(V3PressStyle())
+                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                        V3Divider(inset: 62)
+                    }
+                }.v3Card()
+            }
+        }
+        .onAppear { ui.command("history") }
+        .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
+    }
+}
+
+// MARK: - Choisir un exercice dans la bibliothèque
+
+struct V3ExercisePicker: View {
+    let d: V3
+    let pick: (V3.LibEx) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var muscle = "Tous"
+    @State private var query = ""
+    @Namespace private var ns
+    var body: some View {
+        let muscles = ["Tous"] + ["Pecs", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Avant-bras"].filter { m in d.lib.contains { $0.m == m } }
+        let list = d.lib.filter { (muscle == "Tous" || $0.m == muscle) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Rechercher", text: $query) }
+                        .padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(muscles, id: \.self) { m in
+                                Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { muscle = m } } label: {
+                                    Text(m).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34).foregroundStyle(.white)
+                                        .background { if m == muscle { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "c", in: ns) } else { Capsule().fill(Color(white: 0.18)) } }
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    LazyVStack(spacing: 0) {
+                        ForEach(list) { e in
+                            Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); pick(e); dismiss() } label: {
+                                HStack(spacing: 12) {
+                                    BodyPair(muscles: [e.m], height: 34).frame(width: 42, height: 42).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(2)
+                                        Text([e.m, e.eq].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(V3C.accent)
+                                }.padding(.horizontal, 14).frame(minHeight: 60).contentShape(Rectangle())
+                            }.buttonStyle(V3PressStyle())
+                            .transition(.scale(scale: 0.9).combined(with: .opacity))
+                            Rectangle().fill(V3C.line).frame(height: 0.5).padding(.leading, 68)
+                        }
+                    }.v3Card()
+                }.padding(16)
+            }
+            .background(V3Background())
+            .navigationTitle("Ajouter un exercice").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Éditeur de séance (réordonner, régler, supprimer, ajouter, renommer)
+
+struct V3ModelEditor: View {
+    let d: V3
+    let id: String
+    @ObservedObject var ui = PhoneUI.shared
+    @State private var adding = false
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var editing: Int?
+    func tpl(_ action: String, _ extra: [String: Any] = [:]) {
+        var e = extra; e["action"] = action
+        ui.command("tpl", id, extra: e)
+    }
+    var body: some View {
+        let t = d.templates.first { $0.id == id }
+        let ex = d.models.first { $0.id == id }?.ex ?? []
+        List {
+            Section {
+                ForEach(Array(ex.enumerated()), id: \.offset) { i, e in
+                    Button { editing = i } label: {
+                        HStack(spacing: 12) {
+                            BodyPair(muscles: e.m, height: 36).frame(width: 42, height: 44)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                                Text("\(e.sets) × \(e.reps) · repos \(e.rest) s\(e.ss ? " · superset" : "")").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .listRowBackground(V3C.card)
+                }
+                .onMove { from, to in if let f = from.first { tpl("move", ["i": f, "j": to > f ? to - 1 : to]) } }
+                .onDelete { idx in if let i = idx.first { tpl("del", ["i": i]) } }
+                Button { adding = true } label: { Label("Ajouter un exercice", systemImage: "plus") }
+                    .foregroundStyle(V3C.accentSoft).listRowBackground(V3C.card)
+            } footer: { Text("Glisse ≡ pour réordonner, glisse vers la gauche pour supprimer, touche un exercice pour le régler.") }
+        }
+        .environment(\.editMode, .constant(.active))
+        .scrollContentBackground(.hidden)
+        .background(V3Background())
+        .navigationTitle(t?.name ?? "Séance")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button("Renommer") { newName = t?.name ?? ""; renaming = true } }
+        }
+        .alert("Renommer la séance", isPresented: $renaming) {
+            TextField("Nom", text: $newName)
+            Button("OK") { tpl("rename", ["v": newName]) }
+            Button("Annuler", role: .cancel) {}
+        }
+        .sheet(isPresented: $adding) { V3ExercisePicker(d: d) { e in tpl("add", ["v": e.id]) } }
+        .sheet(item: Binding(get: { editing.map { IDBox(id: String($0)) } }, set: { editing = $0.flatMap { Int($0.id) } })) { b in
+            if let i = Int(b.id), i < ex.count {
+                V3ExerciseSettings(e: ex[i]) { field, v in tpl("set", ["i": i, "field": field, "v": v]) }
+                    .presentationDetents([.height(380)]).presentationDragIndicator(.visible)
+            }
+        }
+    }
+}
+
+struct V3ExerciseSettings: View {
+    let e: V3.MEx
+    let save: (String, String) -> Void
+    @State private var sets = 3
+    @State private var reps = ""
+    @State private var rest = 90
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(e.n).font(.title3.weight(.bold)).padding(.top, 20)
+            Stepper("Séries : \(sets)", value: $sets, in: 1...12)
+            HStack { Text("Répétitions"); Spacer(); TextField("8-12", text: $reps).multilineTextAlignment(.trailing).frame(width: 90).keyboardType(.numbersAndPunctuation) }
+            Stepper("Repos : \(rest >= 60 ? "\(rest / 60) min \(rest % 60 > 0 ? "\(rest % 60) s" : "")" : "\(rest) s")", value: $rest, in: 0...600, step: 15)
+            Button {
+                if sets != e.sets { save("sets", String(sets)) }
+                if reps != e.reps && !reps.isEmpty { save("reps", reps) }
+                if rest != e.rest { save("rest", String(rest)) }
+                dismiss()
+            } label: { Text("Enregistrer") }.buttonStyle(V3PrimaryStyle(height: 50))
+        }
+        .padding(.horizontal, 20)
+        .onAppear { sets = e.sets; reps = e.reps; rest = e.rest }
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Allures (calcul vitesse / distance / temps)
+
+struct V3PacePage: View {
+    @State private var km: Double = 10
+    @State private var h = 0
+    @State private var m = 45
+    @State private var s = 0
+    private var total: Double { Double(h * 3600 + m * 60 + s) }
+    private var pace: Double { km > 0 ? total / km : 0 }
+    func mmss(_ v: Double) -> String { let x = Int(v.rounded()); return x >= 3600 ? "\(x / 3600) h \(String(format: "%02d", x % 3600 / 60))" : "\(x / 60):\(String(format: "%02d", x % 60))" }
+    var body: some View {
+        V3Page(title: "Allures") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach([("5 km", 5.0), ("10 km", 10.0), ("Semi", 21.0975), ("Marathon", 42.195)], id: \.0) { p in
+                        Button { withAnimation(.spring(response: 0.3)) { km = p.1 } } label: {
+                            Text(p.0).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(.white)
+                                .background(Capsule().fill(abs(km - p.1) < 0.01 ? V3C.accent : Color(white: 0.2)))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            VStack(spacing: 6) {
+                Text("Distance").font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 18) {
+                    V3RoundButton(symbol: "minus") { km = max(0.5, km - 0.5) }
+                    (Text(Fmt.num(km, 2)).font(.system(size: 44, weight: .bold, design: .rounded)) + Text(" km").font(.title3).foregroundColor(.secondary)).monospacedDigit()
+                    V3RoundButton(symbol: "plus") { km += 0.5 }
+                }
+            }.padding(16).frame(maxWidth: .infinity).v3Card()
+            VStack(spacing: 6) {
+                Text("Temps").font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 0) {
+                    Picker("h", selection: $h) { ForEach(0..<10, id: \.self) { Text("\($0) h").tag($0) } }.pickerStyle(.wheel)
+                    Picker("min", selection: $m) { ForEach(0..<60, id: \.self) { Text("\($0) min").tag($0) } }.pickerStyle(.wheel)
+                    Picker("s", selection: $s) { ForEach(0..<60, id: \.self) { Text("\($0) s").tag($0) } }.pickerStyle(.wheel)
+                }.frame(height: 130)
+            }.padding(16).v3Card()
+            HStack(alignment: .firstTextBaseline) {
+                Text("Allure").font(.headline); Spacer()
+                Text(pace > 0 ? mmss(pace) + " /km" : "—").v3Rounded(30, .bold)
+            }.padding(16).background(LinearGradient(colors: [Color.blue.opacity(0.25), V3C.card], startPoint: .topLeading, endPoint: .center), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            HStack { Text("Vitesse").foregroundStyle(.secondary); Spacer(); Text(total > 0 ? Fmt.num(km / total * 3600) + " km/h" : "—").v3Rounded(17) }.padding(16).v3Card()
+            V3Header("Temps de passage")
+            V3Group {
+                ForEach(Array([1.0, 5, 10, 21.0975, 42.195].filter { $0 <= km + 0.001 }.enumerated()), id: \.offset) { i, d in
+                    if i > 0 { V3Divider() }
+                    HStack { Text(d == 21.0975 ? "Semi" : d == 42.195 ? "Marathon" : "\(Fmt.num(d, 0)) km"); Spacer(); Text(mmss(pace * d)).v3Rounded(17) }.padding(.horizontal, 16).frame(minHeight: 48)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Ajouter un aliment
+
+struct V3FoodSearch: View {
+    @ObservedObject var store = V3Store.shared
+    @ObservedObject var ui = PhoneUI.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var q = ""
+    @State private var pick: V3Store.Food?
+    @State private var grams: Double = 100
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(store.foods) { f in
+                    Button { pick = f; grams = f.pg } label: {
+                        HStack(spacing: 12) {
+                            Text(f.e).font(.title2)
+                            VStack(alignment: .leading) { Text(f.n).foregroundStyle(.white); Text("\(Fmt.num(f.kcal, 0)) kcal · \(Fmt.num(f.p)) g prot. pour 100 g").font(.footnote).foregroundStyle(.secondary) }
+                        }
+                    }.listRowBackground(V3C.card)
+                }
+            }
+            .scrollContentBackground(.hidden).background(V3Background())
+            .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: "Poulet, riz, skyr…")
+            .onChange(of: q) { _, v in ui.command("nsearch", v) }
+            .onAppear { ui.command("nsearch", "") }
+            .navigationTitle("Ajouter un aliment").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+            .sheet(item: $pick) { f in
+                VStack(spacing: 16) {
+                    Text("\(f.e) \(f.n)").font(.title3.weight(.bold)).padding(.top, 24)
+                    Text(f.pl.isEmpty ? "" : "Portion : \(f.pl) (\(Fmt.num(f.pg, 0)) g)").font(.footnote).foregroundStyle(.secondary)
+                    HStack(spacing: 18) {
+                        V3RoundButton(symbol: "minus") { grams = max(5, grams - 10) }
+                        (Text(Fmt.num(grams, 0)).font(.system(size: 44, weight: .bold, design: .rounded)) + Text(" g").font(.title3).foregroundColor(.secondary)).monospacedDigit()
+                        V3RoundButton(symbol: "plus") { grams += 10 }
+                    }
+                    Text("\(Fmt.num(f.kcal * grams / 100, 0)) kcal · \(Fmt.num(f.p * grams / 100)) g de protéines").v3Rounded(15).foregroundStyle(.secondary)
+                    Button { UINotificationFeedbackGenerator().notificationOccurred(.success); ui.command("eat", f.id, extra: ["g": grams]); pick = nil; dismiss() } label: { Text("Ajouter") }
+                        .buttonStyle(V3PrimaryStyle(height: 52))
+                }.padding(.horizontal, 20).presentationDetents([.height(360)]).preferredColorScheme(.dark)
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Photos de progrès (prendre, importer, supprimer)
+
+struct V3PhotosPage: View {
+    let push: (V3Route) -> Void
+    @ObservedObject var store = V3Store.shared
+    @ObservedObject var ui = PhoneUI.shared
+    @State private var item: PhotosPickerItem?
+    @State private var camera = false
+    @State private var zoom: V3Store.Photo?
+    func send(_ img: UIImage) {
+        let maxSide: CGFloat = 1600, sc = min(1, maxSide / max(img.size.width, img.size.height))
+        let size = CGSize(width: img.size.width * sc, height: img.size.height * sc)
+        let r = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let data = r.jpegData(compressionQuality: 0.85) else { return }
+        ui.command("addphoto", "data:image/jpeg;base64," + data.base64EncodedString())
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+    var body: some View {
+        V3Page(title: "Mes photos") {
+            Text("Une par mois, même endroit, même lumière, même tenue. Elles restent sur ton téléphone.").font(.footnote).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Button { camera = true } label: { Label("Prendre", systemImage: "camera.fill") }.buttonStyle(V3PrimaryStyle(height: 50))
+                PhotosPicker(selection: $item, matching: .images) {
+                    Label("Importer", systemImage: "photo.on.rectangle").font(.headline).frame(maxWidth: .infinity).frame(height: 50)
+                }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
+            }
+            if store.photos.count >= 2 {
+                NavigationLink(value: V3Route.compare) { V3Row(leading: Image(systemName: "rectangle.split.2x1").foregroundStyle(V3C.accentSoft).frame(width: 34), title: "Comparer deux photos") }
+                    .buttonStyle(V3PressStyle()).v3Card()
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(store.photos.reversed()) { p in
+                    Button { zoom = p } label: {
+                        Image(uiImage: p.image).resizable().scaledToFill().frame(height: 150).frame(maxWidth: .infinity).clipped()
+                            .overlay(alignment: .bottomLeading) {
+                                Text(Date(timeIntervalSince1970: p.t / 1000).formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "fr_FR"))))
+                                    .font(.caption2.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.5), in: Capsule()).padding(6)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }.buttonStyle(V3PressStyle())
+                    .contextMenu { Button(role: .destructive) { ui.command("delphoto", p.k) } label: { Label("Supprimer", systemImage: "trash") } }
+                }
+            }
+        }
+        .onAppear { ui.command("photos") }
+        .onChange(of: item) { _, it in
+            guard let it else { return }
+            Task { if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) { send(img) }; item = nil }
+        }
+        .fullScreenCover(isPresented: $camera) { CameraView { img in camera = false; if let img { send(img) } }.ignoresSafeArea() }
+        .sheet(item: $zoom) { p in
+            Image(uiImage: p.image).resizable().scaledToFit().padding().presentationDragIndicator(.visible).preferredColorScheme(.dark)
+        }
+    }
+}
+
+/// Appareil photo iOS.
+struct CameraView: UIViewControllerRepresentable {
+    let done: (UIImage?) -> Void
+    func makeCoordinator() -> Coord { Coord(done: done) }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let p = UIImagePickerController()
+        p.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        p.delegate = context.coordinator
+        return p
+    }
+    func updateUIViewController(_ vc: UIImagePickerController, context: Context) {}
+    final class Coord: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let done: (UIImage?) -> Void
+        init(done: @escaping (UIImage?) -> Void) { self.done = done }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) { done(info[.originalImage] as? UIImage) }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { done(nil) }
+    }
+}

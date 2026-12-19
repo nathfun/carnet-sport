@@ -3,8 +3,8 @@ import Charts
 
 /// Pages natives ouvertes depuis les onglets (navigation iOS, retour par glissement).
 enum V3Route: Hashable {
-    case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare
-    case model(String)
+    case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
+    case model(String), modelEdit(String)
 }
 
 struct V3RouteView: View {
@@ -24,6 +24,10 @@ struct V3RouteView: View {
                 case .nutrition: V3NutritionPage(d: d, open: open)
                 case .compare: V3ComparePage(d: d, open: open)
                 case .model(let id): V3ModelPage(d: d, id: id, open: open)
+                case .modelEdit(let id): V3ModelEditor(d: d, id: id)
+                case .history: V3HistoryPage()
+                case .pace: V3PacePage()
+                case .photos: V3PhotosPage(push: { _ in })
                 }
             }
         }
@@ -337,6 +341,41 @@ struct V3SettingsPage: View {
     let d: V3
     let open: (String) -> Void
     @ObservedObject var ui = PhoneUI.shared
+    @State private var pace = 0
+    @State private var fcmax = 190
+    @State private var perWeek = 3
+    @State private var exRest = 90
+    @State private var sports: Set<String> = ["gym", "run", "bike"]
+    @State private var loaded = false
+    func set(_ k: String, _ v: Int) { UISelectionFeedbackGenerator().selectionChanged(); ui.command("setpref", String(v), extra: ["key": k]) }
+    func paceText(_ s: Int) -> String { s <= 0 ? "—" : "\(s / 60):\(String(format: "%02d", s % 60)) /km" }
+    func restText(_ s: Int) -> String { s >= 60 ? "\(s / 60) min\(s % 60 > 0 ? " \(s % 60)" : "")" : "\(s) s" }
+    func stepRow(_ symbol: String, _ title: String, _ value: String, _ minus: @escaping () -> Void, _ plus: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+            VStack(alignment: .leading, spacing: 0) { Text(title).font(.system(size: 16)); Text(value).v3Rounded(15).foregroundStyle(.secondary) }
+            Spacer()
+            V3RoundButton(symbol: "minus", size: 34, action: minus)
+            V3RoundButton(symbol: "plus", size: 34, action: plus)
+        }.padding(.horizontal, 16).frame(minHeight: 58)
+    }
+    var sportsRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "figure.strengthtraining.traditional").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+            Text("Sports").font(.system(size: 16))
+            Spacer()
+            ForEach([("gym", "🏋️"), ("run", "🏃"), ("bike", "🚴")], id: \.0) { k in
+                Button {
+                    if sports.contains(k.0) { if sports.count > 1 { sports.remove(k.0) } } else { sports.insert(k.0) }
+                    ui.command("setpref", ["gym", "run", "bike"].filter { sports.contains($0) }.joined(separator: ","), extra: ["key": "sports"])
+                } label: {
+                    Text(k.1).font(.system(size: 20)).frame(width: 40, height: 40)
+                        .background(Circle().fill(sports.contains(k.0) ? V3C.accent.opacity(0.35) : Color(white: 0.18)))
+                        .overlay(Circle().stroke(sports.contains(k.0) ? V3C.accent : .clear, lineWidth: 1.5))
+                }.buttonStyle(.plain)
+            }
+        }.padding(.horizontal, 16).frame(minHeight: 58)
+    }
     func row(_ symbol: String, _ title: String, _ value: String = "", action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
@@ -361,14 +400,14 @@ struct V3SettingsPage: View {
             }.buttonStyle(V3PressStyle())
             V3Header("Profil sportif")
             V3Group {
-                row("figure.strengthtraining.traditional", "Sports pratiqués", s.sports) { open("settings:reglages") }; V3Divider(inset: 58)
-                row("figure.run", "Objectif d'allure", s.pace.isEmpty ? "—" : s.pace + " /km") { open("settings:reglages") }; V3Divider(inset: 58)
-                row("heart", "FC max", s.fcmax > 0 ? "\(s.fcmax)" : "—") { open("settings:reglages") }
+                sportsRow; V3Divider(inset: 58)
+                stepRow("figure.run", "Objectif d'allure", paceText(pace), { pace = max(150, pace - 5); set("goalPace", pace) }, { pace = min(600, pace + 5); set("goalPace", pace) }); V3Divider(inset: 58)
+                stepRow("heart", "FC max", "\(fcmax)", { fcmax = max(121, fcmax - 1); set("fcmax", fcmax) }, { fcmax = min(229, fcmax + 1); set("fcmax", fcmax) })
             }
             V3Header("Séances")
             V3Group {
-                row("flame", "Séances par semaine", "\(s.perWeek)") { open("settings:reglages") }; V3Divider(inset: 58)
-                row("timer", "Repos entre exercices", s.exRest >= 60 ? "\(s.exRest / 60) min\(s.exRest % 60 > 0 ? " \(s.exRest % 60)" : "")" : "\(s.exRest) s") { open("settings:reglages") }
+                stepRow("flame", "Séances par semaine", "\(perWeek)", { perWeek = max(1, perWeek - 1); set("goal", perWeek) }, { perWeek = min(14, perWeek + 1); set("goal", perWeek) }); V3Divider(inset: 58)
+                stepRow("timer", "Repos entre exercices", restText(exRest), { exRest = max(15, exRest - 15); set("exRest", exRest) }, { exRest = min(600, exRest + 15); set("exRest", exRest) })
             }
             V3Header("iPhone et montre")
             V3Group {
@@ -380,6 +419,16 @@ struct V3SettingsPage: View {
             V3Group {
                 row("externaldrive", "Sauvegarde et import") { open("settings:reglages") }
             }
+        }
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            let st = d.settings
+            fcmax = st.fcmax > 0 ? st.fcmax : 190; perWeek = st.perWeek; exRest = st.exRest
+            let p = st.pace.split(separator: ":").compactMap { Int($0) }; pace = p.count == 2 ? p[0] * 60 + p[1] : 0
+            let names = st.sports.lowercased()
+            sports = Set([names.contains("muscu") ? "gym" : nil, names.contains("course") ? "run" : nil, names.contains("vélo") ? "bike" : nil].compactMap { $0 })
+            if sports.isEmpty { sports = ["gym", "run", "bike"] }
         }
     }
 }
@@ -579,6 +628,7 @@ struct V3NutritionPage: View {
     let d: V3
     let open: (String) -> Void
     @ObservedObject var ui = PhoneUI.shared
+    @State private var adding = false
     func macro(_ n: String, _ v: Double, _ t: Double, _ c: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack { Text(n).font(.footnote); Spacer(); Text("\(Fmt.num(v, 0)) / \(Fmt.num(t, 0)) g").v3Rounded(12, .medium).foregroundStyle(.secondary) }
@@ -616,10 +666,11 @@ struct V3NutritionPage: View {
             }
             if n.tp - n.p > 5 { Text("Il te manque \(Fmt.num(n.tp - n.p, 0)) g de protéines aujourd'hui.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
             HStack(spacing: 10) {
-                Button { open("tool:nutri") } label: { Label("Ajouter un aliment", systemImage: "plus") }.buttonStyle(V3PrimaryStyle(height: 50))
+                Button { adding = true } label: { Label("Ajouter un aliment", systemImage: "plus") }.buttonStyle(V3PrimaryStyle(height: 50))
                 Button { open("tool:nutri") } label: { Text("Idées repas").font(.headline).frame(maxWidth: .infinity).frame(height: 50) }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
             }
         }
+        .sheet(isPresented: $adding) { V3FoodSearch() }
     }
 }
 
@@ -745,7 +796,7 @@ struct V3ModelPage: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Modifier") { open("program:modeles"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { ui.command("model", id, extra: ["action": "open"]) } }
+                NavigationLink("Modifier", value: V3Route.modelEdit(id))
             }
         }
     }

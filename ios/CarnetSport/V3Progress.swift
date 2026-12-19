@@ -9,8 +9,9 @@ struct V3ProgressTab: View {
     @Binding var seg: Int
     @Binding var cat: Int
     @ObservedObject var ui = PhoneUI.shared
+    @State private var detailID: IDBox?
 
-    func detail(_ id: String) { open("detail"); ui.command("detail", id) }
+    func detail(_ id: String) { detailID = IDBox(id: id) }
     func goPerf(_ c: Int) { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { cat = c; seg = 1 }; UISelectionFeedbackGenerator().selectionChanged() }
 
     var body: some View {
@@ -27,6 +28,7 @@ struct V3ProgressTab: View {
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
+        .sheet(item: $detailID) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
     }
 
     // MARK: Journal
@@ -75,7 +77,7 @@ struct V3ProgressTab: View {
                     }.buttonStyle(V3PressStyle())
                 }
                 V3Divider(inset: 62)
-                Button { open("progress:history") } label: { V3Row(leading: Image(systemName: "list.bullet").foregroundStyle(V3C.accentSoft).frame(width: 34), title: "Tout l'historique") }.buttonStyle(V3PressStyle())
+                Button { push(.history) } label: { V3Row(leading: Image(systemName: "list.bullet").foregroundStyle(V3C.accentSoft).frame(width: 34), title: "Tout l'historique") }.buttonStyle(V3PressStyle())
             }
         }
         V3Group {

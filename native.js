@@ -284,6 +284,7 @@ async function sendPhotos(){
     post('photos',{list:out});
   }catch(_){ post('photos',{list:[]}); }
 }
+const TECHS=['Dégressive','Partielles','Tempo','Unilatéral','Forcées','Négatives','Explosives','Pause','Rest-pause','Isométrie'];
 let mediaSent='';
 async function sendMedia(id){
   try{ await C().media.ready(); const list=await C().media.list(id); const m=list[0]; if(!m){post('media',{id,data:''});return;}
@@ -383,6 +384,35 @@ function command(m) {
     sync(); return; }
   if(m.op==='guide' && d){ const e=d.ex[d.cur]; if(e){ S.guides ||= {}; S.guides[e.id]=String(m.value).slice(0,500); c.save(); } sync(); return; }
   if(m.op==='detail'){ c.openSection('progress'); setTimeout(()=>{ const b=document.createElement('button'); b.dataset.jr='detail'; b.dataset.v=String(m.value); b.hidden=true; document.getElementById('app')?.append(b); b.click(); b.remove(); },0); return; }
+  if(m.op==='setpref'){ const v=m.value, k=String(m.key||'');
+    if(k==='goal'){ const n=parseInt(v); if(n>=1&&n<=14) S.set.goal=n; }
+    else if(k==='exRest'){ const n=parseInt(v); if(n>=15&&n<=600) S.set.exRest=n; }
+    else if(k==='fcmax'){ const n=parseInt(v); if(n>120&&n<230){ S.set.fcmax=n; if(S.set.zones) delete S.set.zones.hr; } }
+    else if(k==='goalPace'){ const n=parseInt(v); if(n>=150&&n<=600) S.set.goalPace=n; else delete S.set.goalPace; }
+    else if(k==='sports'){ const L=String(v).split(',').filter(x=>['gym','run','bike'].includes(x)); if(L.length) S.set.sports=L; }
+    c.save(); c.render(); sync(); return; }
+  if(m.op==='tpl'){ const p=S.program.find(x=>String(x.id)===String(m.value)); if(!p){ sync(); return; } const a=m.action, i=+m.i;
+    if(a==='move' && Number.isInteger(i) && Number.isInteger(+m.j)){ const [x]=p.ex.splice(i,1); if(x) p.ex.splice(Math.max(0,Math.min(p.ex.length,+m.j)),0,x); }
+    else if(a==='del' && p.ex[i]) p.ex.splice(i,1);
+    else if(a==='set' && p.ex[i]){ const e=p.ex[i]; if(m.field==='sets'){ const n=parseInt(m.v); if(n>=1&&n<=12) e.sets=n; } else if(m.field==='reps'){ e.reps=String(m.v).slice(0,12); } else if(m.field==='rest'){ const n=parseInt(m.v); if(n>=0&&n<=900) e.rest=n; } }
+    else if(a==='rename'){ const t=String(m.v||'').trim().slice(0,40); if(t) p.name=t; }
+    else if(a==='add'){ press({act:'pickex',id:String(m.v),target:'program',si:String(S.program.indexOf(p))}); }
+    c.save(); c.render(); sync(); return; }
+  if(m.op==='analysis'){ const l=S.log.find(x=>String(x.id)===String(m.value)); if(!l){ post('analysis',{id:String(m.value)}); return; }
+    const dur=Math.round(((l.end||l.start)-l.start)/6e4);
+    post('analysis',{id:String(l.id),name:l.name||'Séance',kind:kindOf(l),start:+l.start,minutes:dur,km:+l.km||0,sec:+l.sec||0,elev:+l.elev||0,hr:+(l.hr||l.avgHr||0),
+      kcal:+(l.kcal||0),vol:Math.round(+l.vol||0),prs:(l.prs||[]).map(String),feel:String(l.feel||''),note:String(l.note||''),
+      ex:(l.ex||[]).map(x=>({n:x.n||c.allEx().get(x.id)?.n||'',sets:(x.sets||[]).filter(z=>z.ok!==false).map(z=>({t:z.t||'',kg:+z.kg||0,r:+(z.r||0)})),
+        vol:Math.round((x.sets||[]).filter(z=>z.t!=='e').reduce((a,z)=>a+(+z.kg||0)*(+z.r||0),0))}))}); return; }
+  if(m.op==='history'){ const L=S.log.filter(l=>!l.hide||l.src==='indoor').sort((a,b)=>b.start-a.start).slice(0,400).map(l=>({id:String(l.id),name:l.name||'Séance',kind:kindOf(l),at:+l.start,
+      sub:kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg · ${Math.round(((l.end||l.start)-l.start)/6e4)} min${l.prs?.length?' · '+l.prs.length+' PR':''}`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km${l.sec?' · '+Math.round(l.sec/60)+' min':''}`}));
+    post('history',{list:L}); return; }
+  if(m.op==='nsearch'){ post('nsearch',{list:window.NUTRI?.search?.(m.value)||[]}); return; }
+  if(m.op==='eat'){ const g=Math.round(+m.g); if(g>0&&g<3000) window.NUTRI?.add?.(String(m.value),g); c.render(); sync(); return; }
+  if(m.op==='addphoto'){ (async()=>{ try{ const b=await (await fetch(String(m.value))).blob(); await c.media.ready(); await c.media.tx(st=>st.add({ex:'body',private:true,blob:b,type:b.type||'image/jpeg',t:Date.now()})); c.toast('Photo ajoutée'); c.render(); sendPhotos(); }catch(_){ c.toast('Photo non enregistrée'); } })(); return; }
+  if(m.op==='delphoto'){ (async()=>{ try{ await c.media.ready(); const k=isNaN(+m.value)?m.value:+m.value; await c.media.tx(st=>st.delete(k)); c.render(); sendPhotos(); }catch(_){} })(); return; }
+  if(m.op==='tech2' && d){ const e=d.ex[d.cur], v=String(m.value); if(e && TECHS.includes(v)){ e.tech=e.tech||[]; e.tech=e.tech.includes(v)?e.tech.filter(x=>x!==v):[...e.tech,v]; c.save(); c.render(); } sync(); return; }
+  if(m.op==='addex2' && d){ press({act:'pickex',id:String(m.value),target:'draft',si:''}); setTimeout(sync,50); return; }
   if(m.op==='photos'){ sendPhotos(); return; }
   if(m.op==='sip'){ const k=dayKey(Date.now()); S.water ||= {}; S.water[k]=Math.max(0,(S.water[k]||0)+(+m.value>0?1:-1)); c.save(); sync(); return; }
   if(m.op==='media'){ sendMedia(String(m.value)); return; }

@@ -150,6 +150,23 @@ final class V3Store: ObservableObject {
     @Published var data: V3?
     @Published var media: [String: UIImage] = [:]
     @Published var videos: [String: URL] = [:]
+    struct ASet: Decodable, Hashable { let t: String; let kg: Double; let r: Double }
+    struct AEx: Decodable { let n: String; let sets: [ASet]; let vol: Double }
+    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var ex: [AEx]? }
+    struct HistItem: Decodable, Identifiable { let id, name, kind: String; let at: Double; let sub: String }
+    struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
+    @Published var analysis: [String: Analysis] = [:]
+    @Published var history: [HistItem] = []
+    @Published var foods: [Food] = []
+    func receiveJSON(_ type: String, _ body: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
+        switch type {
+        case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
+        case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history
+        case "nsearch": foods = (try? JSONDecoder().decode(V3List<Food>.self, from: data))?.list ?? []
+        default: break
+        }
+    }
     struct Photo: Identifiable { let k: String; let t: Double; let image: UIImage; var id: String { k } }
     @Published var photos: [Photo] = []
     func receivePhotos(_ body: [String: Any]) {
@@ -204,6 +221,8 @@ final class V3Store: ObservableObject {
         return frames.isEmpty ? nil : UIImage.animatedImage(with: frames, duration: total)
     }
 }
+
+struct V3List<T: Decodable>: Decodable { let list: [T] }
 
 /// Petites aides de mise en forme.
 enum Fmt {

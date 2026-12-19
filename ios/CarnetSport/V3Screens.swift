@@ -464,7 +464,7 @@ struct V3Tools: View {
                             ForEach(Array(g.1.enumerated()), id: \.offset) { i, r in
                                 if i > 0 { V3Divider(inset: 62) }
                                 Button {
-                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); default: open(r.3) }
+                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); default: open(r.3) }
                                 } label: {
                                     V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2)
                                 }.buttonStyle(V3PressStyle())
@@ -632,7 +632,7 @@ struct V3Me: View {
                 VStack(alignment: .leading, spacing: 8) {
                     V3Header("Photos de progrès")
                     HStack(spacing: 8) {
-                        Button { open("me") } label: { Label("Mes photos", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity).frame(height: 44) }
+                        Button { push(.photos) } label: { Label("Mes photos", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity).frame(height: 44) }
                             .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
                         Button { push(.compare) } label: { Label("Comparer", systemImage: "rectangle.split.2x1").frame(maxWidth: .infinity).frame(height: 44) }
                             .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
