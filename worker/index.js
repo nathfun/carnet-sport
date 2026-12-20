@@ -554,13 +554,15 @@ export default {
       const r = (await env.KV.get('r:' + o + ':' + id, 'json')) || { likes: [], comments: [] };
       return json(req, { act: { ...a, owner: o, ownerName: await nameOf(env, o) }, likes: await Promise.all(r.likes.map(u => nameOf(env, u))), liked: r.likes.includes(me), comments: r.comments });
     }
-    if ((p === '/social/like' || p === '/social/comment' || p === '/social/uncomment') && req.method === 'POST') {
+    if ((p === '/social/like' || p === '/social/comment' || p === '/social/uncomment' || p === '/social/editcomment') && req.method === 'POST') {
       const o = String(body.owner || ''), id = String(body.id || '');
       if (!UNAME.test(o) || !id || !(await canSee(env, me, o))) return json(req, { error: 'Activité non visible.' }, 403);
       const a = (await actsOf(env, o, 500)).find(x => x.id === id); if (!a) return json(req, { error: 'Activité introuvable.' }, 404);
       const k = 'r:' + o + ':' + id, r = (await env.KV.get(k, 'json')) || { likes: [], comments: [] };
       if (p === '/social/like') { if (r.likes.includes(me)) r.likes = without(r.likes, me); else { r.likes.push(me); await notify(env, o, { type: 'like', from: me, fromName: user.name, act: id, actName: a.name }); } }
       else if (p === '/social/comment') { const txt = String(body.txt || '').trim().slice(0, 500); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); r.comments.push({ id: rnd(6), u: me, name: user.name, t: Date.now(), txt }); await notify(env, o, { type: 'comment', from: me, fromName: user.name, act: id, actName: a.name, txt: txt.slice(0, 80) }); }
+      else if (p === '/social/editcomment') { const c = r.comments.find(x => x.id === body.cid); const txt = String(body.txt || '').trim().slice(0, 500);
+        if (!c || c.u !== me) return json(req, { error: 'Tu ne peux modifier que tes commentaires.' }, 403); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); c.txt = txt; c.edited = Date.now(); }
       else { const c = r.comments.find(x => x.id === body.cid); if (!c || (c.u !== me && o !== me)) return json(req, { error: 'Impossible.' }, 403); r.comments = r.comments.filter(x => x.id !== body.cid); }
       await env.KV.put(k, JSON.stringify(r));
       return json(req, { likes: r.likes.length, liked: r.likes.includes(me), comments: r.comments });

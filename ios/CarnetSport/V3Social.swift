@@ -28,7 +28,7 @@ struct SAct: Decodable, Identifiable, Hashable {
     var owner: String; var ownerName: String?; var likes: Int?; var liked: Bool?; var comments: Int?
     var key: String { owner + "/" + id }
 }
-struct SComment: Decodable, Identifiable, Hashable { var id: String; var u: String; var name: String; var t: Double; var txt: String }
+struct SComment: Decodable, Identifiable, Hashable { var id: String; var u: String; var name: String; var t: Double; var txt: String; var edited: Double? }
 struct SActDetail: Decodable { var act: SAct; var likes: [String]; var liked: Bool; var comments: [SComment] }
 struct SReact: Decodable { var likes: Int; var liked: Bool; var comments: [SComment] }
 struct SStats: Decodable { var gym: Int?; var run: Double?; var bike: Double?; var n: Int? }
@@ -442,6 +442,8 @@ struct SActPage: View {
     @State private var err: String?
     @State private var txt = ""
     @State private var sending = false
+    @State private var editing: SComment?
+    @State private var editTxt = ""
     @FocusState private var focus: Bool
     private var me: String { store.data?.user.handle ?? "" }
     var body: some View {
@@ -512,11 +514,17 @@ struct SActPage: View {
                                 if c.u == me { V3Avatar(name: c.name, size: 30) } else { SAvatar(name: c.name, size: 30, u: c.u) }
                                 VStack(alignment: .leading, spacing: 3) {
                                     (Text(c.name).bold() + Text("  " + c.txt)).font(.subheadline)
-                                    Text(SFmt.ago(c.t)).font(.caption).foregroundStyle(.tertiary)
+                                    Text(SFmt.ago(c.t) + (c.edited != nil ? " · modifié" : "")).font(.caption).foregroundStyle(.tertiary)
                                 }
                                 Spacer(minLength: 0)
+                                if c.u == me || a.owner == me {
+                                    Menu {
+                                        if c.u == me { Button { editing = c; editTxt = c.txt } label: { Label("Modifier", systemImage: "pencil") } }
+                                        Button(role: .destructive) { del(c) } label: { Label("Supprimer", systemImage: "trash") }
+                                    } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(Rectangle()) }
+                                    .accessibilityLabel("Options du commentaire")
+                                }
                             }.padding(.horizontal, 16).padding(.vertical, 12)
-                            .contextMenu { if c.u == me || a.owner == me { Button("Supprimer", role: .destructive) { del(c) } } }
                         }
                     }
                 }
@@ -540,6 +548,15 @@ struct SActPage: View {
             } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
         }
         .task { await load() }
+        .alert("Modifier le commentaire", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            TextField("Commentaire", text: $editTxt)
+            Button("Annuler", role: .cancel) { editing = nil }
+            Button("Enregistrer") { if let c = editing { saveEdit(c) }; editing = nil }
+        }
+    }
+    func saveEdit(_ c: SComment) {
+        let t = editTxt.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty, t != c.txt else { return }
+        Task { if let r = try? await Social.shared.get(SReact.self, "/social/editcomment", "POST", ["owner": owner, "id": id, "cid": c.id, "txt": t]) { det?.comments = r.comments } }
     }
     func load() async {
         do { det = try await Social.shared.get(SActDetail.self, "/social/act/\(owner)/\(id)") } catch { err = error.localizedDescription }
