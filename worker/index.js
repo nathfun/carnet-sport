@@ -274,10 +274,10 @@ export default {
 
     // ---- comptes : routes publiques ----
     const body = ['POST', 'PUT'].includes(req.method) && !p.startsWith('/media') ? await req.clone().json().catch(() => ({})) : {};
-    if (p === '/auth/status' && req.method === 'GET') return json(req, { claimable: !(await env.KV.get('meta:admin')) });
+    if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c, open: c && env.DEV === '1' }); }
     if (p === '/auth/claim' && req.method === 'POST') {
       if (await env.KV.get('meta:admin')) return json(req, { error: 'Le compte administrateur existe déjà.' }, 409);
-      if (!env.SYNC_KEY || !same(String(body.key || ''), env.SYNC_KEY)) return json(req, { error: 'Clé de synchro incorrecte.' }, 403);
+      if (env.DEV !== '1' && (!env.SYNC_KEY || !same(String(body.key || ''), env.SYNC_KEY))) return json(req, { error: 'Clé de synchro incorrecte.' }, 403);
       const r = await createUser(env, { ...body, admin: true }); if (r.error) return json(req, r, 400);
       const n = await copyLegacy(env, r.user.u);
       await env.KV.put('meta:admin', r.user.u);

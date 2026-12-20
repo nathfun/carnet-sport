@@ -28,6 +28,7 @@ jobs:
           fi
           [ -n "$ID" ] || { echo "::error::Impossible de créer la base KV de test"; exit 1; }
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
+          printf '\n[vars]\nDEV = "1"\n' >> wrangler.toml
           cat wrangler.toml
       - name: Déployer
         run: wrangler deploy

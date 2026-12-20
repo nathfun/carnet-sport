@@ -3,7 +3,7 @@
 {
 const C = () => window.CARNET, SY = () => window.SYNC;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let mode = null, invite = null, inviter = null, claimable = null, busy = false, err = '';
+let mode = null, invite = null, inviter = null, claimable = null, openClaim = false, busy = false, err = '';
 try { const q = new URLSearchParams(location.search).get('invite'); if (q) { sessionStorage.setItem('carnet-invite', q); history.replaceState(null, '', location.pathname); } invite = sessionStorage.getItem('carnet-invite'); } catch (e) { }
 
 /* ---------- programme débutant ---------- */
@@ -27,7 +27,7 @@ async function checkStatus() {
   try {
     const rr = await SY().request('/auth/status', { cache: 'no-store' });
     if (!rr.ok) { setTimeout(checkStatus, 15000); return; }
-    const r = await rr.json(); claimable = !!r.claimable;
+    const r = await rr.json(); claimable = !!r.claimable; openClaim = !!r.open;
     if (invite) { const i = await SY().request('/invite/' + encodeURIComponent(invite), { cache: 'no-store' }); const j = await i.json().catch(() => ({})); inviter = j.ok ? j.by : ''; if (!j.ok) { invite = null; sessionStorage.removeItem('carnet-invite'); } }
   } catch (e) { setTimeout(checkStatus, 15000); return; }
   if (needAuth() && !busy && !document.querySelector('.au input:focus') &&
@@ -35,7 +35,7 @@ async function checkStatus() {
 }
 
 function authHtml() {
-  const old = SY().cfg().key, m = mode || (old && claimable !== false ? 'claim' : invite ? 'register' : 'login');
+  const old = SY().cfg().key, m = mode || ((old || openClaim) && claimable !== false ? 'claim' : invite ? 'register' : 'login');
   const head = `<div class="au-logo">Carnet <b>sport</b></div>`;
   const msg = !navigator.onLine ? '<p class="au-err">📵 Pas de réseau. La toute première connexion sur cet appareil a besoin d\'internet (wifi ou 4G). Ensuite, l\'app marche hors ligne, même à la salle.</p>' : err ? `<p class="au-err">${esc(err)}</p>` : SY().cfg().expired ? '<p class="au-err">Ta session a expiré : reconnecte-toi.</p>' : '';
   if (m === 'claim') return `<div class="au">${head}<div class="au-card"><h1>Nouveau : les comptes</h1>
@@ -59,7 +59,7 @@ function authHtml() {
     <label>Mot de passe<input id="au-p" type="password" autocomplete="current-password"></label>
     <button class="p wide" data-au="login" ${busy ? 'disabled' : ''}>${busy ? 'Connexion…' : 'Me connecter'}</button>
     <p class="tiny">Mot de passe oublié ? Demande à Nathan de le réinitialiser.</p>
-    ${old && claimable !== false ? '<button class="link" data-au="mode" data-v="claim">Créer mon compte (première fois)</button>' : `<button class="link" data-au="mode" data-v="register">Créer un compte</button>`}</div>${local()}</div>`;
+    ${(old || openClaim) && claimable !== false ? '<button class="link" data-au="mode" data-v="claim">Créer mon compte (première fois)</button>' : `<button class="link" data-au="mode" data-v="register">Créer un compte</button>`}</div>${local()}</div>`;
 }
 const local = () => `<button class="link au-local" data-au="local">Continuer sans compte (tout reste sur cet appareil)</button>`;
 
