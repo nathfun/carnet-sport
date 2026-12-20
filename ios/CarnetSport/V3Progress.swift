@@ -136,8 +136,9 @@ struct V3ProgressTab: View {
 
     @ViewBuilder var performances: some View {
         let sports: [(String, String, Color, V3.PView?)] = [("🏋️", "Muscu", V3C.accent, d.pv.gym), ("🏃", "Course", .blue, d.pv.run), ("🚴", "Vélo", V3C.green, d.pv.bike)]
-        HStack(spacing: 8) {
-            ForEach(sports.indices, id: \.self) { i in
+        let shown = sports.indices.filter { $0 == 0 || ($0 == 1 && d.hasRun) || ($0 == 2 && d.hasBike) }
+        if shown.count > 1 { HStack(spacing: 8) {
+            ForEach(shown, id: \.self) { i in
                 Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { cat = i }; UISelectionFeedbackGenerator().selectionChanged() } label: {
                     VStack(spacing: 2) {
                         Text(sports[i].0).font(.system(size: 22))
@@ -147,13 +148,13 @@ struct V3ProgressTab: View {
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(i == cat ? sports[i].2 : V3C.ink.opacity(0.08), lineWidth: i == cat ? 1.5 : 0.5))
                 }.buttonStyle(V3PressStyle())
             }
-        }
-        if let v = sports[min(cat, 2)].3 {
+        } }
+        if let v = sports[shown.contains(cat) ? cat : 0].3 {
             if v.empty {
                 Text(cat == 0 ? "Tes chiffres de muscu apparaîtront après ta première séance en mode salle." : "Tes sorties apparaîtront ici : connecte Strava ou note-les à la main.")
                     .foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
             } else {
-                pview(v, color: sports[min(cat, 2)].2)
+                pview(v, color: sports[shown.contains(cat) ? cat : 0].2)
             }
         }
     }

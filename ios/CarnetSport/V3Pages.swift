@@ -197,8 +197,8 @@ struct V3CalendarBody: View {
             V3Header("Bilan de \(f.string(from: month))")
             HStack(spacing: 10) {
                 Button { goPerf?(0) } label: { V3Tile(emoji: "🏋️", value: "\(entries.filter { $0 == "gym" }.count)", label: "muscu") }.buttonStyle(V3PressStyle())
-                Button { goPerf?(1) } label: { V3Tile(emoji: "🏃", value: "\(entries.filter { $0 == "run" }.count)", label: "courses") }.buttonStyle(V3PressStyle())
-                Button { goPerf?(2) } label: { V3Tile(emoji: "🚴", value: "\(entries.filter { $0 == "bike" }.count)", label: "sorties vélo") }.buttonStyle(V3PressStyle())
+                if d.hasRun { Button { goPerf?(1) } label: { V3Tile(emoji: "🏃", value: "\(entries.filter { $0 == "run" }.count)", label: "courses") }.buttonStyle(V3PressStyle()) }
+                if d.hasBike { Button { goPerf?(2) } label: { V3Tile(emoji: "🚴", value: "\(entries.filter { $0 == "bike" }.count)", label: "sorties vélo") }.buttonStyle(V3PressStyle()) }
             }.disabled(goPerf == nil)
         }
     }
@@ -211,8 +211,10 @@ struct V3PerfPage: View {
     @State private var seg = 0
     var body: some View {
         V3Page(title: "Performances") {
-            V3Segment(options: ["Muscu", "Course", "Vélo"], selected: $seg)
-            if seg == 0 { gym } else { cardio(seg == 1 ? d.perf.run : d.perf.bike, run: seg == 1) }
+            let kinds = ["gym"] + (d.hasRun ? ["run"] : []) + (d.hasBike ? ["bike"] : [])
+            if kinds.count > 1 { V3Segment(options: kinds.map { $0 == "gym" ? "Muscu" : $0 == "run" ? "Course" : "Vélo" }, selected: $seg) }
+            let k = kinds[min(seg, kinds.count - 1)]
+            if k == "gym" { gym } else { cardio(k == "run" ? d.perf.run : d.perf.bike, run: k == "run") }
         }
     }
     @ViewBuilder var gym: some View {
@@ -397,7 +399,7 @@ struct V3SettingsPage: View {
             Spacer()
             ForEach([("gym", "🏋️"), ("run", "🏃"), ("bike", "🚴")], id: \.0) { k in
                 Button {
-                    if sports.contains(k.0) { if sports.count > 1 { sports.remove(k.0) } } else { sports.insert(k.0) }
+                    if k.0 == "gym" { return }; if sports.contains(k.0) { sports.remove(k.0) } else { sports.insert(k.0) }; sports.insert("gym")
                     ui.command("setpref", ["gym", "run", "bike"].filter { sports.contains($0) }.joined(separator: ","), extra: ["key": "sports"])
                 } label: {
                     Text(k.1).font(.system(size: 20)).frame(width: 40, height: 40)

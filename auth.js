@@ -83,7 +83,7 @@ document.addEventListener('click', async e => {
   const a = b.dataset.au, v = id => ((document.getElementById(id) || {}).value || '').trim();
   if (a === 'mode') { mode = b.dataset.v; err = ''; C().render(); return; }
   if (a === 'local') { SY().setLocal(true); const S = C().S(); if (!S.set.sports) S.set.sports = ['gym', 'run', 'bike']; C().save(); C().render(); return; }
-  if (a === 'sport') { const S = C().S(), sp = new Set(S.set._draftSports || ['gym', 'run']); sp.has(b.dataset.v) ? sp.delete(b.dataset.v) : sp.add(b.dataset.v); S.set._draftSports = [...sp]; C().render(); return; }
+  if (a === 'sport') { if (b.dataset.v === 'gym') return; const S = C().S(), sp = new Set(S.set._draftSports || ['gym', 'run']); sp.has(b.dataset.v) ? sp.delete(b.dataset.v) : sp.add(b.dataset.v); S.set._draftSports = [...sp]; C().render(); return; }
   if (a === 'setup') return setup();
   if (a === 'aim') { const S = C().S(), L = new Set(S.set._draftAims || []), k = b.dataset.v; L.has(k) ? L.delete(k) : L.add(k); S.set._draftAims = [...L]; C().render(); return; }
   if (busy) return;
@@ -113,7 +113,7 @@ function setup() {
     else if (prog === 'none') { S.program = []; S.set.prSession = false; }
     else { S.program = [...C().defaultProgram(), C().prSession()]; S.set.prSession = true; }
   } else if (!(SY().cfg().user || {}).admin) { S.program = beginner(); S.set.prSession = false; }
-  S.plans = []; S.set.sports = sp; delete S.set._draftSports;
+  S.plans = []; S.set.sports = ['gym', ...sp.filter(x => x !== 'gym')]; delete S.set._draftSports;
   const by = parseInt(v('au-by')), h = parseInt(v('au-h')), w = parseFloat(v('au-w').replace(',', '.'));
   if (by > 1920 && by < 2020) S.body.birth = by; if (h > 120 && h < 230) S.body.h = h;
   if (w > 30 && w < 250 && Math.abs(w - C().body().w) > .01) S.body.weights = [...(S.body.weights || []), { t: Date.now(), kg: w }];
