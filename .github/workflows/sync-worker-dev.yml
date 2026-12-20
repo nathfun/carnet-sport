@@ -31,6 +31,9 @@ jobs:
           cat wrangler.toml
       - name: Déployer
         run: wrangler deploy
+      - name: Clé de synchro (pour créer le compte admin de test)
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: '[ -z "$SK" ] || printf "%s" "$SK" | wrangler secret put SYNC_KEY'
       - name: Adresse
         run: |
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')

@@ -159,7 +159,7 @@ async function listMedia(env, u) {
 /* ---------- amis, profil public, fil ---------- */
 const PRIV0 = { vis: 'friends', share: { gym: true, run: true, bike: true, loads: true, prs: true }, bio: '' };
 const getPriv = async (env, u) => { const p = await env.KV.get('p:' + u, 'json'); return { ...PRIV0, ...(p || {}), share: { ...PRIV0.share, ...((p || {}).share || {}) } }; };
-const getF = async (env, u) => ({ friends: [], in: [], out: [], ...((await env.KV.get('f:' + u, 'json')) || {}) });
+const getF = async (env, u) => ({ friends: [], in: [], out: [], following: [], followers: [], ...((await env.KV.get('f:' + u, 'json')) || {}) });
 const putF = (env, u, f) => env.KV.put('f:' + u, JSON.stringify(f));
 const without = (a, x) => (a || []).filter(y => y !== x);
 async function canSee(env, viewer, owner, priv) {
@@ -167,13 +167,22 @@ async function canSee(env, viewer, owner, priv) {
   if (priv.vis === 'public') return true; if (priv.vis !== 'friends') return false;
   return (await getF(env, owner)).friends.includes(viewer);
 }
+/* Salle : chaîne + club, et index « g:<clé> » des membres de chaque club. */
+const slug = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+const gymKey = g => g && g.chain ? 'g:' + slug(g.chain) + '|' + slug(g.club) : '';
+async function gymIndex(env, u, oldG, newG) {
+  const a = gymKey(oldG), b = gymKey(newG); if (a === b) return;
+  if (a) { const L = without((await env.KV.get(a, 'json')) || [], u); if (L.length) await env.KV.put(a, JSON.stringify(L)); else await env.KV.delete(a); }
+  if (b) { const L = (await env.KV.get(b, 'json')) || []; if (!L.includes(u)) { L.push(u); await env.KV.put(b, JSON.stringify(L.slice(-2000))); } }
+}
+const relOf = (F, o) => F.friends.includes(o) ? 'friend' : F.out.includes(o) ? 'out' : F.in.includes(o) ? 'in' : F.following.includes(o) ? 'following' : 'none';
 const kindOf = l => l.kind === 'run' ? 'run' : l.kind === 'bike' ? 'bike' : 'gym';
 function summary(l, sh) {
   const k = kindOf(l); if (l.hide || !sh[k]) return null;
   const o = { id: l.id, kind: k, name: String(l.name || '').slice(0, 80), start: l.start, end: l.end };
   if (k === 'gym') {
     const ex = l.ex || [], sets = ex.reduce((a, e) => a + (e.sets || []).filter(x => x.t !== 'e').length, 0);
-    Object.assign(o, { nex: ex.length, nsets: sets, feel: l.feel || '', exos: ex.slice(0, 8).map(e => { const w = (e.sets || []).filter(x => x.t !== 'e'); const b = w.reduce((m, x) => (+String(x.kg).replace(',', '.') || 0) > m.kg ? { kg: +String(x.kg).replace(',', '.') || 0, r: x.r } : m, { kg: 0, r: 0 }); return sh.loads ? { n: e.n, best: b.kg ? b.kg + ' kg × ' + (b.r || '?') : '', sets: w.length } : { n: e.n, sets: w.length }; }) });
+    Object.assign(o, { nex: ex.length, nsets: sets, feel: l.feel || '', exos: ex.slice(0, 15).map(e => { const w = (e.sets || []).filter(x => x.t !== 'e'); const b = w.reduce((m, x) => (+String(x.kg).replace(',', '.') || 0) > m.kg ? { kg: +String(x.kg).replace(',', '.') || 0, r: x.r } : m, { kg: 0, r: 0 }); return sh.loads ? { n: e.n, best: b.kg ? b.kg + ' kg × ' + (b.r || '?') : '', sets: w.length, s: w.slice(0, 12).map(x => ({ kg: +String(x.kg || 0).replace(',', '.') || 0, r: +x.r || 0, t: x.t || '' })) } : { n: e.n, sets: w.length }; }) });
     if (sh.loads) o.vol = Math.round(l.vol || 0); if (sh.prs) o.prs = (l.prs || []).slice(0, 6);
   } else Object.assign(o, { km: l.km, sec: l.sec, pace: l.pace || null, kmh: l.kmh || null, elev: l.elev || 0, src: l.src || '' });
   return o;
@@ -335,18 +344,38 @@ export default {
     if (p.startsWith('/social/') && me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);
     if (p === '/social/me' && req.method === 'GET') {
       const f = await getF(env, me), mapN = async L => Promise.all(L.map(async u => ({ u, name: await nameOf(env, u) })));
-      return json(req, { privacy: await getPriv(env, me), friends: await mapN(f.friends), in: await mapN(f.in), out: await mapN(f.out) });
+      return json(req, { privacy: await getPriv(env, me), friends: await mapN(f.friends), in: await mapN(f.in), out: await mapN(f.out), following: await mapN(f.following), followers: await mapN(f.followers) });
     }
     if (p === '/social/privacy' && req.method === 'POST') {
       const cur = await getPriv(env, me), vis = ['public', 'friends', 'private'].includes(body.vis) ? body.vis : cur.vis, share = { ...cur.share };
       for (const k of Object.keys(PRIV0.share)) if (body.share && typeof body.share[k] === 'boolean') share[k] = body.share[k];
-      const nx = { vis, share, bio: typeof body.bio === 'string' ? body.bio.slice(0, 160) : cur.bio };
+      let gym = cur.gym || null;
+      if (body.gym === null) gym = null;
+      else if (body.gym && typeof body.gym === 'object') { const chain = String(body.gym.chain || '').trim().slice(0, 40), club = String(body.gym.club || '').trim().slice(0, 60); gym = chain ? { chain, club } : null; }
+      const nx = { vis, share, bio: typeof body.bio === 'string' ? body.bio.slice(0, 160) : cur.bio, gym };
+      await gymIndex(env, me, cur.gym, gym);
       await env.KV.put('p:' + me, JSON.stringify(nx)); return json(req, nx);
+    }
+    if (p === '/social/gym' && req.method === 'GET') {
+      const mine = (await getPriv(env, me)).gym, k = gymKey(mine); if (!k) return json(req, { gym: null, people: [] });
+      const F = await getF(env, me), L = ((await env.KV.get(k, 'json')) || []).filter(u => u !== me).slice(0, 200), out = [];
+      for (const u of L) { const pv = await getPriv(env, u); if (pv.vis === 'private') continue; out.push({ u, name: await nameOf(env, u), rel: relOf(F, u), vis: pv.vis }); }
+      return json(req, { gym: mine, people: out });
+    }
+    if ((p === '/social/follow' || p === '/social/unfollow') && req.method === 'POST') {
+      const o = String(body.u || '').toLowerCase().replace(/^@/, ''); if (o === me || !(await getUser(env, o))) return json(req, { error: 'Pseudo introuvable.' }, 404);
+      const A = await getF(env, me), B = await getF(env, o);
+      if (p === '/social/follow') {
+        if ((await getPriv(env, o)).vis !== 'public') return json(req, { error: 'Ce profil n\'est pas public : envoie plutôt une demande d\'ami.' }, 403);
+        if (!A.following.includes(o)) { A.following.push(o); B.followers.push(me); await notify(env, o, { type: 'follow', from: me, fromName: user.name }); }
+      } else { A.following = without(A.following, o); B.followers = without(B.followers, me); }
+      await Promise.all([putF(env, me, A), putF(env, o, B)]);
+      return json(req, { ok: true, rel: relOf(A, o) });
     }
     if (p === '/social/search' && req.method === 'GET') {
       const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, ''); if (q.length < 2) return json(req, []);
       const r = await env.KV.list({ prefix: 'u:' + q, limit: 10 }), f = await getF(env, me);
-      return json(req, await Promise.all(r.keys.map(k => k.name.slice(2)).filter(u => u !== me).map(async u => ({ u, name: await nameOf(env, u), rel: f.friends.includes(u) ? 'friend' : f.out.includes(u) ? 'out' : f.in.includes(u) ? 'in' : 'none' }))));
+      return json(req, await Promise.all(r.keys.map(k => k.name.slice(2)).filter(u => u !== me).map(async u => ({ u, name: await nameOf(env, u), rel: relOf(f, u) }))));
     }
     const fa = p.match(/^\/social\/(request|accept|decline|remove|cancel)$/);
     if (fa && req.method === 'POST') {
@@ -364,10 +393,10 @@ export default {
       else if (act === 'cancel') { A.out = without(A.out, o); B.in = without(B.in, me); }
       else { A.friends = without(A.friends, o); B.friends = without(B.friends, me); }
       await Promise.all([putF(env, me, A), putF(env, o, B)]);
-      return json(req, { ok: true, rel: A.friends.includes(o) ? 'friend' : A.out.includes(o) ? 'out' : 'none' });
+      return json(req, { ok: true, rel: relOf(A, o) });
     }
     if (p === '/social/feed' && req.method === 'GET') {
-      const f = await getF(env, me), people = [me, ...f.friends], all = [];
+      const f = await getF(env, me), people = [...new Set([me, ...f.friends, ...f.following])], all = [];
       for (const u of people) { if (u !== me && !(await canSee(env, me, u))) continue; const acts = await actsOf(env, u, 15); const n = await nameOf(env, u); for (const a of acts) all.push({ ...a, owner: u, ownerName: n }); }
       all.sort((a, b) => b.start - a.start);
       const page = all.slice(0, 40);
@@ -377,8 +406,8 @@ export default {
     if (pm && req.method === 'GET') {
       const o = pm[1], x = await getUser(env, o); if (!x) return json(req, { error: 'introuvable' }, 404);
       const priv = await getPriv(env, o), F = await getF(env, me), vis = await canSee(env, me, o, priv);
-      const rel = o === me ? 'self' : F.friends.includes(o) ? 'friend' : F.out.includes(o) ? 'out' : F.in.includes(o) ? 'in' : 'none';
-      const out = { u: o, name: x.name, bio: priv.bio, vis: priv.vis, rel, visible: vis, since: x.created };
+      const rel = o === me ? 'self' : relOf(F, o), G = await getF(env, o);
+      const out = { u: o, name: x.name, bio: priv.bio, vis: priv.vis, rel, visible: vis, since: x.created, gym: priv.gym || null, friends: G.friends.length, followers: G.followers.length };
       if (vis) { const acts = await actsOf(env, o, 60), now = new Date(), mo = acts.filter(a => { const d = new Date(a.start); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
         out.stats = { gym: mo.filter(a => a.kind === 'gym').length, run: mo.filter(a => a.kind === 'run').reduce((s, a) => s + (a.km || 0), 0), bike: mo.filter(a => a.kind === 'bike').reduce((s, a) => s + (a.km || 0), 0), n: acts.length };
         out.acts = (await Promise.all(acts.slice(0, 20).map(async a => { const r = (await env.KV.get('r:' + o + ':' + a.id, 'json')) || { likes: [], comments: [] }; return { ...a, owner: o, ownerName: x.name, likes: r.likes.length, liked: r.likes.includes(me), comments: r.comments.length }; }))); }
