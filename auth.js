@@ -63,6 +63,7 @@ function authHtml() {
 }
 const local = () => `<button class="link au-local" data-au="local">Continuer sans compte (tout reste sur cet appareil)</button>`;
 
+const AIMS = [['muscle', '💪', 'Prendre du muscle'], ['force', '🏋️', 'Gagner en force'], ['perte', '🔥', 'Perdre du poids'], ['forme', '🌱', 'Me remettre en forme'], ['endurance', '🫀', 'Endurance'], ['course', '🏁', 'Préparer une course']];
 function setupHtml() {
   const S = C().S(), u = (SY().cfg().user || {}), sp = S.set._draftSports || ['gym', 'run'], mine = u.admin || (S.log || []).length, b = mine ? C().body() : { h: '', w: '' };
   return `<div class="au"><div class="au-card wide"><div class="kicker">Bienvenue</div><h1>Salut ${esc(u.name || '')} !</h1><p class="small">Trois réglages et c'est parti. Tout se modifie ensuite dans Moi → Réglages.</p>
@@ -70,7 +71,9 @@ function setupHtml() {
     ${sp.includes('gym') ? `<div class="sec">Ton programme de muscu</div><div class="au-prog">${[['beg', 'Débutant', '2 séances « corps entier » sur machines guidées'], ['nathan', 'Programme de Nathan', '4 séances machines (pecs, dos) + séance records'], ['none', 'Je crée le mien', 'Tu pars de zéro dans Séances']].map(([k, t, d], i) => `<label><input type="radio" name="au-prog" value="${k}" ${i === 0 ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</div>` : ''}
     <div class="sec">Toi</div><div class="trio"><label>Année de naissance<input id="au-by" inputmode="numeric" value="${mine ? S.body.birth || '' : ''}"></label><label>Taille (cm)<input id="au-h" inputmode="numeric" value="${b.h}"></label><label>Poids (kg)<input id="au-w" inputmode="decimal" value="${b.w}"></label></div>
     ${sp.includes('run') ? `<label style="margin-top:10px">Objectif d'allure en course (facultatif)<input id="au-goal" placeholder="ex. 5:30 (min/km)"></label>` : ''}
-    <label style="margin-top:10px">Tes objectifs en une phrase (facultatif, pour les conseils)<input id="au-obj" placeholder="ex. me remettre en forme, perdre 5 kg"></label>
+    <div class="trio" style="margin-top:10px"><label>Sexe<select id="au-sex"><option value="h">Homme</option><option value="f">Femme</option><option value="x">Autre / ne pas dire</option></select></label><label>Séances par semaine<select id="au-freq">${[1,2,3,4,5,6].map(n => `<option ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <div class="sec">Tes objectifs</div><input type="hidden" id="au-aims" value="${esc((S.set._draftAims || []).join(','))}"><div class="au-sports">${AIMS.map(([k, i, l]) => `<button class="${(S.set._draftAims || []).includes(k) ? 'sel' : ''}" data-au="aim" data-v="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
+    <label style="margin-top:10px">Un objectif précis ? (facultatif)<input id="au-obj" placeholder="ex. 100 kg au développé couché, un 10 km en 50 min"></label>
     <button class="p wide" style="margin-top:14px" data-au="setup">C'est parti</button></div></div>`;
 }
 
@@ -82,6 +85,7 @@ document.addEventListener('click', async e => {
   if (a === 'local') { SY().setLocal(true); const S = C().S(); if (!S.set.sports) S.set.sports = ['gym', 'run', 'bike']; C().save(); C().render(); return; }
   if (a === 'sport') { const S = C().S(), sp = new Set(S.set._draftSports || ['gym', 'run']); sp.has(b.dataset.v) ? sp.delete(b.dataset.v) : sp.add(b.dataset.v); S.set._draftSports = [...sp]; C().render(); return; }
   if (a === 'setup') return setup();
+  if (a === 'aim') { const S = C().S(), L = new Set(S.set._draftAims || []), k = b.dataset.v; L.has(k) ? L.delete(k) : L.add(k); S.set._draftAims = [...L]; C().render(); return; }
   if (busy) return;
   const body = { u: v('au-u'), pass: (document.getElementById('au-p') || {}).value || '', name: v('au-name') };
   if (a === 'register' && body.pass !== ((document.getElementById('au-p2') || {}).value || '')) { err = 'Les deux mots de passe ne sont pas identiques.'; C().render(); return; }
@@ -114,7 +118,13 @@ function setup() {
   if (by > 1920 && by < 2020) S.body.birth = by; if (h > 120 && h < 230) S.body.h = h;
   if (w > 30 && w < 250 && Math.abs(w - C().body().w) > .01) S.body.weights = [...(S.body.weights || []), { t: Date.now(), kg: w }];
   const g = v('au-goal').match(/^(\d{1,2})[:'h.,](\d{2})$/); if (g) S.set.goalPace = +g[1] * 60 + +g[2];
-  if (v('au-obj')) S.set.obj = v('au-obj').slice(0, 200);
+  const aims = (v('au-aims') || (S.set._draftAims || []).join(',')).split(',').filter(k => AIMS.some(x => x[0] === k)); delete S.set._draftAims;
+  if (aims.length) S.set.aims = aims;
+  const sex = v('au-sex'); if (['h', 'f', 'x'].includes(sex)) { S.body.sex = sex; S.tools ||= {}; S.tools.cal ||= {}; if (sex !== 'x') S.tools.cal.sex = sex; }
+  const fq = parseInt(v('au-freq')); if (fq >= 1 && fq <= 7) S.set.goal = fq;
+  if (aims.includes('perte')) { S.tools ||= {}; S.tools.cal ||= {}; S.tools.cal.goal = 'perte'; } else if (aims.includes('muscle')) { S.tools ||= {}; S.tools.cal ||= {}; S.tools.cal.goal = 'prise'; }
+  const objTxt = [...aims.map(k => AIMS.find(x => x[0] === k)[2].toLowerCase()), v('au-obj')].filter(Boolean).join(', ');
+  if (objTxt) S.set.obj = objTxt.slice(0, 200);
   C().save(); C().go('guide'); C().toast('Ton profil est prêt 💪');
 }
 }

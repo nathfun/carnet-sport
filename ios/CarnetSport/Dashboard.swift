@@ -88,7 +88,7 @@ struct PhoneRoot: View {
     @AppStorage("v3Accent") private var accentKey = "orange"
     @ObservedObject private var store = V3Store.shared
     @State private var splash = true
-    private var useV3: Bool { v3 && store.data != nil && model.dashboard?.login == nil }
+    private var useV3: Bool { store.data != nil && model.dashboard?.login == nil }
     private var backdrop: LinearGradient { LinearGradient(colors: [V3C.palette.glow, Color(red: 0.055, green: 0.047, blue: 0.07), Color(red: 0.055, green: 0.047, blue: 0.07)], startPoint: .topTrailing, endPoint: .bottomLeading) }
     var body: some View {
         ZStack {

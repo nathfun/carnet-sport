@@ -442,7 +442,7 @@ struct V3SettingsPage: View {
             }
             V3Header("iPhone et montre")
             V3Group {
-                row("applewatch", "Apple Watch et Santé") { ui.openSettings = true }; V3Divider(inset: 58)
+                row("heart.fill", "Apple Santé et rappels") { ui.openSettings = true }; V3Divider(inset: 58)
                 row("bell", "Notifications") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }; V3Divider(inset: 58)
                 NavigationLink(value: V3Route.appearance) {
                     HStack(spacing: 14) {

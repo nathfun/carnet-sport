@@ -248,25 +248,6 @@ struct V3Home: View {
                 today
                 week
                 flame
-                HStack(spacing: 10) {
-                    Button { goPerf(0) } label: { V3Tile(emoji: "🏋️", value: "\(d.home.sessions)", unit: " / \(d.home.goal)", label: "séances") }.buttonStyle(V3PressStyle())
-                    Button { goPerf(1) } label: { V3Tile(emoji: "🏃", value: Fmt.num(d.home.runKm), label: "km de course") }.buttonStyle(V3PressStyle())
-                    Button { goPerf(0) } label: { V3Tile(emoji: "💪", value: Fmt.tons(d.home.volume), label: "soulevés") }.buttonStyle(V3PressStyle())
-                }
-                if !d.home.upcoming.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        V3Header("À venir")
-                        V3Group {
-                            ForEach(Array(d.home.upcoming.enumerated()), id: \.offset) { i, u in
-                                if i > 0 { V3Divider() }
-                                Button { if let p = u.plan { UISelectionFeedbackGenerator().selectionChanged(); planSel = p } else if !u.sid.isEmpty { ui.command("start", u.sid) } else { goCal() } } label: {
-                                    V3Row(leading: Text(Fmt.emoji(u.kind)).font(.system(size: 24)).frame(width: 34),
-                                          title: u.name, subtitle: u.sub, trailing: u.day.capitalized + ".")
-                                }.buttonStyle(V3PressStyle())
-                            }
-                        }
-                    }
-                }
                 SFeedSection(d: d)
             }.padding(.horizontal, 16).padding(.bottom, 140)
         }

@@ -15,6 +15,10 @@ struct V3Auth: View {
     @State private var goal = ""
     @State private var obj = ""
     @State private var prog = "beg"
+    @State private var sex = "h"
+    @State private var freq = 3
+    @State private var aims: Set<String> = []
+    static let aimList: [(String, String, String)] = [("muscle", "💪", "Prendre du muscle"), ("force", "🏋️", "Gagner en force"), ("perte", "🔥", "Perdre du poids"), ("forme", "🌱", "Me remettre en forme"), ("endurance", "🫀", "Endurance"), ("course", "🏁", "Préparer une course")]
     @State private var sending = false
     @State private var failure = false
     @State private var mode = ""
@@ -133,7 +137,7 @@ struct V3Auth: View {
     var setup: some View {
         let sp = Set(status.sports ?? [])
         return VStack(alignment: .leading, spacing: 16) {
-            Text("Trois réglages et c'est parti. Tout se modifie ensuite dans Réglages.").font(.subheadline).foregroundStyle(.secondary)
+            Text("Quelques infos pour adapter l'app à toi. Tout se modifie ensuite dans Réglages.").font(.subheadline).foregroundStyle(.secondary)
             V3Header("Tes sports")
             HStack(spacing: 10) {
                 ForEach([("gym", "🏋️", "Muscu"), ("run", "🏃", "Course"), ("bike", "🚴", "Vélo")], id: \.0) { k in
@@ -167,6 +171,31 @@ struct V3Auth: View {
                 small("Taille (cm)", "176", $h, .numberPad)
                 small("Poids (kg)", "70", $w, .decimalPad)
             }
+            V3Pills2(options: [("h", "Homme"), ("f", "Femme"), ("x", "Autre")], selected: $sex)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Séances par semaine").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    ForEach(1...6, id: \.self) { n in
+                        Button { freq = n; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                            Text("\(n)").v3Rounded(18, .bold).frame(maxWidth: .infinity).frame(height: 44)
+                                .foregroundStyle(freq == n ? Color.white : V3C.ink)
+                                .background(freq == n ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }.buttonStyle(V3PressStyle())
+                    }
+                }
+            }
+            V3Header("Tes objectifs")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(Self.aimList, id: \.0) { a in
+                    let on = aims.contains(a.0)
+                    Button { if on { aims.remove(a.0) } else { aims.insert(a.0) }; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                        HStack(spacing: 8) { Text(a.1).font(.system(size: 22)); Text(a.2).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).lineLimit(2); Spacer(minLength: 0) }
+                            .padding(.horizontal, 12).frame(height: 56)
+                            .foregroundStyle(on ? Color.white : V3C.ink)
+                            .background(on ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }.buttonStyle(V3PressStyle())
+                }
+            }
             if status.run == true {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Objectif d'allure en course (facultatif)").font(.caption).foregroundStyle(.secondary)
@@ -174,8 +203,8 @@ struct V3Auth: View {
                 }.padding(14).v3Card(18)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("Tes objectifs en une phrase (facultatif)").font(.caption).foregroundStyle(.secondary)
-                TextField("ex. me remettre en forme, perdre 5 kg", text: $obj)
+                Text("Un objectif précis ? (facultatif)").font(.caption).foregroundStyle(.secondary)
+                TextField("ex. 100 kg au développé couché", text: $obj)
             }.padding(14).v3Card(18)
             Button {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -190,7 +219,7 @@ struct V3Auth: View {
             TextField(ph, text: b).keyboardType(k).font(.system(size: 20, weight: .semibold, design: .rounded))
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(18)
     }
-    func fields() -> [String: String] { ["au-by": by, "au-h": h, "au-w": w, "au-goal": goal, "au-obj": obj] }
+    func fields() -> [String: String] { ["au-by": by, "au-h": h, "au-w": w, "au-goal": goal, "au-obj": obj, "au-sex": sex, "au-freq": "\(freq)", "au-aims": aims.sorted().joined(separator: ",")] }
 
     // MARK: envoi à la page web
 
@@ -221,6 +250,23 @@ struct V3Auth: View {
                 failure = ok as? Bool != true
             } catch { failure = true }
             done?()
+        }
+    }
+}
+
+/// Choix exclusif en pastilles (sexe…).
+struct V3Pills2: View {
+    let options: [(String, String)]
+    @Binding var selected: String
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(options, id: \.0) { o in
+                Button { selected = o.0; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                    Text(o.1).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
+                        .foregroundStyle(selected == o.0 ? Color.white : V3C.ink)
+                        .background(selected == o.0 ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: Capsule())
+                }.buttonStyle(V3PressStyle())
+            }
         }
     }
 }

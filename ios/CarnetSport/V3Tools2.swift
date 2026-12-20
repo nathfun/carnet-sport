@@ -161,13 +161,6 @@ struct V3AccountPage: View {
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
         }
-        // profil
-        V3Header("Pour les conseils et Claude")
-        VStack(alignment: .leading, spacing: 14) {
-            field("Mes objectifs", "ex. me remettre en forme", $obj, key: "obj")
-            Divider()
-            field("Ma salle", "facultatif", $gym, key: "gym")
-        }.padding(16).v3Card()
         // décharge
         V3Header("Semaine de décharge")
         VStack(alignment: .leading, spacing: 10) {

@@ -90,17 +90,14 @@ struct Connections: View {
             List {
                 Section {
                     Button { routine=true } label: { Label("Configurer ma semaine",systemImage:"calendar") }
-                    Toggle("Interface native",isOn:$v3)
-                } header: { Text("Entraînement") } footer: {
-                    Text(v3 ? "Coupe-la seulement en cas de souci : l'app repasse sur la version web, avec les mêmes données." : "Version web de secours. Réactive l'interface native pour retrouver l'app complète.").font(.footnote).foregroundStyle(.secondary)
-                }
+                } header: { Text("Entraînement") }
                 Section {
                     Button("Autoriser Apple Santé") { Task { await HealthImport.shared.sync(request:true) } }
                     Toggle("Lire mes pesées (Renpho, balances…)",isOn:$automatic)
                     Toggle("Enregistrer mes séances de muscu",isOn:$write)
                     if !model.notice.isEmpty { Text(model.notice).font(.footnote) }
                 } header: { Text("Apple Santé") } footer: {
-                    Text("L'app lit ton poids, ta masse grasse, ta masse maigre et ton IMC (par exemple ceux de ta balance Renpho), et ajoute tes séances de muscu à tes anneaux quand ta montre ne l'a pas fait. Les courses et sorties vélo viennent de Strava : rien n'est importé de Santé, donc pas de doublons.")
+                    Text("Pas besoin d'Apple Watch : tout marche depuis l'iPhone seul. L'app lit ton poids, ta masse grasse, ta masse maigre et ton IMC (par exemple ceux de ta balance Renpho), et ajoute tes séances de muscu à tes anneaux quand ta montre ne l'a pas fait. Les courses et sorties vélo viennent de Strava : rien n'est importé de Santé, donc pas de doublons.")
                 }
                 Section("Calendrier · 14 jours") {
                     Button("Ajouter les séances à venir") { Task { await calendar() } }
@@ -130,7 +127,7 @@ struct Connections: View {
             .scrollContentBackground(.hidden)
             .background(backdrop.ignoresSafeArea())
             .environment(\.defaultMinListRowHeight, 48)
-            .sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Apple Watch et Santé").navigationBarTitleDisplayMode(.inline).toolbar { Button("OK"){dismiss()} }
+            .sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Apple Santé").navigationBarTitleDisplayMode(.inline).toolbar { Button("OK"){dismiss()} }
         }.tint(accent)
     }
     private func reminder(_ id:String,_ days:Int,_ text:String) {
