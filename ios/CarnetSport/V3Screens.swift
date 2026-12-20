@@ -8,6 +8,7 @@ import CoreImage.CIFilterBuiltins
 struct V3Layer: View {
     @ObservedObject var ui = PhoneUI.shared
     @ObservedObject var store = V3Store.shared
+    @ObservedObject private var tour = V3Tour.shared
     @State private var tab = "home"
     @State private var web = false
     @State private var classicWorkout = false
@@ -89,6 +90,12 @@ struct V3Layer: View {
         .overlay {
             if launch != 0 { V3LaunchOverlay(phase: launch, name: launchName, sub: launchSub).allowsHitTesting(launch != 3) }
         }
+        .overlay { if tour.index != nil && !showWorkout { V3TourOverlay() } }
+        .onChange(of: tour.index) { _, i in
+            guard let i else { return }
+            let t = V3Tour.steps[i].tab
+            if tab != t || !(paths[t] ?? []).isEmpty { paths[t] = []; tab = t; ui.command("view", t) }
+        }
         .onAppear {
             shownAt = Date()
             // Première arrivée dans l'app, juste après la création du profil.
@@ -96,6 +103,7 @@ struct V3Layer: View {
                 UserDefaults.standard.set(false, forKey: "welcomePending")
                 let n = store.data?.user.name ?? ""
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { runLaunch(n.isEmpty || n == "Moi" ? "Bienvenue !" : "Bienvenue, \(n) !", sub: "Ton profil est prêt 🔥", hold: 1.3) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { if !showWorkout { V3Tour.shared.start() } }
             }
         }
         .onChange(of: showWorkout) { old, now in
@@ -253,12 +261,12 @@ struct V3Home: View {
                         trailing: AnyView(Button { push(d.user.handle.isEmpty ? .settings : .socProfile) } label: {
                             V3Avatar(name: d.user.name, size: 40)
                                 .overlay(alignment: .topTrailing) { if social.fresh > 0 { Circle().fill(Color.red).frame(width: 13, height: 13).overlay(Circle().stroke(Color.black, lineWidth: 2)).offset(x: 2, y: -2) } }
-                        }.buttonStyle(V3PressStyle()).accessibilityLabel("Mon profil")))
+                        }.buttonStyle(V3PressStyle()).accessibilityLabel("Mon profil").tourAnchor("avatar")))
                 V3RecapBanner(d: d)
-                today
-                week
-                flame
-                SFeedSection(d: d)
+                today.tourAnchor("today")
+                week.tourAnchor("week")
+                flame.tourAnchor("flame")
+                SFeedSection(d: d).tourAnchor("feed")
             }.padding(.horizontal, 16).padding(.bottom, 140)
         }
         .scrollIndicators(.hidden)

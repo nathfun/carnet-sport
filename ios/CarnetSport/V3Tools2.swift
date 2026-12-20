@@ -173,7 +173,7 @@ struct V3AccountPage: View {
         V3Header("Calendrier et aide")
         V3Group {
             V3ActionRow(icon: "calendar.badge.plus", title: "Exporter mes séances (.ics)") { act("ics") }; V3Divider(inset: 58)
-            V3ActionRow(icon: "book", title: "Revoir le guide de l'app") { open("acct:guide") }
+            V3ActionRow(icon: "book", title: "Revoir la visite guidée") { V3Tour.shared.start() }
         }
         if a.on {
             V3Group { V3ActionRow(icon: "rectangle.portrait.and.arrow.right", title: "Me déconnecter de cet appareil", tint: .red) { confirmLogout = true } }

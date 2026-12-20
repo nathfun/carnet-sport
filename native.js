@@ -641,6 +641,7 @@ function command(m) {
         if(a==='adreset'){ await Y.post('/admin/reset',{u:String(m.u||''),pass:String(m.pass||'')}); return res(true,'Mot de passe de @'+String(m.u||'').toLowerCase()+' changé'); }
       }catch(e){ return res(false,String(e?.message||'Serveur injoignable')); }
     })(); return; }
+  if(m.op==='tourdone'){ S.set.guideSeen=true; c.save(); sync(); return; }
   if(m.op==='goaladd'){ goalAdd(m.g||{}); c.render(); sync(); return; }
   if(m.op==='goaldel'){ S.set.goals=(S.set.goals||[]).filter(g=>String(g.id)!==String(m.value)); c.save(); c.render(); sync(); return; }
   if(m.op==='recap'){ post('recap',recap(String(m.kind||'month'),+m.y||new Date().getFullYear(),+m.m||0)); return; }

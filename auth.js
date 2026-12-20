@@ -125,6 +125,6 @@ function setup() {
   if (aims.includes('perte')) { S.tools ||= {}; S.tools.cal ||= {}; S.tools.cal.goal = 'perte'; } else if (aims.includes('muscle')) { S.tools ||= {}; S.tools.cal ||= {}; S.tools.cal.goal = 'prise'; }
   const objTxt = [...aims.map(k => AIMS.find(x => x[0] === k)[2].toLowerCase()), v('au-obj')].filter(Boolean).join(', ');
   if (objTxt) S.set.obj = objTxt.slice(0, 200);
-  C().save(); C().go('guide'); C().toast('Ton profil est prêt 💪');
+  C().save(); C().go(document.documentElement.classList.contains('swift-tabs') ? 'home' : 'guide'); C().toast('Ton profil est prêt 💪');
 }
 }
