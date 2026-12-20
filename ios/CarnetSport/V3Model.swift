@@ -199,6 +199,10 @@ final class V3Store: ObservableObject {
     struct CoachPrompt: Decodable { let p: String; let open: Bool }
     @Published var acct: Acct?
     @Published var newTpl: String?
+    struct AdUser: Decodable, Equatable, Hashable { let name, u: String; let admin: Bool }
+    struct AcctRes: Decodable, Equatable { let a: String; let ok: Bool; let msg: String; var text: String?; var url: String?; var users: [AdUser]?; var n: Int?
+    }
+    @Published var acctRes: AcctRes?
     struct GenDef: Decodable { let sports: [String]; let goal: String; let ref: Bool; let first: Double }
     struct GenEx: Decodable, Hashable { let n: String; let sets: Int; let reps: String; let rest: Int }
     struct GenSess: Decodable, Hashable { let name, sub: String; let day: Int; let ex: [GenEx] }
@@ -261,6 +265,7 @@ final class V3Store: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         switch type {
         case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
+        case "acctres": if var r = try? JSONDecoder().decode(AcctRes.self, from: data) { r.n = (acctRes?.n ?? 0) + 1; acctRes = r }
         case "tplnew": newTpl = body["id"] as? String
         case "gendef": if let g = try? JSONDecoder().decode(GenDef.self, from: data) { genDef = g }
         case "genout": genOut = try? JSONDecoder().decode(GenOut.self, from: data)

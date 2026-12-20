@@ -4,7 +4,7 @@ import Charts
 /// Pages natives ouvertes depuis les onglets (navigation iOS, retour par glissement).
 enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
-    case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup
+    case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security
 }
 
 struct V3RouteView: View {
@@ -34,6 +34,7 @@ struct V3RouteView: View {
                 case .calories: V3CaloriesPage()
                 case .coach: V3CoachPage()
                 case .generator: V3GeneratorPage()
+                case .security: V3SecurityPage()
                 case .backup: V3Page(title: "Sauvegarde") { V3BackupSection() }
                 case .exercise(let id): V3ExoPage(id: id)
                 }

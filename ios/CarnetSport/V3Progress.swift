@@ -283,11 +283,17 @@ struct V3ExerciseLibrary: View {
     @State private var muscle = "Tous"
     @State private var query = ""
     @State private var picked: V3.LibEx?
+    @State private var gear: Set<String> = []
     @ObservedObject var ui = PhoneUI.shared
+    /// Familles de matériel pour le filtre.
+    static let gears: [(String, String, [String])] = [
+        ("machines", "Machines guidées", ["Machine", "Smith"]), ("poulie", "Poulies", ["Poulie"]),
+        ("libres", "Poids libres", ["Haltères", "Barre", "Kettlebell"]), ("corps", "Poids du corps", ["Poids du corps"]), ("elastique", "Élastique", ["Élastique"])]
+    private var gearEq: Set<String> { Set(Self.gears.filter { gear.contains($0.0) }.flatMap { $0.2 }) }
     @Namespace private var chipNS
     private var muscles: [String] { ["Tous"] + ["Pecs", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Avant-bras"].filter { m in d.lib.contains { $0.m == m } } }
     private var list: [V3.LibEx] {
-        d.lib.filter { (muscle == "Tous" || $0.m == muscle) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
+        d.lib.filter { (muscle == "Tous" || $0.m == muscle) && (gear.isEmpty || gearEq.contains($0.eq)) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -312,10 +318,40 @@ struct V3ExerciseLibrary: View {
                     }
                 }
             }
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Rechercher un exercice", text: $query).textInputAutocapitalization(.never)
-            }.padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
+            HStack(spacing: 10) {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Rechercher un exercice", text: $query).textInputAutocapitalization(.never)
+                }.padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
+                Menu {
+                    Section("Matériel") {
+                        ForEach(Self.gears, id: \.0) { g in
+                            Button {
+                                withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { if gear.contains(g.0) { gear.remove(g.0) } else { gear.insert(g.0) } }
+                            } label: { if gear.contains(g.0) { Label(g.1, systemImage: "checkmark") } else { Text(g.1) } }
+                        }
+                    }
+                    if !gear.isEmpty { Button("Tout le matériel", role: .destructive) { withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { gear = [] } } }
+                } label: {
+                    Image(systemName: gear.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill").font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(gear.isEmpty ? V3C.ink : V3C.accent).frame(width: 44, height: 44).v3Glass(Circle(), interactive: true)
+                        .overlay(alignment: .topTrailing) {
+                            if !gear.isEmpty { Text("\(gear.count)").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white).frame(width: 18, height: 18).background(V3C.accent, in: Circle()).offset(x: 4, y: -4) }
+                        }
+                }.menuActionDismissBehavior(.disabled)
+            }
+            if !gear.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Self.gears.filter { gear.contains($0.0) }, id: \.0) { g in
+                            Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { _ = gear.remove(g.0) } } label: {
+                                HStack(spacing: 4) { Text(g.1); Image(systemName: "xmark").font(.caption2.weight(.bold)) }
+                                    .font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 30).foregroundStyle(V3C.accentSoft).background(V3C.accent.opacity(0.16), in: Capsule())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }.transition(.opacity.combined(with: .move(edge: .top)))
+            }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 ForEach(list) { e in
                     Button { UISelectionFeedbackGenerator().selectionChanged(); picked = e } label: { V3ExCard(e: e) }

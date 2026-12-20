@@ -65,6 +65,8 @@ struct V3AccountPage: View {
     @State private var busy = ""
     @State private var confirmLogout = false
     @State private var confirmStrava = false
+    @State private var inviteText: String?
+    @State private var inviteError = ""
     var a: V3Store.Acct? { store.acct }
 
     var body: some View {
@@ -81,6 +83,15 @@ struct V3AccountPage: View {
             busy = ""
             if !loaded { obj = a.obj; gym = a.gym; spotify = a.spotify; loaded = true }
         }
+        .onChange(of: store.acctRes) { _, r in
+            guard let r, r.a == "invite" else { return }
+            busy = ""
+            if r.ok, let tx = r.text { inviteText = tx } else { inviteError = r.msg }
+        }
+        .sheet(item: Binding(get: { inviteText.map { IDBox(id: $0) } }, set: { if $0 == nil { inviteText = nil } })) { b in
+            ActivitySheet(text: b.id).presentationDetents([.medium, .large])
+        }
+        .alert("Invitation impossible", isPresented: Binding(get: { !inviteError.isEmpty }, set: { if !$0 { inviteError = "" } })) { Button("OK") {} } message: { Text(inviteError) }
         .confirmationDialog("Te déconnecter de cet appareil ?", isPresented: $confirmLogout, titleVisibility: .visible) {
             Button("Me déconnecter", role: .destructive) { ui.command("acctdo", "logout") }
         } message: { Text("Tes données sont retirées de cet iPhone. Elles restent sur ton compte.") }
@@ -113,8 +124,15 @@ struct V3AccountPage: View {
         if a.on {
             V3Group {
                 V3ActionRow(icon: "arrow.triangle.2.circlepath", title: "Synchroniser maintenant", busy: busy == "save") { act("save") }; V3Divider(inset: 58)
-                V3ActionRow(icon: "person.badge.plus", title: "Inviter un ami") { act("invite") }; V3Divider(inset: 58)
-                V3ActionRow(icon: "key", title: "Mot de passe et administration") { open("settings:reglages") }
+                V3ActionRow(icon: "person.badge.plus", title: "Inviter un ami", busy: busy == "invite") { busy = "invite"; ui.command("acctx", "invite") }; V3Divider(inset: 58)
+                NavigationLink(value: V3Route.security) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "key").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+                        Text(a.admin ? "Mot de passe et administration" : "Mot de passe").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+                }.buttonStyle(V3PressStyle())
             }
         }
         // Strava
@@ -467,6 +485,91 @@ struct V3CoachPage: View {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 withAnimation { copied = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { copied = false } }
+            }
+        }
+    }
+}
+
+
+// MARK: - Mot de passe et administration
+
+struct V3SecurityPage: View {
+    @ObservedObject var store = V3Store.shared
+    @ObservedObject var ui = PhoneUI.shared
+    @State private var old = ""
+    @State private var new1 = ""
+    @State private var new2 = ""
+    @State private var adName = ""
+    @State private var adU = ""
+    @State private var adPw = ""
+    @State private var rsU = ""
+    @State private var rsPw = ""
+    @State private var busy = ""
+    @State private var msg: (String, Bool)?
+    @State private var users: [V3Store.AdUser]?
+    var admin: Bool { store.acct?.admin ?? false }
+    func run(_ a: String, _ extra: [String: Any] = [:]) { busy = a; msg = nil; UIImpactFeedbackGenerator(style: .light).impactOccurred(); ui.command("acctx", a, extra: extra) }
+    var body: some View {
+        V3Page(title: admin ? "Sécurité" : "Mot de passe") {
+            if let m = msg {
+                Label(m.0, systemImage: m.1 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold))
+                    .foregroundStyle(m.1 ? V3C.green : .red).padding(14).frame(maxWidth: .infinity, alignment: .leading).v3Card(18)
+            }
+            V3Header("Changer mon mot de passe")
+            VStack(spacing: 0) {
+                SecureField("Mot de passe actuel", text: $old).textContentType(.password).frame(minHeight: 50)
+                Divider()
+                SecureField("Nouveau (6 caractères min.)", text: $new1).textContentType(.newPassword).frame(minHeight: 50)
+                Divider()
+                SecureField("Confirme le nouveau", text: $new2).textContentType(.newPassword).frame(minHeight: 50)
+            }.padding(.horizontal, 16).v3Card()
+            if !new2.isEmpty && new1 != new2 { Text("Les deux mots de passe ne correspondent pas.").font(.footnote).foregroundStyle(.red) }
+            Button { run("pw", ["old": old, "pass": new1]) } label: { HStack { if busy == "pw" { ProgressView().tint(.white) }; Text("Changer le mot de passe") } }
+                .buttonStyle(V3PrimaryStyle(height: 50)).disabled(old.isEmpty || new1.count < 6 || new1 != new2 || !busy.isEmpty)
+                .opacity(old.isEmpty || new1.count < 6 || new1 != new2 ? 0.55 : 1)
+            if admin {
+                V3Header("Profils sur ton serveur")
+                VStack(alignment: .leading, spacing: 8) {
+                    if let us = users {
+                        ForEach(us, id: \.self) { u in
+                            HStack { Text(u.name).font(.subheadline.weight(.semibold)); Text("@" + u.u).font(.footnote).foregroundStyle(.secondary); Spacer(); if u.admin { Text("admin").font(.caption2.weight(.bold)).foregroundStyle(V3C.accentSoft) } }
+                        }
+                    } else { ProgressView().frame(maxWidth: .infinity) }
+                }.padding(16).v3Card()
+                V3Header("Créer un profil")
+                VStack(spacing: 0) {
+                    TextField("Prénom", text: $adName).frame(minHeight: 50)
+                    Divider()
+                    TextField("Pseudo", text: $adU).textInputAutocapitalization(.never).autocorrectionDisabled().frame(minHeight: 50)
+                    Divider()
+                    SecureField("Mot de passe provisoire", text: $adPw).textContentType(.newPassword).frame(minHeight: 50)
+                }.padding(.horizontal, 16).v3Card()
+                Button { run("adcreate", ["name": adName, "u": adU, "pass": adPw]) } label: { Text("Créer le profil").font(.headline).frame(maxWidth: .infinity).frame(height: 48) }
+                    .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true).disabled(adName.isEmpty || adU.isEmpty || adPw.count < 6 || !busy.isEmpty)
+                V3Header("Réinitialiser un mot de passe")
+                VStack(spacing: 0) {
+                    TextField("Pseudo", text: $rsU).textInputAutocapitalization(.never).autocorrectionDisabled().frame(minHeight: 50)
+                    Divider()
+                    SecureField("Nouveau mot de passe", text: $rsPw).textContentType(.newPassword).frame(minHeight: 50)
+                }.padding(.horizontal, 16).v3Card()
+                Button { run("adreset", ["u": rsU, "pass": rsPw]) } label: { Text("Changer son mot de passe").font(.headline).frame(maxWidth: .infinity).frame(height: 48) }
+                    .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true).disabled(rsU.isEmpty || rsPw.count < 6 || !busy.isEmpty)
+            }
+        }
+        .onAppear { if admin { ui.command("acctx", "adlist") } }
+        .onChange(of: store.acctRes) { _, r in
+            guard let r, r.a != "invite" else { return }
+            if r.a == "adlist" && r.ok { users = r.users ?? []; return }
+            busy = ""
+            msg = (r.msg.isEmpty ? (r.ok ? "C'est fait" : "Erreur") : r.msg, r.ok)
+            UINotificationFeedbackGenerator().notificationOccurred(r.ok ? .success : .error)
+            if r.ok {
+                switch r.a {
+                case "pw": old = ""; new1 = ""; new2 = ""
+                case "adcreate": adName = ""; adU = ""; adPw = ""; ui.command("acctx", "adlist")
+                case "adreset": rsU = ""; rsPw = ""
+                default: break
+                }
             }
         }
     }

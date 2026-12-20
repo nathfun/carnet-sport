@@ -546,6 +546,16 @@ function command(m) {
   if(m.op==='restorechunk'){ (window.__rst ||= {})[+m.i]=String(m.s||''); if(Object.keys(window.__rst).length<+m.n) return;
     const txt=Array.from({length:+m.n},(_,i)=>window.__rst[i]||'').join(''); window.__rst={};
     (async()=>{ try{ const k=await c.restoreText(txt); c.render(); sync(); post('restored',{ok:true,media:k,log:S.log.length}); }catch(_){ post('restored',{ok:false,media:0,log:0}); } })(); return; }
+  if(m.op==='acctx'){ (async()=>{ const Y=window.SYNC, a=String(m.value||''), res=(ok,msg,extra={})=>post('acctres',{a,ok,msg,...extra});
+      if(!Y?.on?.()) return res(false,'Connecte-toi d\'abord à ton compte.');
+      try{
+        if(a==='invite'){ const j=await Y.post('/invite'); return res(true,'',{text:`Viens t'entraîner avec moi sur Antares 💪 Muscu, course et vélo au même endroit. Crée ton compte avec ce lien (valable une seule fois) : ${j.url}`,url:String(j.url||'')}); }
+        if(a==='pw'){ await Y.post('/me',{old:String(m.old||''),pass:String(m.pass||'')}); return res(true,'Mot de passe changé'); }
+        if(a==='adlist'){ const L=await (await Y.api('/admin/users')).json(); return res(true,'',{users:(L||[]).map(x=>({name:String(x.name||''),u:String(x.u||''),admin:!!x.admin}))}); }
+        if(a==='adcreate'){ const j=await Y.post('/admin/users',{name:String(m.name||''),u:String(m.u||''),pass:String(m.pass||'')}); return res(true,'Profil @'+j.u+' créé'); }
+        if(a==='adreset'){ await Y.post('/admin/reset',{u:String(m.u||''),pass:String(m.pass||'')}); return res(true,'Mot de passe de @'+String(m.u||'').toLowerCase()+' changé'); }
+      }catch(e){ return res(false,String(e?.message||'Serveur injoignable')); }
+    })(); return; }
   if(m.op==='medialist'){ sendMediaList(); return; }
   if(m.op==='exinfo'){ post('exinfo',exInfo(String(m.value))); return; }
   if(m.op==='setguide'){ S.guides ||= {}; const t=String(m.text||'').slice(0,500); if(t) S.guides[String(m.value)]=t; else delete S.guides[String(m.value)]; c.save(); post('exinfo',exInfo(String(m.value))); return; }

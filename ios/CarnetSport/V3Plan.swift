@@ -420,7 +420,9 @@ struct V3BackupSection: View {
 
 /// Feuille de partage d'iOS (AirDrop, Fichiers, mail…).
 struct ActivitySheet: UIViewControllerRepresentable {
-    let url: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
+    let items: [Any]
+    init(url: URL) { items = [url] }
+    init(text: String) { items = [text] }
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
     func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
 }
