@@ -48,6 +48,9 @@ targets:
         NSSupportsLiveActivities: true
         NSCameraUsageDescription: Pour prendre en photo tes machines et ton évolution.
         NSPhotoLibraryUsageDescription: Pour ajouter des photos et des GIF à tes exercices.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.nathfun.carnetsport
+            CFBundleURLSchemes: [antares]
         NSHealthShareUsageDescription: Lire ton poids, ta masse grasse, ta masse maigre et ton IMC (par exemple envoyés par ta balance).
         NSAppleMusicUsageDescription: Choisir une playlist pour ta séance.
         NSCalendarsWriteOnlyAccessUsageDescription: Ajouter les séances planifiées à ton calendrier.

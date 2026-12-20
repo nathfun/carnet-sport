@@ -10,6 +10,10 @@ struct CarnetSportApp: App {
         WindowGroup {
             PhoneRoot()
                 .background(Color.black)
+                .onOpenURL { url in   // widgets : antares://start, antares://week
+                    guard url.scheme == "antares" else { return }
+                    if url.host == "start" { PhoneUI.shared.launch() }
+                }
         }
         .onChange(of: phase) { _, p in
             if p == .active { NativeBridge.shared.flush(); Task { await HealthImport.shared.sync(request:false) } }

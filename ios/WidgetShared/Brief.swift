@@ -8,6 +8,16 @@ struct Brief:Codable,Equatable {
     let at:Double?
     let flame:Int
     let volume:Int
+    // séance du jour et semaine (widgets de l'iPhone)
+    var kind:String?
+    var today:String?
+    var sub:String?
+    var state:String?
+    var week:[Int]?
+    var sessions:Int?
+    var goal:Int?
+    var sid:String?
+    var palette:String?
     #if os(iOS) || os(watchOS)
     static let key="trainingBrief"
     static var group:String {
@@ -26,7 +36,7 @@ struct Brief:Codable,Equatable {
         guard let defaults=storage,read() != value else{return}
         if let value { defaults.set(try? JSONEncoder().encode(value),forKey:key) }
         else {defaults.removeObject(forKey:key)}
-        WidgetCenter.shared.reloadTimelines(ofKind:"CarnetNext")
+        WidgetCenter.shared.reloadAllTimelines()
     }
     #endif
 }

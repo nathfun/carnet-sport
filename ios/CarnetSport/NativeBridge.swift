@@ -129,7 +129,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         state = s
         let first = PhoneUI.shared.session.owner != s.owner
         PhoneUI.shared.session = s
-        Brief.publish(s.brief)
+        Brief.publish(s.brief.map { var b = $0; b.palette = UserDefaults.standard.string(forKey: "v3Accent") ?? "orange"; return b })
         if first && s.owner != nil { Task { @MainActor in await HealthImport.shared.sync(request:false) } }
         if s.restEnd != old.restEnd || s.restMsg != old.restMsg {
             if let end = s.restEndDate, end.timeIntervalSinceNow > 3 { Notifier.scheduleRest(at: end, body: s.restMsg ?? "C'est reparti !") }

@@ -356,7 +356,11 @@ function refreshScreen() {
   if (!on || !C() || !window.VIEWS?.plannedToday) return;
   const screen=dashboard(), key=JSON.stringify(screen);
   const slot=screen.agenda[0];
-  brief={next:slot?.name||'Mes séances',at:slot?.at,flame:screen.flame,volume:screen.volume};
+  { const v=screen.v3, h=v?.home, tp=(h?.todayPlans||[]).find(p=>!p.done), pl=h?.planned, done=h?.done?.[0];
+    brief={next:slot?.name||'Mes séances',at:slot?.at,flame:screen.flame,volume:screen.volume,
+      kind:done?done.kind:(pl?'gym':(tp?.kind||'')),today:done?String(done.name):(pl?String(pl.name):(tp?String(tp.name):'')),
+      sub:done?'Fait ✓':(pl?`${pl.count} exercices · ${pl.minutes} min`:(tp?(tp.moment||'Prévu'):'Jour de repos')),state:done?'done':(pl||tp?'todo':'rest'),
+      week:(h?.week||[]).map(Number),sessions:+(h?.sessions||0),goal:+(h?.goal||0),sid:pl?String(pl.id||''):''}; }
   if (key!==screenKey) { screenKey=key; post('screen',{screen}); }
 }
 function indoorFinish(d,end,distance) {
