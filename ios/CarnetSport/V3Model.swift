@@ -5,7 +5,7 @@ import ImageIO
 /// Données des écrans natifs (V3), envoyées par native.js dans `screen.v3`.
 /// Décodées à part du reste : si un champ manque, l'app garde l'affichage web.
 struct V3: Decodable {
-    struct User: Decodable { var name: String = "Moi"; var handle: String = ""; var since: Double = 0 }
+    struct User: Decodable { var name: String = "Moi"; var handle: String = ""; var admin: Bool? = nil; var since: Double = 0 }
     struct Template: Decodable, Identifiable { let id: String; let name: String; let count: Int; let minutes: Int; let muscles: [String] }
     struct Upcoming: Decodable, Identifiable {
         let day, name, kind, sid, sub: String

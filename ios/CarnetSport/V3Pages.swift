@@ -733,7 +733,7 @@ struct V3ComparePage: View {
         V3Page(title: "Comparer") {
             if P.count < 2 {
                 Text(P.isEmpty ? "Chargement de tes photos…" : "Il faut au moins deux photos pour comparer.").foregroundStyle(.secondary)
-                Button { open("me") } label: { Label("Ajouter une photo", systemImage: "plus") }.buttonStyle(V3PrimaryStyle(height: 50))
+                NavigationLink(value: V3Route.photos) { Label("Ajouter une photo", systemImage: "plus") }.buttonStyle(V3PrimaryStyle(height: 50))
             } else {
                 let ia = min(a, P.count - 1), ib = b < 0 ? P.count - 1 : min(b, P.count - 1)
                 V3Segment(options: ["Côte à côte", "Curseur"], selected: $mode)

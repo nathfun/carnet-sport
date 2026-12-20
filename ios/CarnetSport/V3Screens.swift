@@ -505,7 +505,16 @@ struct V3Program: View {
 struct V3Tools: View {
     let open: (String) -> Void
     var push: (V3Route) -> Void = { _ in }
-    let groups: [(String, [(String, String, String, String)])] = [
+    @ObservedObject private var store = V3Store.shared
+    /// Nutrition et Coach ne sont pas finis : visibles seulement pour l'administrateur (toi), en test.
+    var groups: [(String, [(String, String, String, String)])] {
+        let admin = store.data?.user.admin == true
+        return all.compactMap { g in
+            let items = g.1.filter { admin || !["tool:nutri", "tool:coach"].contains($0.3) }
+            return items.isEmpty ? nil : (g.0, items)
+        }
+    }
+    let all: [(String, [(String, String, String, String)])] = [
         ("Entraînement", [("🏋️", "Charge max", "Estimer mon maximum et mes charges", "tool:cm"),
                           ("⏱️", "Chronos", "Repos, minuteur et intervalles", "tool:chrono"),
                           ("🏃", "Allures", "Vitesse, distance et temps", "tool:al")]),

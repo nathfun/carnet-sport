@@ -149,7 +149,7 @@ function v3(){
   const ws=(S.body.weights||[]).filter(w=>w.t>now-120*DAYMS).map(w=>({t:+w.t,kg:+w.kg}));
   const allW=S.body.weights||[], first=allW[0]?.kg, last=allW.at(-1)?.kg;
   const out={
-    user:{name:u.name||u.u||'Moi',handle:u.u||'',since:S.log.length?+[...S.log].sort((a,b)=>a.start-b.start)[0].start:now},
+    user:{name:u.name||u.u||'Moi',handle:u.u||'',admin:!!u.admin,since:S.log.length?+[...S.log].sort((a,b)=>a.start-b.start)[0].start:now},
     home:{planned:planned?tplInfo(planned):null,week,flame:c.streak?.().n||0,sessions:window.weekCountNow?.()||0,goal:+S.set.goal||1,
       runKm:Math.round(wk.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,
       volume:Math.round(wk.reduce((n,l)=>n+(+l.vol||0),0)),upcoming,
