@@ -272,7 +272,8 @@ private final class TaskBox { var id: UIBackgroundTaskIdentifier = .invalid }
 // L'interface embarquée n'a pas l'origine HTTPS du site. Seul index.html
 // peut appeler cette API fixe, sans cookies, cache ni redirection.
 private final class CarnetAPI: NSObject, WKScriptMessageHandlerWithReply, URLSessionTaskDelegate {
-    private static let server = "https://carnet-sport-sync.nathanbouvier45.workers.dev"
+    /// Branche V2 : l'app de test parle au serveur de TEST (données séparées des vraies).
+    private static let server = "https://carnet-sport-sync-dev.nathanbouvier45.workers.dev"
     private let session = URLSession(configuration: .ephemeral)
 
     func urlSession(_ session: URLSession, task: URLSessionTask,

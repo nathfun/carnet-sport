@@ -1,0 +1,37 @@
+name: Déployer le serveur de TEST (V2)
+# Serveur séparé pour la V2 : ses propres données, aucun lien avec le vrai serveur.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['v2/**']
+    paths: ['worker/**', '.github/workflows/sync-worker-dev.yml']
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Installer wrangler
+        run: npm i -g wrangler@3
+      - name: Configuration de test
+        run: |
+          sed -i 's/^name = "carnet-sport-sync"/name = "carnet-sport-sync-dev"/' wrangler.toml
+          ID=$(wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-dev")) | .id' | head -1)
+          if [ -z "$ID" ]; then
+            wrangler kv namespace create carnet-sync-dev
+            ID=$(wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-dev")) | .id' | head -1)
+          fi
+          [ -n "$ID" ] || { echo "::error::Impossible de créer la base KV de test"; exit 1; }
+          sed -i "s/__KV_ID__/$ID/" wrangler.toml
+          cat wrangler.toml
+      - name: Déployer
+        run: wrangler deploy
+      - name: Adresse
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          echo "## ✅ Serveur de test prêt : \`https://carnet-sport-sync-dev.$SUB.workers.dev\`" >> $GITHUB_STEP_SUMMARY
