@@ -2,6 +2,11 @@ name: Déployer le serveur de TEST (V2)
 # Serveur séparé pour la V2 : ses propres données, aucun lien avec le vrai serveur.
 on:
   workflow_dispatch:
+    inputs:
+      reset:
+        description: "Effacer toutes les données du serveur de TEST"
+        type: boolean
+        default: false
   push:
     branches: ['v2/**']
     paths: ['worker/**', '.github/workflows/sync-worker-dev.yml']
@@ -22,6 +27,11 @@ jobs:
         run: |
           sed -i 's/^name = "carnet-sport-sync"/name = "carnet-sport-sync-dev"/' wrangler.toml
           ID=$(wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-dev")) | .id' | head -1)
+          if [ "${{ inputs.reset }}" = "true" ] && [ -n "$ID" ]; then
+            echo "Remise à zéro du serveur de test"
+            wrangler kv namespace delete --namespace-id "$ID" || true
+            ID=""
+          fi
           if [ -z "$ID" ]; then
             wrangler kv namespace create carnet-sync-dev
             ID=$(wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-dev")) | .id' | head -1)
