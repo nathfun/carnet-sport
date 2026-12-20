@@ -273,6 +273,64 @@ function planItem(p, day){ const S=C().S(), t=p.kind==='muscu'?S.program.find(x=
   return {pid:String(p.id),at:+day,name:String(t?.name||p.name||(p.kind==='run'?'Course':p.kind==='bike'?'Vélo':'Séance')),kind:p.kind==='muscu'?'gym':String(p.kind),
     sid:t?String(t.id):'',sub:t?`${t.ex.length} exercices`:'',note:String(p.note||''),moment:String(V.planOps?.MOM?.[p.moment]||''),repeat:p.repeat==='week',
     days:(p.days||[]).map(Number),done:!!V.planDone?.(p,day)}; }
+/* ---------- objectifs personnels ---------- */
+const GOAL_DIST={'5k':5,'10k':10,'semi':21.1};
+function fmtT(s){ s=Math.round(s); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return h?`${h} h ${String(m).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`; }
+function goalsView(){ const c=C(), S=c.S(), REC=c.REC(), now=Date.now(), b=c.body(), logs=S.log.filter(l=>!l.hide||l.src==='indoor');
+  // date estimée : tendance linéaire des 10 derniers points
+  const eta=(pts,target,up)=>{ if(pts.length<3) return 0; const P=pts.slice(-10), n=P.length, mx=P.reduce((a,p)=>a+p[0],0)/n, my=P.reduce((a,p)=>a+p[1],0)/n;
+    const sl=P.reduce((a,p)=>a+(p[0]-mx)*(p[1]-my),0)/Math.max(1e-9,P.reduce((a,p)=>a+(p[0]-mx)**2,0)); if(up?sl<=0:sl>=0) return 0;
+    const t=mx+(target-my)/sl; return t>now&&t<now+3*365*864e5?Math.round(t):0; };
+  return (S.set.goals||[]).map(g=>{ let cur=0, start=+g.start||0, pts=[], unit='', title='', curTxt='', tgtTxt='', up=true;
+    if(g.type==='lift'){ const nm=c.allEx().get(g.ex)?.n||g.n||'Exercice'; title=`${nm} : ${String(g.target).replace('.',',')} kg`; unit='kg';
+      const hist=logs.filter(l=>(l.ex||[]).some(e=>e.id===g.ex)).map(l=>{ const e=l.ex.find(x=>x.id===g.ex); return [l.start,Math.max(0,...(e.sets||[]).filter(s=>s.ok!==false&&s.t!=='e').map(s=>+s.kg||0))]; }).filter(p=>p[1]>0);
+      pts=hist; cur=Math.max(0,...hist.map(p=>p[1]), +REC.get(g.ex)?.kg||0); curTxt=String(cur).replace('.',',')+' kg'; tgtTxt=String(g.target).replace('.',',')+' kg'; }
+    else if(g.type==='run'){ const d=GOAL_DIST[g.dist]||+g.dist||10; title=`${d===21.1?'Semi':d+' km'} en ${fmtT(g.target)}`; up=false;
+      const runs=logs.filter(l=>l.kind==='run'&&l.km>=d*0.95&&l.sec).map(l=>[l.start,l.sec*Math.pow(d/l.km,1.06)]);
+      pts=runs; cur=runs.length?Math.min(...runs.map(p=>p[1])):0; curTxt=cur?fmtT(cur):'—'; tgtTxt=fmtT(g.target); }
+    else if(g.type==='weight'){ title=`Poids : ${String(g.target).replace('.',',')} kg`; const ws=(S.body.weights||[]).map(w=>[w.t,+w.kg]); pts=ws; cur=ws.length?ws[ws.length-1][1]:+b.w||0; up=+g.target>start; curTxt=String(Math.round(cur*10)/10).replace('.',',')+' kg'; tgtTxt=String(g.target).replace('.',',')+' kg'; }
+    const tgt=+g.target, span=tgt-start, pct=!cur?0:span===0?100:Math.max(0,Math.min(100,Math.round((cur-start)/span*100)));
+    const done=cur>0&&(up?cur>=tgt:cur<=tgt);
+    return {id:String(g.id),type:g.type,title,cur,target:tgt,start,pct:done?100:pct,done,curTxt,tgtTxt,ex:String(g.ex||''),eta:done?0:eta(pts.filter(p=>p[0]>=(+g.created||0)-90*864e5),tgt,up),created:+g.created||0,
+      startTxt:g.type==='run'?(start?fmtT(start):''):(String(Math.round(start*10)/10).replace('.',',')+' kg')}; }); }
+function goalAdd(o){ const c=C(), S=c.S(); S.set.goals ||= []; const t=String(o.type), id='g_'+Date.now().toString(36); let start=0;
+  if(t==='lift'){ if(!o.ex) return; const g={id,type:t,ex:String(o.ex),target:+o.target,created:Date.now()}; S.set.goals.push(g); start=goalsView().find(x=>x.id===id)?.cur||0; g.start=start; }
+  else if(t==='run'){ const g={id,type:t,dist:String(o.dist||'10k'),target:+o.target,created:Date.now()}; S.set.goals.push(g); g.start=goalsView().find(x=>x.id===id)?.cur||0; }
+  else if(t==='weight'){ S.set.goals.push({id,type:t,target:+o.target,created:Date.now(),start:+c.body().w||0}); }
+  c.save(); }
+
+/* ---------- bilans du mois et de l'année (stories) ---------- */
+function recap(kind,y,mo){ const c=C(), S=c.S(), all=S.log.filter(l=>!l.hide||l.src==='indoor');
+  const a=kind==='year'?new Date(y,0,1):new Date(y,mo,1), z=kind==='year'?new Date(y+1,0,1):new Date(y,mo+1,1);
+  const L=all.filter(l=>l.start>=+a&&l.start<+z), gym=L.filter(l=>kindOf(l)==='gym'), run=L.filter(l=>l.kind==='run'), bike=L.filter(l=>l.kind==='bike');
+  const hours=Math.round(L.reduce((s,l)=>s+Math.max(0,((l.end||l.start)-l.start)/36e5||(l.sec||0)/3600),0));
+  const vol=Math.round(gym.reduce((s,l)=>s+(+l.vol||0),0)), kmR=Math.round(run.reduce((s,l)=>s+(+l.km||0),0)), kmB=Math.round(bike.reduce((s,l)=>s+(+l.km||0),0)), elev=Math.round([...run,...bike].reduce((s,l)=>s+(+l.elev||0),0));
+  const sets=new Map(); for(const l of gym) for(const e of l.ex||[]) { const k=e.id, n=(e.sets||[]).filter(s=>s.ok!==false&&s.t!=='e').length; if(n) sets.set(k,(sets.get(k)||0)+n); }
+  const fav=[...sets.entries()].sort((p,q)=>q[1]-p[1]).slice(0,3).map(([id,n])=>({n:String(c.allEx().get(id)?.n||id),sets:n,m:String(c.metaOf(id)?.m||'')}));
+  const muscles=new Map(); for(const [id,n] of sets){ const m=c.metaOf(id)?.m; if(m) muscles.set(m,(muscles.get(m)||0)+n); }
+  const topMuscle=[...muscles.entries()].sort((p,q)=>q[1]-p[1])[0]?.[0]||'';
+  const prs=gym.flatMap(l=>(l.prs||[]).map(p=>String(p))); const longRun=run.reduce((m,l)=>Math.max(m,+l.km||0),0), longBike=bike.reduce((m,l)=>Math.max(m,+l.km||0),0);
+  const months=kind==='year'?[...Array(12)].map((_,i)=>L.filter(l=>new Date(l.start).getMonth()===i).length):[];
+  const bestMonth=months.length?months.indexOf(Math.max(...months)):-1;
+  const days=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'], wd=[0,0,0,0,0,0,0]; for(const l of L) wd[new Date(l.start).getDay()]++;
+  const hrs=[0,0,0,0]; for(const l of L){ const h=new Date(l.start).getHours(); hrs[h<11?0:h<14?1:h<18?2:3]++; }
+  const moment=['le matin','le midi',"l'après-midi",'le soir'][hrs.indexOf(Math.max(...hrs))];
+  // plus longue série de semaines validées dans la période
+  const goal=+S.set.goal||1, W=7*864e5, mon=t=>{ const d=new Date(t); d.setHours(0,0,0,0); d.setDate(d.getDate()-(d.getDay()+6)%7); return +d; }, wc=new Map(); for(const l of L) wc.set(mon(l.start),(wc.get(mon(l.start))||0)+1);
+  let best=0,cur=0; for(let w=mon(+a); w<+z; w+=W){ if((wc.get(w)||0)>=goal){ cur++; best=Math.max(best,cur); } else cur=0; }
+  const actDays=new Set(L.map(l=>new Date(l.start).toDateString())).size;
+  const total=L.length, share=k=>total?(k/total):0;
+  const profile=!total?{t:'En préparation',e:'🌱',d:"Ta prochaine période sera la bonne."}:share(gym.length)>0.75?{t:'Bête de salle',e:'🦍',d:'La fonte, c\'est ton terrain de jeu.'}:share(run.length+bike.length)>0.75?{t:"Machine d'endurance",e:'🫀',d:'Les kilomètres ne te font pas peur.'}:best>=8?{t:'Régularité absolue',e:'🔥',d:'Semaine après semaine, tu ne lâches rien.'}:{t:'Couteau suisse',e:'🧰',d:'Muscu, course, vélo : tu touches à tout.'};
+  const label=kind==='year'?String(y):a.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+  return {kind,y,m:mo,label,total,gym:gym.length,run:run.length,bike:bike.length,hours,vol,kmR,kmB,elev,fav,topMuscle,prs:prs.slice(0,8),prCount:prs.length,longRun:Math.round(longRun*10)/10,longBike:Math.round(longBike),
+    months,bestMonth,bestMonthName:bestMonth>=0?new Date(y,bestMonth,1).toLocaleDateString('fr-FR',{month:'long'}):'',bestDay:total?days[wd.indexOf(Math.max(...wd))]:'',moment:total?moment:'',streak:best,actDays,profile}; }
+function recapsAvail(){ const now=new Date(), y=now.getFullYear(), m=now.getMonth(), d=now.getDate(), S=C().S(), first=S.log.length?Math.min(...S.log.map(l=>+l.start||Date.now())):Date.now(), out=[];
+  // l'année : du 1er décembre au 15 janvier
+  if(m===11) out.push({kind:'year',y,m:0,label:'Ton année '+y,hot:true}); else if(m===0&&d<=15) out.push({kind:'year',y:y-1,m:0,label:'Ton année '+(y-1),hot:true});
+  // les mois passés (12 derniers), le dernier mis en avant les 7 premiers jours
+  for(let i=1;i<=12;i++){ const t=new Date(y,m-i,1); if(+new Date(t.getFullYear(),t.getMonth()+1,1)<=first) break; out.push({kind:'month',y:t.getFullYear(),m:t.getMonth(),label:t.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),hot:i===1&&d<=7}); }
+  for(let yy=y-1; yy>=new Date(first).getFullYear(); yy--) if(!out.some(o=>o.kind==='year'&&o.y===yy)) out.push({kind:'year',y:yy,m:0,label:'Année '+yy,hot:false});
+  return out; }
 // exercices qui ont un GIF, une photo ou une vidéo
 async function sendMediaList(){ try{ await C().media.ready(); const ids=new Set();
   await C().media.tx(st=>{ const q=st.raw.index('ex').openKeyCursor(); q.onsuccess=()=>{ const cur=q.result; if(cur){ ids.add(String(cur.key)); cur.continue(); } }; },true);
@@ -348,7 +406,7 @@ function v3More(){
     last:+(S.log.filter(l=>l.sid===p.id).sort((a,b)=>b.start-a.start)[0]?.start||0)}));
   let nutri=null; try{ nutri=window.NUTRI?.full?.()||null; }catch(_){}
   const bw=(S.body.weights||[]).map(w=>({t:+w.t,kg:+w.kg})), meas=(S.body.meas||[]).map(m=>({t:+m.t,bras:+m.bras||0,taille:+m.taille||0,cuisses:+m.cuisses||0,poitrine:+m.poitrine||0}));
-  return {cal:days,perf,records:recs,settings,models,nutri,badges:window.V3_BADGES?.()||null,body:{weights:bw,meas,logs:logs.map(l=>+l.start),comp:(S.body.comp||[]).slice(-120).map(r=>({t:+r.t,fat:+r.fat||0,lean:+r.lean||0,bmi:+r.bmi||0}))}};
+  return {cal:days,perf,records:recs,settings,models,nutri,badges:window.V3_BADGES?.()||null,goals:goalsView(),recaps:recapsAvail(),body:{weights:bw,meas,logs:logs.map(l=>+l.start),comp:(S.body.comp||[]).slice(-120).map(r=>({t:+r.t,fat:+r.fat||0,lean:+r.lean||0,bmi:+r.bmi||0}))}};
 }
 async function sendPhotos(){
   try{ await C().media.ready(); const L=(await C().media.list('body')).sort((a,b)=>(a.t||a.k)-(b.t||b.k)); const out=[];
@@ -574,6 +632,9 @@ function command(m) {
         if(a==='adreset'){ await Y.post('/admin/reset',{u:String(m.u||''),pass:String(m.pass||'')}); return res(true,'Mot de passe de @'+String(m.u||'').toLowerCase()+' changé'); }
       }catch(e){ return res(false,String(e?.message||'Serveur injoignable')); }
     })(); return; }
+  if(m.op==='goaladd'){ goalAdd(m.g||{}); c.render(); sync(); return; }
+  if(m.op==='goaldel'){ S.set.goals=(S.set.goals||[]).filter(g=>String(g.id)!==String(m.value)); c.save(); c.render(); sync(); return; }
+  if(m.op==='recap'){ post('recap',recap(String(m.kind||'month'),+m.y||new Date().getFullYear(),+m.m||0)); return; }
   if(m.op==='medialist'){ sendMediaList(); return; }
   if(m.op==='exinfo'){ post('exinfo',exInfo(String(m.value))); return; }
   if(m.op==='setguide'){ S.guides ||= {}; const t=String(m.text||'').slice(0,500); if(t) S.guides[String(m.value)]=t; else delete S.guides[String(m.value)]; c.save(); post('exinfo',exInfo(String(m.value))); return; }

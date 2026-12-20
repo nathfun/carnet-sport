@@ -88,7 +88,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             Task { @MainActor in await HealthImport.shared.saveStrength(start: Date(timeIntervalSince1970: s / 1000), end: Date(timeIntervalSince1970: e / 1000), kg: kg) }
         case "backupchunk":
             V3Store.shared.receiveBackup(body)
-        case "analysis", "history", "nsearch", "route", "exo", "exinfo", "medialist", "acct", "calc", "coach", "coachprompt", "tplnew", "gendef", "genout", "genapplied", "restored", "acctres":
+        case "analysis", "history", "nsearch", "route", "exo", "exinfo", "medialist", "acct", "calc", "coach", "coachprompt", "tplnew", "gendef", "genout", "genapplied", "restored", "acctres", "recap":
             V3Store.shared.receiveJSON(type, body)
         case "screen":
             V3Store.shared.receive((body["screen"] as? [String:Any])?["v3"])

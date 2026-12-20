@@ -34,6 +34,8 @@ struct V3ProgressTab: View {
     // MARK: Journal
 
     @ViewBuilder var journal: some View {
+        V3RecapsRow(d: d)
+        V3GoalsSection(d: d)
         if let w = d.pv.week {
             V3Header("Cette semaine")
             HStack(spacing: 10) {

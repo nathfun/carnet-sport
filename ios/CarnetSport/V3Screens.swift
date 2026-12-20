@@ -240,6 +240,7 @@ struct V3Home: View {
             VStack(alignment: .leading, spacing: 22) {
                 V3Title(title: "Aujourd'hui", caption: dateText,
                         trailing: AnyView(V3RoundButton(symbol: "gearshape", size: 40) { push(.settings) }))
+                V3RecapBanner(d: d)
                 today
                 week
                 flame

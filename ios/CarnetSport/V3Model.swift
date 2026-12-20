@@ -144,6 +144,10 @@ struct V3: Decodable {
     var nutri: Nutri?
     var badges = Badges()
     var body = Body()
+    var goals: [Goal] = []
+    var recaps: [RecapRef] = []
+    struct Goal: Decodable, Identifiable, Equatable { let id, type, title, curTxt, tgtTxt, startTxt, ex: String; let cur, target, start, eta, created: Double; let pct: Int; let done: Bool }
+    struct RecapRef: Decodable, Identifiable, Hashable { let kind: String; let y, m: Int; let label: String; let hot: Bool; var id: String { "\(kind)-\(y)-\(m)" } }
 
     var user = User()
     var home = Home()
@@ -152,7 +156,7 @@ struct V3: Decodable {
     var me = Me()
     var workout: Workout?
 
-    enum CodingKeys: String, CodingKey { case user, home, templates, progress, me, workout, cal, perf, records, settings, models, nutri, badges, body, pv, lib }
+    enum CodingKeys: String, CodingKey { case user, home, templates, progress, me, workout, cal, perf, records, settings, models, nutri, badges, body, pv, lib, goals, recaps }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         user = (try? c.decode(User.self, forKey: .user)) ?? User()
@@ -171,6 +175,8 @@ struct V3: Decodable {
         body = (try? c.decode(Body.self, forKey: .body)) ?? Body()
         pv = (try? c.decode(PV.self, forKey: .pv)) ?? PV()
         lib = (try? c.decode([LibEx].self, forKey: .lib)) ?? []
+        goals = (try? c.decode([Goal].self, forKey: .goals)) ?? []
+        recaps = (try? c.decode([RecapRef].self, forKey: .recaps)) ?? []
     }
 }
 
@@ -205,6 +211,16 @@ final class V3Store: ObservableObject {
     struct AcctRes: Decodable, Equatable { let a: String; let ok: Bool; let msg: String; var text: String?; var url: String?; var users: [AdUser]?; var n: Int?
     }
     @Published var acctRes: AcctRes?
+    struct RecapFav: Decodable, Hashable { let n: String; let sets: Int; let m: String }
+    struct RecapProfile: Decodable, Hashable { let t, e, d: String }
+    struct Recap: Decodable, Equatable {
+        let kind, label: String; let y, m: Int
+        let total, gym, run, bike, hours, prCount, streak, actDays, bestMonth: Int
+        let vol, kmR, kmB, elev, longRun, longBike: Double
+        let fav: [RecapFav]; let topMuscle, bestMonthName, bestDay, moment: String; let prs: [String]; let months: [Int]; let profile: RecapProfile
+        static func == (a: Recap, b: Recap) -> Bool { a.kind == b.kind && a.y == b.y && a.m == b.m && a.total == b.total }
+    }
+    @Published var recap: Recap?
     struct GenDef: Decodable { let sports: [String]; let goal: String; let ref: Bool; let first: Double }
     struct GenEx: Decodable, Hashable { let n: String; let sets: Int; let reps: String; let rest: Int }
     struct GenSess: Decodable, Hashable { let name, sub: String; let day: Int; let ex: [GenEx] }
@@ -267,6 +283,7 @@ final class V3Store: ObservableObject {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
         switch type {
         case "analysis": if let a = try? JSONDecoder().decode(Analysis.self, from: data) { analysis[a.id] = a }
+        case "recap": recap = try? JSONDecoder().decode(Recap.self, from: data)
         case "acctres": if var r = try? JSONDecoder().decode(AcctRes.self, from: data) { r.n = (acctRes?.n ?? 0) + 1; acctRes = r }
         case "tplnew": newTpl = body["id"] as? String
         case "gendef": if let g = try? JSONDecoder().decode(GenDef.self, from: data) { genDef = g }
