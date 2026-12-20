@@ -75,8 +75,8 @@ struct Connections: View {
     let backdrop: LinearGradient
     @Environment(\.dismiss) var dismiss
     @ObservedObject var model = PhoneUI.shared
-    @AppStorage("healthGPS") var gps=false
     @AppStorage("healthAuto") var automatic=false
+    @AppStorage("healthWrite") var write=true
     @AppStorage("waterRemind") var water=false
     @AppStorage("photoWeeks") var weeks=0
     @State private var playlists:[MPMediaPlaylist]=[]
@@ -95,12 +95,12 @@ struct Connections: View {
                     Text(v3 ? "Coupe-la seulement en cas de souci : l'app repasse sur la version web, avec les mêmes données." : "Version web de secours. Réactive l'interface native pour retrouver l'app complète.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
-                    Toggle("Inclure le tracé GPS",isOn:$gps)
-                    Toggle("Actualiser à l’ouverture",isOn:$automatic)
-                    Button("Autoriser et importer les 30 derniers jours") { Task { await HealthImport.shared.sync(request:true) } }
+                    Button("Autoriser Apple Santé") { Task { await HealthImport.shared.sync(request:true) } }
+                    Toggle("Lire mes pesées (Renpho, balances…)",isOn:$automatic)
+                    Toggle("Enregistrer mes séances de muscu",isOn:$write)
                     if !model.notice.isEmpty { Text(model.notice).font(.footnote) }
                 } header: { Text("Apple Santé") } footer: {
-                    Text("Course, vélo, fréquence cardiaque et poids. Les données importées peuvent être synchronisées avec ton compte Carnet si tu le connectes. Les sorties Garmin doivent déjà être présentes dans Santé. Relance l’autorisation après avoir activé le GPS.")
+                    Text("L'app lit ton poids, ta masse grasse, ta masse maigre et ton IMC (par exemple ceux de ta balance Renpho), et ajoute tes séances de muscu à tes anneaux quand ta montre ne l'a pas fait. Les courses et sorties vélo viennent de Strava : rien n'est importé de Santé, donc pas de doublons.")
                 }
                 Section("Calendrier · 14 jours") {
                     Button("Ajouter les séances à venir") { Task { await calendar() } }

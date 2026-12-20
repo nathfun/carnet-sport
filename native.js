@@ -335,7 +335,7 @@ function v3More(){
     last:+(S.log.filter(l=>l.sid===p.id).sort((a,b)=>b.start-a.start)[0]?.start||0)}));
   let nutri=null; try{ nutri=window.NUTRI?.full?.()||null; }catch(_){}
   const bw=(S.body.weights||[]).map(w=>({t:+w.t,kg:+w.kg})), meas=(S.body.meas||[]).map(m=>({t:+m.t,bras:+m.bras||0,taille:+m.taille||0,cuisses:+m.cuisses||0,poitrine:+m.poitrine||0}));
-  return {cal:days,perf,records:recs,settings,models,nutri,badges:window.V3_BADGES?.()||null,body:{weights:bw,meas,logs:logs.map(l=>+l.start)}};
+  return {cal:days,perf,records:recs,settings,models,nutri,badges:window.V3_BADGES?.()||null,body:{weights:bw,meas,logs:logs.map(l=>+l.start),comp:(S.body.comp||[]).slice(-120).map(r=>({t:+r.t,fat:+r.fat||0,lean:+r.lean||0,bmi:+r.bmi||0}))}};
 }
 async function sendPhotos(){
   try{ await C().media.ready(); const L=(await C().media.list('body')).sort((a,b)=>(a.t||a.k)-(b.t||b.k)); const out=[];
@@ -621,7 +621,8 @@ document.addEventListener('click',ev=>{
   if (ev.target.closest('[data-view]')) { classic=false; queueMicrotask(refreshScreen); }
 });
 
-async function health({entries,weights,owner}) {
+window.__onSaved = e => { if(e && (e.ex||[]).length && e.start) post('workoutSaved',{start:+e.start,end:+(e.end||Date.now()),kg:+(C().body().w||70)}); };
+async function health({entries=[],weights=[],comp=[],owner}) {
   const c=C(), S=c.S();
   if (String(S._owner||'')!==owner || window.AUTH?.gate()) return;
   let added=0, measured=0, failed=0;
@@ -666,15 +667,18 @@ async function health({entries,weights,owner}) {
     for (const w of weights) if(w.kg>0 && !ws.some(x=>Math.abs(x.t-w.t)<1000)) {
       ws.push({t:w.t,kg:Math.round(w.kg*100)/100,health:true}); measured++;
     }
+    const cs=S.body.comp ||= []; let comped=0;
+    for (const r of comp) if(r.fat>0 && !cs.some(x=>Math.abs(x.t-r.t)<1000)) { cs.push({t:r.t,fat:+r.fat,lean:+r.lean||0,bmi:+r.bmi||0,kg:+r.kg||0}); comped++; }
+    if(comped){ cs.sort((a,b)=>a.t-b.t); measured+=0; }
     if(measured && ws.some(w=>w.health)) {
       for(let i=ws.length-1;i>=0;i--) if(ws[i].initial) ws.splice(i,1);
     }
-    if(added||measured) {
+    if(added||measured||comped) {
       ws.sort((a,b)=>a.t-b.t); S.log.sort((a,b)=>a.start-b.start);
       if(!c.save()) throw Error('Espace de stockage insuffisant');
       if(!S.draft) c.render();
     }
-    post('importResult',{message:added+' sortie(s) et '+measured+' pesée(s) ajoutées.'+(failed?' Certains tracés n’ont pas pu être enregistrés.':'')});
+    post('importResult',{message:measured+' pesée(s)'+(comped?' et '+comped+' mesure(s) de composition':'')+' ajoutée(s).'+(failed?' Certains tracés n’ont pas pu être enregistrés.':'')});
   } catch(e) { post('importResult',{message:'Import interrompu. '+e.message}); }
 }
 

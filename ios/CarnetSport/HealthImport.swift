@@ -1,84 +1,87 @@
 import Foundation
 import HealthKit
-import CoreLocation
+import WatchConnectivity
 
+/// Apple Santé, dans les deux sens, sans doublons avec Strava :
+/// - on lit seulement le corps (poids, masse grasse, masse maigre, IMC), par exemple envoyés par la balance Renpho ;
+/// - on écrit les séances de muscu (quand la montre ne l'a pas déjà fait).
+/// Les courses et sorties vélo viennent de Strava : rien n'est importé depuis Santé.
 @MainActor
 final class HealthImport {
     static let shared = HealthImport()
     private let store = HKHealthStore()
     private var running = false
     private let mass = HKQuantityType(.bodyMass)
-    private let heart = HKQuantityType(.heartRate)
-    private let route = HKSeriesType.workoutRoute()
-    private let workouts = HKObjectType.workoutType()
+    private let fat = HKQuantityType(.bodyFatPercentage)
+    private let lean = HKQuantityType(.leanBodyMass)
+    private let bmi = HKQuantityType(.bodyMassIndex)
+    private let energy = HKQuantityType(.activeEnergyBurned)
 
-    private func samples<T:HKSample>(_ type:HKSampleType, _ predicate:NSPredicate, limit:Int=HKObjectQueryNoLimit) async throws -> [T] {
-        try await withCheckedThrowingContinuation { continuation in
-            let sort = NSSortDescriptor(key:HKSampleSortIdentifierStartDate,ascending:false)
-            store.execute(HKSampleQuery(sampleType:type,predicate:predicate,limit:limit,sortDescriptors:[sort]) { _,items,error in
-                if let error { continuation.resume(throwing:error) }
-                else { continuation.resume(returning:items as? [T] ?? []) }
+    private func samples(_ type: HKSampleType, _ predicate: NSPredicate) async throws -> [HKQuantitySample] {
+        try await withCheckedThrowingContinuation { c in
+            let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)
+            store.execute(HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, items, error in
+                if let error { c.resume(throwing: error) } else { c.resume(returning: items as? [HKQuantitySample] ?? []) }
             })
         }
     }
 
-    private func locations(_ track:HKWorkoutRoute) async throws -> [CLLocation] {
-        try await withCheckedThrowingContinuation { continuation in
-            var points = [CLLocation]()
-            store.execute(HKWorkoutRouteQuery(route:track) { _,chunk,done,error in
-                if let error { continuation.resume(throwing:error); return }
-                points.append(contentsOf:chunk ?? [])
-                if done { continuation.resume(returning:points) }
-            })
-        }
+    /// Demande l'accès (lecture du corps, écriture des séances).
+    func authorize() async throws {
+        try await store.requestAuthorization(toShare: [HKObjectType.workoutType(), energy], read: [mass, fat, lean, bmi])
+        UserDefaults.standard.set(true, forKey: "healthAuto")
     }
 
-    func sync(request:Bool) async {
-        let ui=PhoneUI.shared
-        guard !running,HKHealthStore.isHealthDataAvailable(),let owner=ui.session.owner else { return }
-        let prefs=UserDefaults.standard
-        if !request && (prefs.string(forKey:"healthOwner") != owner || !prefs.bool(forKey:"healthAuto")) { return }
-        running=true
-        defer { running=false }
-        ui.notice="Lecture de Santé…"
-        let gps=prefs.bool(forKey:"healthGPS")
+    func sync(request: Bool) async {
+        let ui = PhoneUI.shared
+        guard !running, HKHealthStore.isHealthDataAvailable(), let owner = ui.session.owner else { return }
+        let prefs = UserDefaults.standard
+        if !request && (prefs.string(forKey: "healthOwner") != owner || !prefs.bool(forKey: "healthAuto")) { return }
+        running = true
+        defer { running = false }
+        if request { ui.notice = "Lecture de Santé…" }
         do {
-            if request {
-                var types:Set<HKObjectType>=[workouts,mass,heart,HKQuantityType(.distanceWalkingRunning),HKQuantityType(.distanceCycling),HKQuantityType(.activeEnergyBurned)]
-                if gps { types.insert(route) }
-                try await store.requestAuthorization(toShare:[],read:types)
-                prefs.set(owner,forKey:"healthOwner")
-            }
-            let start=Calendar.current.date(byAdding:.day,value:-30,to:Date())!
-            let period=HKQuery.predicateForSamples(withStart:start,end:Date(),options:.strictStartDate)
-            let weights:[HKQuantitySample]=try await samples(mass,period)
-            let rows=weights.map { ["t":$0.startDate.timeIntervalSince1970*1000,"kg":$0.quantity.doubleValue(for:.gramUnit(with:.kilo))] }
-            let list:[HKWorkout]=try await samples(workouts,period)
-            var entries=[[String:Any]]()
-            for w in list where w.workoutActivityType == .running || w.workoutActivityType == .cycling {
-                let run=w.workoutActivityType == .running
-                let dist=w.statistics(for:HKQuantityType(run ? .distanceWalkingRunning : .distanceCycling))?.sumQuantity()?.doubleValue(for:.meter()) ?? 0
-                let cal=w.statistics(for:HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for:.kilocalorie()) ?? 0
-                let elev=(w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for:.meter()) ?? 0
-                let interval=HKQuery.predicateForSamples(withStart:w.startDate,end:w.endDate,options:.strictStartDate)
-                let hr:[HKQuantitySample]=(try? await samples(heart,interval)) ?? []
-                let beats=hr.reversed().map { [$0.startDate.timeIntervalSince1970*1000,$0.quantity.doubleValue(for:HKUnit.count().unitDivided(by:.minute()))] }
-                var coords=[[Double]]()
-                if gps {
-                    let tracks:[HKWorkoutRoute]=(try? await samples(route,HKQuery.predicateForObjects(from:w))) ?? []
-                    for track in tracks {
-                        let pts=(try? await locations(track)) ?? []
-                        let step=max(1,pts.count/3000)
-                        for i in stride(from:0,to:pts.count,by:step) {
-                            let p=pts[i]
-                            coords.append([p.timestamp.timeIntervalSince1970*1000,p.coordinate.latitude,p.coordinate.longitude,p.altitude])
-                        }
-                    }
-                }
-                entries.append(["id":"imp_hk_"+w.uuid.uuidString,"kind":run ? "run":"bike","start":w.startDate.timeIntervalSince1970*1000,"end":w.endDate.timeIntervalSince1970*1000,"sec":w.duration,"dist":dist,"cal":cal,"elev":elev,"beats":beats,"coords":coords])
+            if request { try await authorize(); prefs.set(owner, forKey: "healthOwner") }
+            let start = Calendar.current.date(byAdding: .day, value: request ? -365 : -60, to: Date())!
+            let period = HKQuery.predicateForSamples(withStart: start, end: Date(), options: .strictStartDate)
+            let kg = (try? await samples(mass, period)) ?? []
+            let fats = (try? await samples(fat, period)) ?? []
+            let leans = (try? await samples(lean, period)) ?? []
+            let bmis = (try? await samples(bmi, period)) ?? []
+            func near(_ list: [HKQuantitySample], _ d: Date) -> HKQuantitySample? { list.first { abs($0.startDate.timeIntervalSince(d)) < 180 } }
+            let ms: (Date) -> Double = { $0.timeIntervalSince1970 * 1000 }
+            let weights = kg.map { ["t": ms($0.startDate), "kg": $0.quantity.doubleValue(for: .gramUnit(with: .kilo)), "src": $0.sourceRevision.source.name] as [String: Any] }
+            // une ligne de composition par pesée (Renpho écrit tout à la même seconde)
+            var comp = [[String: Any]]()
+            for f in fats {
+                var row: [String: Any] = ["t": ms(f.startDate), "fat": (f.quantity.doubleValue(for: .percent()) * 1000).rounded() / 10]
+                if let l = near(leans, f.startDate) { row["lean"] = (l.quantity.doubleValue(for: .gramUnit(with: .kilo)) * 10).rounded() / 10 }
+                if let b = near(bmis, f.startDate) { row["bmi"] = (b.quantity.doubleValue(for: .count()) * 10).rounded() / 10 }
+                if let w = near(kg, f.startDate) { row["kg"] = w.quantity.doubleValue(for: .gramUnit(with: .kilo)) }
+                comp.append(row)
             }
             guard ui.session.owner == owner else { return }
-            NativeBridge.shared.invoke("health",["owner":owner,"weights":rows,"entries":entries])
-        } catch { ui.notice=error.localizedDescription }
+            NativeBridge.shared.invoke("health", ["owner": owner, "weights": weights, "comp": comp, "entries": [] as [Any]])
+            if request { ui.notice = "\(weights.count) pesée(s) lue(s) dans Santé." }
+        } catch { ui.notice = error.localizedDescription }
+    }
+
+    /// Enregistre une séance de muscu dans Santé (anneaux d'activité), sauf si la montre l'a déjà fait.
+    func saveStrength(start: Date, end: Date, kg: Double) async {
+        let prefs = UserDefaults.standard
+        guard HKHealthStore.isHealthDataAvailable(), prefs.object(forKey: "healthWrite") == nil || prefs.bool(forKey: "healthWrite"),
+              store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized, end > start else { return }
+        if WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isWatchAppInstalled, prefs.bool(forKey: "watchUsed") { return }
+        let hours = end.timeIntervalSince(start) / 3600
+        let kcal = 5.0 * max(40, kg) * hours   // musculation modérée : environ 5 MET
+        let c = HKWorkoutConfiguration(); c.activityType = .traditionalStrengthTraining; c.locationType = .indoor
+        let b = HKWorkoutBuilder(healthStore: store, configuration: c, device: .local())
+        do {
+            try await b.beginCollection(at: start)
+            let q = HKQuantitySample(type: energy, quantity: HKQuantity(unit: .kilocalorie(), doubleValue: kcal), start: start, end: end)
+            try await b.addSamples([q])
+            try await b.endCollection(at: end)
+            _ = try await b.finishWorkout()
+        } catch {}
     }
 }

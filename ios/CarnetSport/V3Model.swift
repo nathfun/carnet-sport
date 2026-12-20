@@ -110,7 +110,8 @@ struct V3: Decodable {
             t = g(.t); bras = g(.bras); taille = g(.taille); cuisses = g(.cuisses); poitrine = g(.poitrine)
         }
     }
-    struct Body: Decodable { var weights: [Weight] = []; var meas: [Meas] = []; var logs: [Double] = [] }
+    struct Comp: Decodable { let t, fat, lean, bmi: Double }
+    struct Body: Decodable { var weights: [Weight] = []; var meas: [Meas] = []; var logs: [Double] = []; var comp: [Comp]? }
     struct PVTile: Decodable { let l, v, s: String }
     struct PVChart: Decodable { let t: String; let v: [Double]; let x: [String]; let f, n: String; var goal: Double?; var inv: Bool? }
     struct PVRec: Decodable { let e, l, v, s: String }

@@ -467,7 +467,7 @@ function finish() {
   const previous = S.log.filter(l=>l.sid && l.sid===entry.sid && l.start<entry.start).at(-1);
   const change = previous ? Math.round(entry.vol-previous.vol) : 0;
   const before = streak().n;
-  S.log.push(entry); S.draft = null; refreshRec();
+  S.log.push(entry); S.draft = null; refreshRec(); try { window.__onSaved?.(entry); } catch (_) { }
   const coach=window.PROG?.review(entry)||[];
   const recovery=window.PROG?.recovery()||[];
   const chal = window.challengeCheck ? window.challengeCheck() : null; const fresh = checkBadges(); save(); releaseWake();

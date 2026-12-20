@@ -712,6 +712,7 @@ struct V3Me: View {
                 }
                 weight
                 V3BodySection(d: d)
+                V3CompCard(d: d)
                 V3Group {
                     Button { push(.succes) } label: { V3Row(leading: Text("🏅").font(.system(size: 22)).frame(width: 34), title: "Succès", subtitle: "Ceux gagnés et ceux à débloquer") }.buttonStyle(V3PressStyle())
                     V3Divider(inset: 62)

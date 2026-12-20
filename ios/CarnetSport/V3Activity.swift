@@ -527,3 +527,50 @@ struct V3MeasureEditor: View {
         }
     }
 }
+
+// MARK: - Composition du corps (balance connectée via Apple Santé)
+
+struct V3CompCard: View {
+    let d: V3
+    @ObservedObject var ui = PhoneUI.shared
+    var body: some View {
+        let c = (d.body.comp ?? []).sorted { $0.t < $1.t }
+        VStack(alignment: .leading, spacing: 8) {
+            V3Header("Composition")
+            if let last = c.last {
+                let first = c.first { $0.t > last.t - 90 * 864e5 } ?? c[0]
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        cell("Masse grasse", Fmt.num(last.fat) + " %", last.fat - first.fat, unit: " pt", goodDown: true)
+                        if last.lean > 0 { cell("Masse maigre", Fmt.num(last.lean) + " kg", last.lean - first.lean, unit: " kg", goodDown: false) }
+                        if last.bmi > 0 { cell("IMC", Fmt.num(last.bmi), 0, unit: "", goodDown: true) }
+                    }
+                    if c.count > 1 { V3Spark(values: c.suffix(30).map(\.fat)).frame(height: 54) }
+                    Text("Dernière mesure le \(Fmt.shortDate(last.t)) · écarts sur 3 mois · depuis ta balance, via Apple Santé").font(.caption2).foregroundStyle(.secondary)
+                }.padding(16).v3Card()
+            } else {
+                Button { ui.openSettings = true } label: {
+                    HStack(spacing: 12) {
+                        Text("⚖️").font(.system(size: 26))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Relie ta balance").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
+                            Text("Masse grasse et masse maigre de Renpho, via Apple Santé").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }.padding(16).v3Card()
+                }.buttonStyle(V3PressStyle())
+            }
+        }
+    }
+    func cell(_ t: String, _ v: String, _ delta: Double, unit: String, goodDown: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(v).v3Rounded(20, .bold).lineLimit(1).minimumScaleFactor(0.7)
+            if abs(delta) >= 0.05 {
+                Text("\(delta > 0 ? "+" : "−")\(Fmt.num(abs(delta)))\(unit)").font(.caption2.weight(.bold))
+                    .foregroundStyle((delta < 0) == goodDown ? V3C.green : .orange)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
