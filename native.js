@@ -325,11 +325,10 @@ function recap(kind,y,mo){ const c=C(), S=c.S(), all=S.log.filter(l=>!l.hide||l.
   return {kind,y,m:mo,label,total,gym:gym.length,run:run.length,bike:bike.length,hours,vol,kmR,kmB,elev,fav,topMuscle,prs:prs.slice(0,8),prCount:prs.length,longRun:Math.round(longRun*10)/10,longBike:Math.round(longBike),
     months,bestMonth,bestMonthName:bestMonth>=0?new Date(y,bestMonth,1).toLocaleDateString('fr-FR',{month:'long'}):'',bestDay:total?days[wd.indexOf(Math.max(...wd))]:'',moment:total?moment:'',streak:best,actDays,profile}; }
 function recapsAvail(){ const now=new Date(), y=now.getFullYear(), m=now.getMonth(), d=now.getDate(), S=C().S(), first=S.log.length?Math.min(...S.log.map(l=>+l.start||Date.now())):Date.now(), out=[];
-  // l'année : du 1er décembre au 15 janvier
+  // l'année : seulement du 1er décembre au 15 janvier
   if(m===11) out.push({kind:'year',y,m:0,label:'Ton année '+y,hot:true}); else if(m===0&&d<=15) out.push({kind:'year',y:y-1,m:0,label:'Ton année '+(y-1),hot:true});
-  // les mois passés (12 derniers), le dernier mis en avant les 7 premiers jours
-  for(let i=1;i<=12;i++){ const t=new Date(y,m-i,1); if(+new Date(t.getFullYear(),t.getMonth()+1,1)<=first) break; out.push({kind:'month',y:t.getFullYear(),m:t.getMonth(),label:t.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),hot:i===1&&d<=7}); }
-  for(let yy=y-1; yy>=new Date(first).getFullYear(); yy--) if(!out.some(o=>o.kind==='year'&&o.y===yy)) out.push({kind:'year',y:yy,m:0,label:'Année '+yy,hot:false});
+  // le mois précédent, mis en avant les 7 premiers jours
+  const t=new Date(y,m-1,1); if(+new Date(y,m,1)>first) out.push({kind:'month',y:t.getFullYear(),m:t.getMonth(),label:t.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),hot:d<=7});
   return out; }
 // exercices qui ont un GIF, une photo ou une vidéo
 async function sendMediaList(){ try{ await C().media.ready(); const ids=new Set();
@@ -428,7 +427,7 @@ function refreshScreen() {
   const screen=dashboard(), key=JSON.stringify(screen);
   const slot=screen.agenda[0];
   { const v=screen.v3, h=v?.home, tp=(h?.todayPlans||[]).find(p=>!p.done), pl=h?.planned, done=h?.done?.[0];
-    brief={next:slot?.name||'Mes séances',at:slot?.at,flame:screen.flame,volume:screen.volume,
+    brief={next:slot?.name||'Mes séances',at:slot?.at,flame:+(h?.flame??screen.flame)||0,volume:screen.volume,
       kind:done?done.kind:(pl?'gym':(tp?.kind||'')),today:done?String(done.name):(pl?String(pl.name):(tp?String(tp.name):'')),
       sub:done?'Fait ✓':(pl?`${pl.count} exercices · ${pl.minutes} min`:(tp?(tp.moment||'Prévu'):'Jour de repos')),state:done?'done':(pl||tp?'todo':'rest'),
       week:(h?.week||[]).map(Number),sessions:+(h?.sessions||0),goal:+(h?.goal||0),sid:pl?String(pl.id||''):''}; }

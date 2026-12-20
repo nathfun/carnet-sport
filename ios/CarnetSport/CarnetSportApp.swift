@@ -1,5 +1,6 @@
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 @main
 struct CarnetSportApp: App {
@@ -17,6 +18,7 @@ struct CarnetSportApp: App {
         }
         .onChange(of: phase) { _, p in
             if p == .active { NativeBridge.shared.flush(); Task { await HealthImport.shared.sync(request:false) } }
+            if p == .background { WidgetCenter.shared.reloadAllTimelines() }
         }
     }
 }

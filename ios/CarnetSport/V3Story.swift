@@ -186,8 +186,10 @@ struct V3RecapBanner: View {
                 }
             }
             .buttonStyle(V3PressStyle())
-            .fullScreenCover(item: $open) { V3Story(ref: $0) }
         }
+        // la story reste ouverte même si la bannière disparaît ensuite
+        Color.clear.frame(height: 0)
+            .fullScreenCover(item: $open, onDismiss: { if let r = d.recaps.first(where: { $0.hot }) { withAnimation { seen = r.id } } }) { V3Story(ref: $0) }
     }
 }
 
@@ -265,7 +267,7 @@ struct V3Story: View {
         }
         .preferredColorScheme(.dark)
         .statusBarHidden()
-        .onAppear { ui.command("recap", "", extra: ["kind": ref.kind, "y": ref.y, "m": ref.m]); UserDefaults.standard.set(ref.id, forKey: "recapSeen") }
+        .onAppear { ui.command("recap", "", extra: ["kind": ref.kind, "y": ref.y, "m": ref.m]) }
     }
 
     func go(_ step: Int, _ count: Int) {
