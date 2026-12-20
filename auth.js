@@ -47,8 +47,8 @@ function authHtml() {
     <p class="tiny">Une copie de tes données d'avant reste sur le serveur, au cas où.</p>
     <button class="link" data-au="mode" data-v="login">J'ai déjà créé mon compte sur un autre appareil</button></div></div>`;
   if (m === 'register') return `<div class="au">${head}<div class="au-card"><h1>Créer mon compte</h1>
-    ${inviter ? `<p class="small">Invité par <b>${esc(inviter)}</b> 👋</p>` : invite ? '' : '<p class="small">Pour créer un compte, il te faut un <b>lien d\'invitation</b> envoyé par un ami qui a déjà l\'app.</p>'}${msg}
-    ${invite ? `<label>Prénom<input id="au-name" autocomplete="given-name"></label>
+    ${inviter ? `<p class="small">Invité par <b>${esc(inviter)}</b> 👋</p>` : ''}${msg}
+    ${true ? `<label>Prénom<input id="au-name" autocomplete="given-name"></label>
     <label>Pseudo (pour te connecter, sans espace)<input id="au-u" autocapitalize="off" autocomplete="username" placeholder="ex. sophie.b"></label>
     <label>Mot de passe (6 caractères minimum)<input id="au-p" type="password" autocomplete="new-password"></label>
     <label>Confirme le mot de passe<input id="au-p2" type="password" autocomplete="new-password"></label>

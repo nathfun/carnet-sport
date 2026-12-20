@@ -284,11 +284,16 @@ export default {
       return json(req, { token: await newSession(env, r.user.u), user: pub(r.user), media: n });
     }
     if (p === '/auth/register' && req.method === 'POST') {
+      /* Inscription libre (V2) ; un lien d'invitation reste possible pour relier à l'ami qui invite. */
       const code = String(body.invite || ''), inv = /^[a-z0-9]{6,20}$/.test(code) ? await env.KV.get('inv:' + code, 'json') : null;
-      if (!inv || inv.uses <= 0) return json(req, { error: "Lien d'invitation invalide ou expiré. Demande-en un nouveau." }, 403);
+      const ip = req.headers.get('CF-Connecting-IP') || 'x', rk = 'rr:' + ip, n = +(await env.KV.get(rk)) || 0;
+      if (n >= 5) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
       const r = await createUser(env, body); if (r.error) return json(req, r, 400);
-      inv.uses--; await env.KV.put('inv:' + code, JSON.stringify(inv), { expirationTtl: Math.max(60, Math.round((inv.exp - Date.now()) / 1000)) });
-      await env.KV.put('u:' + r.user.u, JSON.stringify({ ...r.user, by: inv.by }));
+      await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
+      if (inv && inv.uses > 0) {
+        inv.uses--; await env.KV.put('inv:' + code, JSON.stringify(inv), { expirationTtl: Math.max(60, Math.round((inv.exp - Date.now()) / 1000)) });
+        await env.KV.put('u:' + r.user.u, JSON.stringify({ ...r.user, by: inv.by }));
+      }
       return json(req, { token: await newSession(env, r.user.u), user: pub(r.user) });
     }
     if (p === '/auth/login' && req.method === 'POST') {
