@@ -767,6 +767,8 @@ addEventListener('online', () => view === 'coach' && render()); addEventListener
 
 /* ---------- hors ligne ---------- */
 if ('serviceWorker' in navigator) {
+  // Nouvelle version installée : on recharge tout de suite si l'app vient de s'ouvrir et qu'aucune séance n'est en cours.
+  { let done = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (done || S.draft || performance.now() > 25000) return; done = true; location.reload(); }); }
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { window.__reg = r; r.update().catch(() => { }); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => { }); }); }).catch(() => { });
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; if (!S.draft) location.reload(); else toast("Nouvelle version prête : elle s'appliquera à la prochaine ouverture"); });

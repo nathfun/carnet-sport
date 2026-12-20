@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import HealthKit
+import Network
 
 /// Fait le lien entre l'app web (native.js) et l'iPhone : notifications, Live Activity, montre.
 final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
@@ -52,9 +53,11 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }   // Safari → Développement → ton iPhone
         #endif
+        // Interface native : connexion, etc. (dans les deux apps)
+        ucc.addUserScript(WKUserScript(source: "document.addEventListener('DOMContentLoaded',()=>document.documentElement.classList.add('swift-tabs'));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         #if CARNET_TEST
         ucc.addScriptMessageHandler(CarnetAPI(), contentWorld: .page, name: "carnetAPI")
-        ucc.addUserScript(WKUserScript(source: "document.addEventListener('DOMContentLoaded',()=>document.documentElement.classList.add('swift-tabs')); if(location.protocol==='file:' && !localStorage.getItem('carnet-sync')) localStorage.setItem('carnet-sync',JSON.stringify({local:true}));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.addUserScript(WKUserScript(source: "if(location.protocol==='file:' && !localStorage.getItem('carnet-sync')) localStorage.setItem('carnet-sync',JSON.stringify({local:true}));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.loadFileURL(Self.appURL, allowingReadAccessTo: Self.appURL.deletingLastPathComponent())
         #else
         webView.load(URLRequest(url: Self.appURL))
@@ -216,6 +219,24 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     // Recharge si le processus web a été tué par iOS (mémoire)
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { pageReady = false; webView.reload() }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) { pageReady = false }
+    /// Première ouverture sans réseau (pas encore de copie sur le téléphone) : écran natif « hors ligne », nouvel essai dès que le réseau revient.
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loadFailed() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { if (error as NSError).code != NSURLErrorCancelled && !pageReady { loadFailed() } }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { if PhoneUI.shared.loadFailed { PhoneUI.shared.loadFailed = false } }
+    private func loadFailed() {
+        guard (webView.url == nil || webView.url?.host == Self.appURL.host) else { return }
+        PhoneUI.shared.loadFailed = true
+        if monitor == nil {
+            let m = NWPathMonitor(); monitor = m
+            m.pathUpdateHandler = { [weak self] p in
+                guard p.status == .satisfied else { return }
+                DispatchQueue.main.async { if PhoneUI.shared.loadFailed { self?.retry() } }
+            }
+            m.start(queue: .global(qos: .utility))
+        }
+    }
+    func retry() { webView.load(URLRequest(url: Self.appURL)) }
+    private var monitor: NWPathMonitor?
 
     // window.open / confirm / alert
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,

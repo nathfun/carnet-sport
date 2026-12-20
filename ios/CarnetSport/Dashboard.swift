@@ -60,6 +60,7 @@ final class PhoneUI: ObservableObject {
     @Published var session = WorkoutState.idle
     @Published var notice = ""
     @Published var openSettings=false
+    @Published var loadFailed=false
     var launchPending = false
 
     func command(_ op: String, _ value: String = "", extra: [String:Any] = [:]) {
@@ -94,6 +95,7 @@ struct PhoneRoot: View {
             WebContainer().ignoresSafeArea()
             if let l = model.dashboard?.login { V3Auth(status: l).transition(.opacity) }
             else if useV3 { V3Layer() }
+            if model.loadFailed && store.data == nil { V3Offline().transition(.opacity) }
         }
         .overlay {
             if splash {
@@ -116,5 +118,24 @@ struct SplashView: View {
             Image("LaunchLogo").scaleEffect(beat ? 1.06 : 1)
                 .animation(.easeInOut(duration:0.45).repeatForever(autoreverses:true),value:beat)
         }.ignoresSafeArea().onAppear { beat=true }
+    }
+}
+
+
+/// Tout premier lancement sans réseau : rien n'est encore copié sur le téléphone.
+struct V3Offline: View {
+    var body: some View {
+        ZStack {
+            V3Background()
+            VStack(spacing: 18) {
+                Image(systemName: "wifi.slash").font(.system(size: 46, weight: .semibold)).foregroundStyle(V3C.accent)
+                Text("Pas de réseau").font(.system(size: 28, weight: .heavy))
+                Text("Au tout premier lancement, l'app a besoin d'internet une fois pour se copier sur ton iPhone. Ensuite, elle marche partout, même sans réseau.")
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); NativeBridge.shared.retry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
+                    .buttonStyle(V3PrimaryStyle(height: 50)).frame(maxWidth: 260)
+                Text("Je réessaie tout seul dès que le réseau revient.").font(.caption).foregroundStyle(.secondary)
+            }.padding(32).foregroundStyle(V3C.ink)
+        }.preferredColorScheme(V3C.scheme)
     }
 }
