@@ -118,7 +118,6 @@ struct Connections: View {
                         Button(p.name ?? "Playlist") { player.setQueue(with:p); player.play() }
                     }
                     HStack { Button("Lecture"){player.play()}; Spacer(); Button("Pause"){player.pause()} }.buttonStyle(.borderless)
-                    Link("Ouvrir Spotify",destination:URL(string:"https://open.spotify.com/")!)
                 }
                 Section("Rappels privés") {
                     Toggle("Hydratation à 15 h",isOn:$water).onChange(of:water){ _,v in reminder("water",v ? 1:0,"Pense à boire un peu d’eau.") }

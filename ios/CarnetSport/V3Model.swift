@@ -93,7 +93,8 @@ struct V3: Decodable {
     struct GymPerf: Decodable { var count = 0; var tons: Double = 0; var records = 0; var avg = 0; var weeks: [Double] = []; var months: [Month] = []; var e1: [Rec] = []; var ex: [ExPerf] = [] }
     struct CardioPerf: Decodable { var count = 0; var km: Double = 0; var longest: Double = 0; var pace: Double? = 0; var weeks: [Double] = [] }
     struct Perf: Decodable { var gym = GymPerf(); var run = CardioPerf(); var bike = CardioPerf() }
-    struct Settings: Decodable { var sports = ""; var pace = ""; var fcmax = 0; var ftp = 0; var perWeek = 1; var exRest = 90; var theme = ""; var objective = "" }
+    struct Settings: Decodable { var sports = ""; var pace = ""; var fcmax = 0; var ftp = 0; var perWeek = 1; var exRest = 90; var theme = ""; var objective = ""; var rem: Rem? }
+    struct Rem: Codable, Equatable { var before = true, eve = false, flame = true, idle = true, weigh = false }
     struct MEx: Decodable, Identifiable { let id, n: String; let sets: Int; let reps: String; let rest: Int; let ss: Bool; let m: [String] }
     struct Model: Decodable, Identifiable { let id: String; let ex: [MEx]; let last: Double }
     struct FoodRow: Decodable { let n, e: String; let g, kcal: Double; let m: String }

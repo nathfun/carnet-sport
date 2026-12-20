@@ -447,6 +447,8 @@ struct V3SettingsPage: View {
                     }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
                 }.buttonStyle(V3PressStyle())
             }
+            V3Header("Rappels")
+            V3RemindersCard(initial: d.settings.rem ?? V3.Rem())
             V3Header("Données")
             V3Group {
                 NavigationLink(value: V3Route.backup) {
@@ -911,5 +913,36 @@ struct V3AppearancePage: View {
             }
             Button {} label: { Label("Commencer", systemImage: "play.fill") }.buttonStyle(V3PrimaryStyle(height: 46)).allowsHitTesting(false)
         }.padding(16).v3Card()
+    }
+}
+
+
+/// Rappels intelligents (notifications sur l'iPhone, même sans réseau).
+struct V3RemindersCard: View {
+    let initial: V3.Rem
+    @ObservedObject var ui = PhoneUI.shared
+    @State private var r = V3.Rem()
+    @State private var loaded = false
+    func row(_ icon: String, _ t: String, _ s: String, _ b: WritableKeyPath<V3.Rem, Bool>) -> some View {
+        Toggle(isOn: Binding(get: { r[keyPath: b] }, set: { r[keyPath: b] = $0; save() })) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 16)); Text(s).font(.caption).foregroundStyle(.secondary) }
+            }
+        }.tint(V3C.accent).padding(.horizontal, 16).frame(minHeight: 58)
+    }
+    func save() {
+        let d = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(r))) ?? [:]
+        ui.command("setpref", "", extra: ["key": "rem", "rem": d])
+    }
+    var body: some View {
+        V3Group {
+            row("bell.badge", "1 h avant une séance prévue", "Le jour J, selon le moment choisi", \.before); V3Divider(inset: 58)
+            row("moon.stars", "La veille au soir", "À 20 h, pour préparer ton sac", \.eve); V3Divider(inset: 58)
+            row("flame", "Flamme en danger", "Samedi 10 h et dimanche 17 h si la semaine n'est pas validée", \.flame); V3Divider(inset: 58)
+            row("figure.walk", "Après 4 jours sans sport", "Une relance à 18 h, sauf si une séance est déjà prévue", \.idle); V3Divider(inset: 58)
+            row("scalemass", "Pesée du lundi", "À 8 h, au réveil", \.weigh)
+        }
+        .onAppear { if !loaded { r = initial; loaded = true } }
     }
 }

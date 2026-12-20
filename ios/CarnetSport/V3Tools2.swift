@@ -53,7 +53,7 @@ private struct V3ActionRow: View {
 
 // MARK: - Compte
 
-/// Tout ce qui n'est pas déjà dans Réglages : compte et synchro, Strava, salle, objectifs, Spotify, décharge, aide.
+/// Tout ce qui n'est pas déjà dans Réglages : compte et synchro, Strava, salle, objectifs, décharge, aide.
 struct V3AccountPage: View {
     let open: (String) -> Void
     @ObservedObject var store = V3Store.shared
@@ -76,7 +76,7 @@ struct V3AccountPage: View {
         .onAppear { ui.command("acct") }
         .onDisappear {
             guard let a = store.acct, loaded else { return }
-            for (k, v, old) in [("obj", obj, a.obj), ("gym", gym, a.gym), ("spotify", spotify, a.spotify)] where v != old { ui.command("setpref", v, extra: ["key": k]) }
+            for (k, v, old) in [("obj", obj, a.obj), ("gym", gym, a.gym)] where v != old { ui.command("setpref", v, extra: ["key": k]) }
         }
         .onReceive(store.$acct) { a in
             guard let a else { return }
@@ -167,9 +167,6 @@ struct V3AccountPage: View {
             field("Mes objectifs", "ex. me remettre en forme", $obj, key: "obj")
             Divider()
             field("Ma salle", "facultatif", $gym, key: "gym")
-            Divider()
-            field("Ma playlist Spotify", "https://open.spotify.com/playlist/…", $spotify, key: "spotify", url: true)
-            Text("Dans Spotify : ta playlist, ⋯, Partager, Copier le lien. Un bouton la lance pendant tes séances.").font(.caption2).foregroundStyle(.secondary)
         }.padding(16).v3Card()
         // décharge
         V3Header("Semaine de décharge")

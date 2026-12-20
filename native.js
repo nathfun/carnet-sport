@@ -30,8 +30,9 @@ function snapshot() {
 
 /* ---------- rappels de séances prévues (notifications locales, même app fermée) ---------- */
 const HOURS = { matin: [8, 0], midi: [12, 15], apm: [17, 0], soir: [19, 0] }, WHEN = { matin: 'ce matin', midi: 'ce midi', apm: 'cet après-midi', soir: 'ce soir' };
+function remCfg() { return { before: true, eve: false, flame: true, idle: true, weigh: false, ...(C().S().set.rem || {}) }; }
 function reminders() {
-  const S = C().S(), V = window.VIEWS, out = [];
+  const S = C().S(), V = window.VIEWS, out = [], R = remCfg();
   if (!V || !V.plansAll) return out;
   const now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
   for (let k = 0; k < 14; k++) {
@@ -39,15 +40,27 @@ function reminders() {
     if (k === 0 && S.draft) continue;
     ps.forEach((p, i) => {
       const [hh, mm] = HOURS[p.moment] || [17, 0], at = new Date(y, m, d + k, (p.hour ?? hh) - 1, p.hour==null ? mm : 0).getTime();
-      if (at < Date.now() + 60e3) return;
       const name = p.kind === 'muscu' ? ((S.program.find(x => x.id === p.sid) || {}).name || 'Séance') : (p.name || (p.kind === 'run' ? 'Course à pied' : 'Vélo'));
-      const ic = p.kind === 'muscu' ? '💪' : p.kind === 'run' ? '🏃' : '🚴';
-      out.push({ id: `plan-${day.toISOString().slice(0, 10)}-${i}`, at, title: `${ic} C'est jour de ${name}`, body: `Ta séance est prévue ${WHEN[p.moment] || "aujourd'hui"}. Allez, on y va !` });
+      const ic = p.kind === 'muscu' ? '💪' : p.kind === 'run' ? '🏃' : '🚴', key = day.toISOString().slice(0, 10);
+      // la veille à 20 h : préparer son sac
+      const eve = new Date(y, m, d + k - 1, 20, 0).getTime();
+      if (R.eve && eve > Date.now() + 60e3) out.push({ id: `eve-${key}-${i}`, at: eve, title: `${ic} Demain : ${name}`, body: `Prévu ${(WHEN[p.moment] || "demain").replace('ce ', 'demain ').replace('cet ', 'demain ')}. Prépare ton sac ce soir 🎒` });
+      if (R.before && at > Date.now() + 60e3) out.push({ id: `plan-${key}-${i}`, at, title: `${ic} C'est jour de ${name}`, body: `Ta séance est prévue ${WHEN[p.moment] || "aujourd'hui"}. Allez, on y va !` });
     });
   }
-  // flamme en danger : samedi 10 h si l'objectif de la semaine n'est pas atteint
-  const goal = S.set.goal || 1, wk = window.weekCountNow ? window.weekCountNow() : goal, sat = new Date(y, m, d + ((6 - now.getDay() + 7) % 7), 10, 0);
-  if (wk < goal && now.getDay() !== 0 && sat.getTime() > Date.now()) out.push({ id: 'flame', at: sat.getTime(), title: '🔥 Ta flamme est en danger', body: `Encore ${goal - wk} séance${goal - wk > 1 ? 's' : ''} avant dimanche pour la garder.` });
+  const goal = S.set.goal || 1, wk = window.weekCountNow ? window.weekCountNow() : goal;
+  if (R.flame && wk < goal && now.getDay() !== 0) {
+    // samedi 10 h, puis dernière chance dimanche 17 h
+    const sat = new Date(y, m, d + ((6 - now.getDay() + 7) % 7), 10, 0), sun = new Date(y, m, d + ((7 - now.getDay()) % 7), 17, 0);
+    if (sat.getTime() > Date.now()) out.push({ id: 'flame', at: sat.getTime(), title: '🔥 Ta flamme est en danger', body: `Encore ${goal - wk} séance${goal - wk > 1 ? 's' : ''} avant dimanche pour la garder.` });
+    if (sun.getTime() > Date.now()) out.push({ id: 'flame2', at: sun.getTime(), title: '🔥 Dernière chance pour ta flamme', body: goal - wk === 1 ? 'Une séance aujourd\'hui et ta semaine est validée.' : `Il te manque ${goal - wk} séances cette semaine.` });
+  }
+  // relance si rien depuis 4 jours (18 h), et si aucune séance n'est prévue avant
+  const logs = S.log.filter(l => !l.hide || l.src === 'indoor'), last = logs.length ? Math.max(...logs.map(l => +l.start || 0)) : 0;
+  if (R.idle && last) { const idle = new Date(last); idle.setHours(18, 0, 0, 0); idle.setDate(idle.getDate() + 4);
+    if (idle.getTime() > Date.now() && !out.some(o => o.id.startsWith('plan-') && o.at < idle.getTime())) out.push({ id: 'idle', at: idle.getTime(), title: '👋 Ça fait 4 jours', body: 'Une petite séance, même courte ? Ton corps te dira merci.' }); }
+  // pesée le lundi à 8 h
+  if (R.weigh) { const mon = new Date(y, m, d + ((8 - now.getDay()) % 7 || 7), 8, 0); out.push({ id: 'weigh', at: mon.getTime(), title: '⚖️ Pesée de la semaine', body: 'Au réveil, avant le petit-déjeuner : c\'est le plus fiable.' }); }
   return out;
 }
 
@@ -328,7 +341,7 @@ function v3More(){
   if(perf.run.pace>=99999) perf.run.pace=0;
   // réglages (lecture)
   const P=window.PROFILE, sp={gym:'Muscu',run:'Course',bike:'Vélo'};
-  const settings={sports:P.sports().map(k=>sp[k]||k).join(', '),pace:P.goalTxt?.()||'',fcmax:+P.fcmax?.()||0,ftp:+S.set.ftp||0,perWeek:+S.set.goal||1,exRest:+S.set.exRest||90,
+  const settings={sports:P.sports().map(k=>sp[k]||k).join(', '),pace:P.goalTxt?.()||'',fcmax:+P.fcmax?.()||0,ftp:+S.set.ftp||0,rem:remCfg(),perWeek:+S.set.goal||1,exRest:+S.set.exRest||90,
     theme:String(S.set.theme||'verre'),objective:String(S.tools?.cal?.goal||'')};
   // modèles détaillés
   const models=S.program.filter(p=>p.kind!=='pr').map(p=>({id:String(p.id),ex:p.ex.map(e=>({id:String(e.id),n:c.allEx().get(e.id)?.n||e.n||'',sets:+e.sets||3,reps:String(e.reps||''),rest:+e.rest||90,ss:!!e.ss,m:[c.metaOf(e.id)?.m].filter(Boolean)})),
@@ -455,6 +468,7 @@ function command(m) {
     else if(k==='exRest'){ const n=parseInt(v); if(n>=15&&n<=600) S.set.exRest=n; }
     else if(k==='fcmax'){ const n=parseInt(v); if(n>120&&n<230){ S.set.fcmax=n; if(S.set.zones) delete S.set.zones.hr; } }
     else if(['obj','gym','spotify'].includes(k)){ const t=String(v||'').trim().slice(0,200); if(k==='spotify'&&t&&!/^https:\/\/open\.spotify\.com\//.test(t)){ c.toast('Lien Spotify invalide'); } else { if(t) S.set[k]=t; else delete S.set[k]; } }
+    else if(k==='rem'){ const o=m.rem; S.set.rem={...remCfg(),...(typeof o==='object'&&o?o:{})}; lastRem=''; }
     else if(k==='ftp'){ const n=parseInt(v); if(n>=80&&n<=600) S.set.ftp=n; else delete S.set.ftp; }
     else if(k==='goalPace'){ const n=parseInt(v); if(n>=150&&n<=600) S.set.goalPace=n; else delete S.set.goalPace; }
     else if(k==='sports'){ const L=String(v).split(',').filter(x=>['gym','run','bike'].includes(x)); if(L.length) S.set.sports=L; }

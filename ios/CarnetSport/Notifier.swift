@@ -29,7 +29,7 @@ enum Notifier {
     /// Remplace tous les rappels de séances prévues (14 jours) et de flamme.
     static func setReminders(_ items: [[String: Any]]) {
         center.getPendingNotificationRequests { reqs in
-            let old = reqs.map(\.identifier).filter { $0.hasPrefix("plan-") || $0 == "flame" }
+            let old = reqs.map(\.identifier).filter { $0.hasPrefix("plan-") || $0.hasPrefix("eve-") || ["flame", "flame2", "idle", "weigh"].contains($0) }
             center.removePendingNotificationRequests(withIdentifiers: old)
             for it in items.prefix(50) {
                 guard let id = it["id"] as? String, let at = it["at"] as? Double else { continue }
