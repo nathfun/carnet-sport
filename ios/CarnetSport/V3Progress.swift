@@ -151,8 +151,14 @@ struct V3ProgressTab: View {
         } }
         if let v = sports[shown.contains(cat) ? cat : 0].3 {
             if v.empty {
-                Text(cat == 0 ? "Tes chiffres de muscu apparaîtront après ta première séance en mode salle." : "Tes sorties apparaîtront ici : connecte Strava ou note-les à la main.")
-                    .foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(cat == 0 ? "Tes chiffres de muscu apparaîtront après ta première séance en mode salle." : "Tes sorties apparaîtront ici. Elles arrivent toutes seules depuis Apple Santé : Apple Watch, Garmin, Strava, Polar, Coros…")
+                        .foregroundStyle(.secondary)
+                    if cat != 0 && d.user.admin != true {
+                        Button { Task { await HealthImport.shared.sync(request: true) } } label: { Label("Importer depuis Apple Santé", systemImage: "heart.fill") }
+                            .buttonStyle(V3PrimaryStyle(height: 46))
+                    }
+                }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
             } else {
                 pview(v, color: sports[shown.contains(cat) ? cat : 0].2)
             }

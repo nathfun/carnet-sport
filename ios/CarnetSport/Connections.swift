@@ -93,11 +93,11 @@ struct Connections: View {
                 } header: { Text("Entraînement") }
                 Section {
                     Button("Autoriser Apple Santé") { Task { await HealthImport.shared.sync(request:true) } }
-                    Toggle("Lire mes pesées (Renpho, balances…)",isOn:$automatic)
+                    Toggle("Importer automatiquement (sorties et pesées)",isOn:$automatic)
                     Toggle("Enregistrer mes séances de muscu",isOn:$write)
                     if !model.notice.isEmpty { Text(model.notice).font(.footnote) }
                 } header: { Text("Apple Santé") } footer: {
-                    Text("Pas besoin d'Apple Watch : tout marche depuis l'iPhone seul. L'app lit ton poids, ta masse grasse, ta masse maigre et ton IMC (par exemple ceux de ta balance Renpho), et ajoute tes séances de muscu à tes anneaux quand ta montre ne l'a pas fait. Les courses et sorties vélo viennent de Strava : rien n'est importé de Santé, donc pas de doublons.")
+                    Text("Pas besoin d'Apple Watch : tout marche depuis l'iPhone seul. L'app importe tes courses et sorties vélo (avec la carte et le cardio) enregistrées par ta montre ou ton app de sport : Apple Watch, Garmin, Strava, Polar, Coros… Elle lit aussi ton poids et ta composition (balance Renpho…) et ajoute tes séances de muscu à tes anneaux.")
                 }
                 Section("Calendrier · 14 jours") {
                     Button("Ajouter les séances à venir") { Task { await calendar() } }

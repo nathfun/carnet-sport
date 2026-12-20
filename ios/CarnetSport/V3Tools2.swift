@@ -136,8 +136,8 @@ struct V3AccountPage: View {
             }
             V3DataSection(admin: a.admin)
         }
-        // Strava
-        if a.cardio {
+        // Strava : réservé à l'administrateur (l'API Strava n'accepte que quelques comptes). Les autres passent par Apple Santé.
+        if a.cardio && a.admin {
             V3Header("Strava")
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {

@@ -67,12 +67,8 @@ struct V3PlanSheet: View {
                             Text("Cette séance a été supprimée de tes modèles.").foregroundStyle(.secondary)
                         }
                     } else {
-                        Text("Le suivi se fait dans Strava : la sortie arrive toute seule dans l'app.").font(.footnote).foregroundStyle(.secondary)
+                        Text("Enregistre ta sortie avec ta montre ou ton app habituelle : elle arrive toute seule dans Antares via Apple Santé.").font(.footnote).foregroundStyle(.secondary)
                         HStack(spacing: 10) {
-                            Link(destination: URL(string: "https://www.strava.com/dashboard")!) {
-                                Text("Ouvrir Strava").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 50)
-                                    .background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule())
-                            }
                             if !item.done && isPast {
                                 Button { UINotificationFeedbackGenerator().notificationOccurred(.success); ui.command("plandone", item.pid, extra: ["at": item.at]); dismiss() } label: {
                                     Text("Marquer faite").font(.headline).frame(maxWidth: .infinity).frame(height: 50)

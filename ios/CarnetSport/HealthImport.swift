@@ -1,11 +1,13 @@
 import Foundation
 import HealthKit
 import WatchConnectivity
+import CoreLocation
 
-/// Apple Santé, dans les deux sens, sans doublons avec Strava :
-/// - on lit seulement le corps (poids, masse grasse, masse maigre, IMC), par exemple envoyés par la balance Renpho ;
+/// Apple Santé, dans les deux sens :
+/// - on lit le corps (poids, masse grasse, masse maigre, IMC), par exemple envoyés par la balance Renpho ;
+/// - on importe les courses et sorties vélo (Apple Watch, Garmin, Strava, Polar… y copient tous leurs sorties),
+///   avec le cardio et le tracé — sauf pour l'administrateur, dont les sorties arrivent par Strava (pas de doublons) ;
 /// - on écrit les séances de muscu (quand la montre ne l'a pas déjà fait).
-/// Les courses et sorties vélo viennent de Strava : rien n'est importé depuis Santé.
 @MainActor
 final class HealthImport {
     static let shared = HealthImport()
@@ -16,6 +18,62 @@ final class HealthImport {
     private let lean = HKQuantityType(.leanBodyMass)
     private let bmi = HKQuantityType(.bodyMassIndex)
     private let energy = HKQuantityType(.activeEnergyBurned)
+    private let heart = HKQuantityType(.heartRate)
+    private let route = HKSeriesType.workoutRoute()
+    /// Les sorties viennent de Santé pour tout le monde, sauf l'admin (Strava).
+    private var importCardio: Bool { V3Store.shared.data?.user.admin != true }
+
+    private func workoutsIn(_ predicate: NSPredicate) async throws -> [HKWorkout] {
+        try await withCheckedThrowingContinuation { c in
+            let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)
+            store.execute(HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, items, error in
+                if let error { c.resume(throwing: error) } else { c.resume(returning: items as? [HKWorkout] ?? []) }
+            })
+        }
+    }
+    private func routes(_ w: HKWorkout) async throws -> [HKWorkoutRoute] {
+        try await withCheckedThrowingContinuation { c in
+            store.execute(HKSampleQuery(sampleType: route, predicate: HKQuery.predicateForObjects(from: w), limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, items, error in
+                if let error { c.resume(throwing: error) } else { c.resume(returning: items as? [HKWorkoutRoute] ?? []) }
+            })
+        }
+    }
+    private func locations(_ track: HKWorkoutRoute) async throws -> [CLLocation] {
+        try await withCheckedThrowingContinuation { c in
+            var points = [CLLocation]()
+            store.execute(HKWorkoutRouteQuery(route: track) { _, chunk, done, error in
+                if let error { c.resume(throwing: error); return }
+                points.append(contentsOf: chunk ?? [])
+                if done { c.resume(returning: points) }
+            })
+        }
+    }
+    /// Courses et sorties vélo de Santé, au format attendu par la page (native.js › health).
+    private func cardioEntries(_ period: NSPredicate) async -> [[String: Any]] {
+        guard importCardio, let list = try? await workoutsIn(period) else { return [] }
+        let ms: (Date) -> Double = { $0.timeIntervalSince1970 * 1000 }
+        var out = [[String: Any]]()
+        for w in list where w.workoutActivityType == .running || w.workoutActivityType == .cycling {
+            let run = w.workoutActivityType == .running
+            let dist = w.statistics(for: HKQuantityType(run ? .distanceWalkingRunning : .distanceCycling))?.sumQuantity()?.doubleValue(for: .meter()) ?? 0
+            let cal = w.statistics(for: energy)?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
+            let elev = (w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter()) ?? 0
+            let span = HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate, options: .strictStartDate)
+            let hr = (try? await samples(heart, span)) ?? []
+            let beats = hr.reversed().map { [ms($0.startDate), $0.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))] }
+            var coords = [[Double]]()
+            for track in (try? await routes(w)) ?? [] {
+                let pts = (try? await locations(track)) ?? []
+                let step = max(1, pts.count / 3000)
+                for i in stride(from: 0, to: pts.count, by: step) {
+                    let p = pts[i]; coords.append([ms(p.timestamp), p.coordinate.latitude, p.coordinate.longitude, p.altitude])
+                }
+            }
+            out.append(["id": "imp_hk_" + w.uuid.uuidString, "kind": run ? "run" : "bike", "start": ms(w.startDate), "end": ms(w.endDate),
+                        "sec": w.duration, "dist": dist, "cal": cal, "elev": elev, "beats": beats, "coords": coords])
+        }
+        return out
+    }
 
     private func samples(_ type: HKSampleType, _ predicate: NSPredicate) async throws -> [HKQuantitySample] {
         try await withCheckedThrowingContinuation { c in
@@ -28,7 +86,9 @@ final class HealthImport {
 
     /// Demande l'accès (lecture du corps, écriture des séances).
     func authorize() async throws {
-        try await store.requestAuthorization(toShare: [HKObjectType.workoutType(), energy], read: [mass, fat, lean, bmi])
+        var read: Set<HKObjectType> = [mass, fat, lean, bmi]
+        if importCardio { read.formUnion([HKObjectType.workoutType(), heart, route, energy, HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling)]) }
+        try await store.requestAuthorization(toShare: [HKObjectType.workoutType(), energy], read: read)
         UserDefaults.standard.set(true, forKey: "healthAuto")
     }
 
@@ -60,9 +120,10 @@ final class HealthImport {
                 if let w = near(kg, f.startDate) { row["kg"] = w.quantity.doubleValue(for: .gramUnit(with: .kilo)) }
                 comp.append(row)
             }
+            let entries = await cardioEntries(period)
             guard ui.session.owner == owner else { return }
-            NativeBridge.shared.invoke("health", ["owner": owner, "weights": weights, "comp": comp, "entries": [] as [Any]])
-            if request { ui.notice = "\(weights.count) pesée(s) lue(s) dans Santé." }
+            NativeBridge.shared.invoke("health", ["owner": owner, "weights": weights, "comp": comp, "entries": entries])
+            if request { ui.notice = entries.isEmpty ? "\(weights.count) pesée(s) lue(s) dans Santé." : "\(entries.count) sortie(s) et \(weights.count) pesée(s) lues dans Santé." }
         } catch { ui.notice = error.localizedDescription }
     }
 

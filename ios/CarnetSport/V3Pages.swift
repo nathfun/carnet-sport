@@ -425,7 +425,7 @@ struct V3SettingsPage: View {
             NavigationLink(value: V3Route.account) {
                 HStack(spacing: 14) {
                     V3Avatar(name: d.user.name, size: 54)
-                    VStack(alignment: .leading) { Text(d.user.name).font(.title3.weight(.semibold)); Text("Compte, synchro, Strava, salle, rappels").font(.subheadline).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading) { Text(d.user.name).font(.title3.weight(.semibold)); Text("Compte, synchro, mes données").font(.subheadline).foregroundStyle(.secondary) }
                     Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                 }.padding(16).v3Card().foregroundStyle(V3C.ink)
             }.buttonStyle(V3PressStyle())

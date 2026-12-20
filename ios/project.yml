@@ -106,7 +106,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.nathfun.carnetsport
             CFBundleURLSchemes: [antares]
-        NSHealthShareUsageDescription: Lire ton poids, ta masse grasse, ta masse maigre et ton IMC (par exemple envoyés par ta balance).
+        NSHealthShareUsageDescription: Importer tes courses et sorties vélo (montre, Garmin, Strava…) avec leur cardio et leur tracé, et lire ton poids et ta composition (par exemple envoyés par ta balance).
         NSAppleMusicUsageDescription: Choisir une playlist pour ta séance.
         NSCalendarsWriteOnlyAccessUsageDescription: Ajouter les séances planifiées à ton calendrier.
         NSHealthUpdateUsageDescription: Enregistrer tes séances de muscu dans Santé et lancer l'app de ta montre au début d'une séance.
