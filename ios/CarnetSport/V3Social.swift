@@ -51,6 +51,26 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
     @Published var loaded = false
     @Published var error: String?
     @Published var openProfile: String?
+    @Published var avatars: [String: UIImage] = [:]
+    private var asked: Set<String> = []
+    func reset() { feed = []; me = nil; gymPeople = []; notifs = []; loaded = false; avatars = [:]; asked = [] }
+    /// Photo de profil d'une autre personne (une fois par session, puis en cache).
+    func loadAvatar(_ u: String) {
+        guard !u.isEmpty, !asked.contains(u) else { return }
+        asked.insert(u)
+        Task { @MainActor in
+            struct A: Decodable { var img: String? }
+            if let a = try? await get(A.self, "/social/avatar/\(u)"), let s = a.img, let d = Data(base64Encoded: s), let img = UIImage(data: d) { avatars[u] = img }
+        }
+    }
+    /// Envoie (ou retire) ma photo pour que les autres la voient. Petite image carrée.
+    func uploadAvatar(_ img: UIImage?) async {
+        guard let img else { _ = try? await call("/social/avatar", "POST", ["img": NSNull()]); return }
+        let s: CGFloat = 240
+        let small = UIGraphicsImageRenderer(size: CGSize(width: s, height: s)).image { _ in img.draw(in: CGRect(x: 0, y: 0, width: s, height: s)) }
+        guard let d = small.jpegData(compressionQuality: 0.72) else { return }
+        if (try? await call("/social/avatar", "POST", ["img": d.base64EncodedString()])) != nil { UserDefaults.standard.set(true, forKey: "avatarSent") }
+    }
     private var waiting: [String: CheckedContinuation<Data, Error>] = [:]
     struct Err: LocalizedError { let msg: String; var errorDescription: String? { msg } }
 
@@ -86,6 +106,7 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
             async let n = get([SNotif].self, "/notifs")
             let (ff, mm, nn) = try await (f, m, n)
             feed = ff; me = mm; notifs = nn; error = nil; loaded = true
+            if !UserDefaults.standard.bool(forKey: "avatarSent"), let img = ProfilePhoto.shared.image { await uploadAvatar(img) }
             if mm.privacy.gym != nil, let g = try? await get(SGymRes.self, "/social/gym") { gymPeople = g.people } else { gymPeople = [] }
         } catch { self.error = error.localizedDescription; loaded = true }
     }
@@ -130,6 +151,8 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
 struct SAvatar: View {
     let name: String
     var size: CGFloat = 40
+    var u: String? = nil
+    @ObservedObject private var s = Social.shared
     private static let pals: [[Color]] = [
         [Color(red: 1, green: 0.6, blue: 0.36), Color(red: 0.88, green: 0.27, blue: 0.16)],
         [Color(red: 0.54, green: 0.48, blue: 1), Color(red: 0.29, green: 0.23, blue: 0.84)],
@@ -140,9 +163,13 @@ struct SAvatar: View {
     var body: some View {
         let i = abs(name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Self.pals.count
         ZStack {
-            LinearGradient(colors: Self.pals[i], startPoint: .topLeading, endPoint: .bottomTrailing)
-            Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+            if let u, let img = s.avatars[u] { Image(uiImage: img).resizable().scaledToFill() }
+            else {
+                LinearGradient(colors: Self.pals[i], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+            }
         }.frame(width: size, height: size).clipShape(Circle())
+        .onAppear { if let u { s.loadAvatar(u) } }
     }
 }
 
@@ -228,7 +255,7 @@ struct SPersonRow: View {
         HStack(spacing: 12) {
             NavigationLink(value: V3Route.person(p.u)) {
                 HStack(spacing: 12) {
-                    SAvatar(name: p.name, size: 38)
+                    SAvatar(name: p.name, size: 38, u: p.u)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(p.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(1)
                         Text(sub.isEmpty ? "@\(p.u)" : sub).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
@@ -337,7 +364,7 @@ struct SFeedCard: View {
     @ViewBuilder var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                if mine { V3Avatar(name: a.ownerName ?? a.owner, size: 40) } else { SAvatar(name: a.ownerName ?? a.owner, size: 40) }
+                if mine { V3Avatar(name: a.ownerName ?? a.owner, size: 40) } else { SAvatar(name: a.ownerName ?? a.owner, size: 40, u: a.owner) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(mine ? "Toi" : (a.ownerName ?? a.owner)).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink)
                     Text(SFmt.ago(a.start)).font(.footnote).foregroundStyle(.secondary)
@@ -424,7 +451,7 @@ struct SActPage: View {
                 HStack(spacing: 12) {
                     NavigationLink(value: V3Route.person(a.owner)) {
                         HStack(spacing: 12) {
-                            if a.owner == me { V3Avatar(name: a.ownerName ?? a.owner, size: 48) } else { SAvatar(name: a.ownerName ?? a.owner, size: 48) }
+                            if a.owner == me { V3Avatar(name: a.ownerName ?? a.owner, size: 48) } else { SAvatar(name: a.ownerName ?? a.owner, size: 48, u: a.owner) }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(a.ownerName ?? a.owner).font(.headline)
                                 Text(SFmt.ago(a.start)).font(.subheadline).foregroundStyle(.secondary)
@@ -482,7 +509,7 @@ struct SActPage: View {
                         ForEach(Array(det.comments.enumerated()), id: \.element.id) { i, c in
                             if i > 0 { V3Divider(inset: 58) }
                             HStack(alignment: .top, spacing: 12) {
-                                if c.u == me { V3Avatar(name: c.name, size: 30) } else { SAvatar(name: c.name, size: 30) }
+                                if c.u == me { V3Avatar(name: c.name, size: 30) } else { SAvatar(name: c.name, size: 30, u: c.u) }
                                 VStack(alignment: .leading, spacing: 3) {
                                     (Text(c.name).bold() + Text("  " + c.txt)).font(.subheadline)
                                     Text(SFmt.ago(c.t)).font(.caption).foregroundStyle(.tertiary)
@@ -622,7 +649,7 @@ struct SRequestRow: View {
         HStack(spacing: 12) {
             NavigationLink(value: V3Route.person(p.u)) {
                 HStack(spacing: 12) {
-                    SAvatar(name: p.name, size: 38)
+                    SAvatar(name: p.name, size: 38, u: p.u)
                     VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("@\(p.u) · veut être ton ami").font(.footnote).foregroundStyle(.secondary) }
                     Spacer(minLength: 4)
                 }.contentShape(Rectangle())
@@ -819,7 +846,7 @@ struct SPersonPage: View {
         V3Page(title: "") {
             if let p {
                 VStack(spacing: 8) {
-                    if p.rel == "self" { V3Avatar(name: p.name, size: 88) } else { SAvatar(name: p.name, size: 88) }
+                    if p.rel == "self" { V3Avatar(name: p.name, size: 88) } else { SAvatar(name: p.name, size: 88, u: p.u) }
                     Text(p.name).font(.system(size: 26, weight: .bold))
                     Text(["@" + p.u, SFmt.gym(p.gym)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     Label(visName(p.vis) == "Tout le monde" ? "Profil public" : visName(p.vis) == "Personne" ? "Profil privé" : "Profil réservé aux amis",
@@ -919,7 +946,8 @@ struct SPrivacyPage: View {
             V3Group {
                 Button { pick = true } label: { V3Row(leading: Image(systemName: "mappin.circle.fill").font(.system(size: 26)).foregroundStyle(V3C.accent), title: s.me?.privacy.gym.map { SFmt.gym($0) } ?? "Choisir ma salle") }.buttonStyle(V3PressStyle())
             }
-            Text("Ce que tu partages n'est visible que par les personnes autorisées ci-dessus. Tes photos, tes mesures et ta carte GPS restent toujours privées.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            Text("Ce que tu partages n'est visible que par les personnes autorisées ci-dessus. Tes mesures, tes photos de progrès et ta carte GPS restent toujours privées. Ta photo de profil est visible par les membres d'Antares.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            NavigationLink(value: V3Route.legal) { Text("Lire la politique de confidentialité").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft) }.padding(.horizontal, 16)
         }
         .onAppear(perform: fill)
         .onChange(of: s.me?.privacy.vis) { _, _ in fill() }
@@ -968,7 +996,7 @@ struct SNotifsPage: View {
                             if i > 0 { V3Divider(inset: 64) }
                             NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : V3Route.person(n.from ?? "")) {
                                 HStack(alignment: .top, spacing: 12) {
-                                    SAvatar(name: n.fromName ?? n.from ?? "?", size: 36)
+                                    SAvatar(name: n.fromName ?? n.from ?? "?", size: 36, u: n.from)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(text(n)).font(.subheadline).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
                                         Text(SFmt.ago(n.t)).font(.caption).foregroundStyle(.tertiary)
@@ -992,7 +1020,7 @@ struct SNotifsPage: View {
                                 NavigationLink(value: V3Route.person(row.u)) {
                                     HStack(spacing: 12) {
                                         Text("\(i + 1)").v3Rounded(17, .bold).foregroundStyle(i < 3 ? V3C.accentSoft : .secondary).frame(width: 24)
-                                        if row.me { V3Avatar(name: row.name, size: 34) } else { SAvatar(name: row.name, size: 34) }
+                                        if row.me { V3Avatar(name: row.name, size: 34) } else { SAvatar(name: row.name, size: 34, u: row.u) }
                                         VStack(alignment: .leading, spacing: 1) { Text(row.me ? "Toi" : row.name).font(.system(size: 16, weight: .semibold)); Text("\(row.n) séance\(row.n > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary) }
                                         Spacer()
                                         Text(Fmt.tons(Int(row.vol))).v3Rounded(16, .semibold)

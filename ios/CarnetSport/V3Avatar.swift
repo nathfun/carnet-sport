@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-/// Photo de profil, gardée sur l'iPhone (l'app n'est que pour toi).
+/// Photo de profil : gardée sur l'iPhone, et une petite copie envoyée au serveur pour tes amis.
 final class ProfilePhoto: ObservableObject {
     static let shared = ProfilePhoto()
     @Published private(set) var image: UIImage?
@@ -15,8 +15,12 @@ final class ProfilePhoto: ObservableObject {
         let out = r.image { _ in img.draw(in: CGRect(x: -(img.size.width - side) / 2 * s / side, y: -(img.size.height - side) / 2 * s / side, width: img.size.width * s / side, height: img.size.height * s / side)) }
         try? out.jpegData(compressionQuality: 0.85)?.write(to: url)
         image = out
+        Task { @MainActor in await Social.shared.uploadAvatar(out) }
     }
-    func remove() { try? FileManager.default.removeItem(at: url); image = nil }
+    func remove() {
+        try? FileManager.default.removeItem(at: url); image = nil
+        Task { @MainActor in await Social.shared.uploadAvatar(nil) }
+    }
 }
 
 /// Rond avec la photo, ou l'initiale sur un dégradé.

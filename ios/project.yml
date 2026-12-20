@@ -16,6 +16,12 @@ settings:
     # Mets ici l'identifiant de ton équipe (Xcode → Settings → Accounts → ton compte → Team ID),
     # comme ça tu n'as pas à le rechoisir pour chaque cible à chaque `xcodegen`.
     DEVELOPMENT_TEAM: ""
+  # V2 : l'interface web est intégrée à l'app (plus rien n'est téléchargé depuis le site).
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG CARNET_EMBED"
+    Release:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "CARNET_EMBED"
 
 targets:
   CarnetSport:
@@ -26,6 +32,55 @@ targets:
         excludes: [Info.plist]
       - Shared
       - WidgetShared/Brief.swift
+      - path: ../index.html
+        buildPhase: resources
+      - path: ../style.css
+        buildPhase: resources
+      - path: ../icons
+        type: folder
+        buildPhase: resources
+      - path: ../act.js
+        buildPhase: resources
+      - path: ../app.js
+        buildPhase: resources
+      - path: ../auth.js
+        buildPhase: resources
+      - path: ../body.js
+        buildPhase: resources
+      - path: ../chrono.js
+        buildPhase: resources
+      - path: ../desk.js
+        buildPhase: resources
+      - path: ../extras.js
+        buildPhase: resources
+      - path: ../fileimport.js
+        buildPhase: resources
+      - path: ../gen.js
+        buildPhase: resources
+      - path: ../journal.js
+        buildPhase: resources
+      - path: ../library.js
+        buildPhase: resources
+      - path: ../me.js
+        buildPhase: resources
+      - path: ../models.js
+        buildPhase: resources
+      - path: ../native.js
+        buildPhase: resources
+      - path: ../nutri.js
+        buildPhase: resources
+      - path: ../plan.js
+        buildPhase: resources
+      - path: ../push.js
+        buildPhase: resources
+      - path: ../social.js
+        buildPhase: resources
+      - path: ../sw.js
+        buildPhase: resources
+      - path: ../sync.js
+        buildPhase: resources
+      - path: ../tools.js
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport

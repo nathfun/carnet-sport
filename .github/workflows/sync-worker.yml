@@ -45,6 +45,13 @@ jobs:
             printf '%s' "$SID" | wrangler secret put STRAVA_CLIENT_ID
             printf '%s' "$SSEC" | wrangler secret put STRAVA_CLIENT_SECRET
           else echo "Pas de clés Strava : étape ignorée"; fi
+      - name: Connexion Google (facultatif)
+        env: { GID: "${{ secrets.GOOGLE_CLIENT_ID }}", GSEC: "${{ secrets.GOOGLE_CLIENT_SECRET }}" }
+        run: |
+          if [ -n "$GID" ] && [ -n "$GSEC" ]; then
+            printf '%s' "$GID" | wrangler secret put GOOGLE_CLIENT_ID
+            printf '%s' "$GSEC" | wrangler secret put GOOGLE_CLIENT_SECRET
+          else echo "Pas de clés Google : étape ignorée"; fi
       - name: Adresse du serveur
         run: |
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')

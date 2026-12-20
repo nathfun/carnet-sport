@@ -45,6 +45,13 @@ jobs:
       - name: Clé de synchro (pour créer le compte admin de test)
         env: { SK: "${{ secrets.SYNC_KEY }}" }
         run: '[ -z "$SK" ] || printf "%s" "$SK" | wrangler secret put SYNC_KEY'
+      - name: Connexion Google (si configurée)
+        env: { GID: "${{ secrets.GOOGLE_CLIENT_ID }}", GSEC: "${{ secrets.GOOGLE_CLIENT_SECRET }}" }
+        run: |
+          if [ -n "$GID" ] && [ -n "$GSEC" ]; then
+            printf '%s' "$GID" | wrangler secret put GOOGLE_CLIENT_ID
+            printf '%s' "$GSEC" | wrangler secret put GOOGLE_CLIENT_SECRET
+          else echo "Secrets Google absents : connexion Google désactivée"; fi
       - name: Adresse
         run: |
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')

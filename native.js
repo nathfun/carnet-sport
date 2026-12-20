@@ -451,6 +451,10 @@ function command(m) {
     else if(m.value==='local')document.querySelector('[data-au=local]')?.click();
     refreshScreen();return;
   }
+  /* Connexion Google : l'app a reçu un jeton du serveur ; on ouvre la session côté web. */
+  if(m.op==='gtoken'){ (async()=>{ const Y=window.SYNC, tok=String(m.value||''); if(!Y||!/^[0-9a-f]{64}$/.test(tok)) return post('gres',{ok:false,err:'Jeton invalide'});
+      try{ const r=await Y.request('/me',{headers:{Authorization:'Bearer '+tok},cache:'no-store'}); const u=await r.json(); if(!r.ok||!u.u) throw new Error(u.error||'Connexion refusée');
+        await Y.signIn({token:tok,user:u}); post('gres',{ok:true,isNew:!!m.isNew}); C()?.render?.(); refreshScreen(); }catch(e){ post('gres',{ok:false,err:String(e?.message||'Erreur')}); } })(); return; }
   if (!c || window.AUTH?.gate()) return;
   if(m.op==='setup') {
     const days=m.days.filter(n=>Number.isInteger(n)&&n>=0&&n<=6);
@@ -622,9 +626,11 @@ function command(m) {
     const txt=Array.from({length:+m.n},(_,i)=>window.__rst[i]||'').join(''); window.__rst={};
     (async()=>{ try{ const k=await c.restoreText(txt); c.render(); sync(); post('restored',{ok:true,media:k,log:S.log.length}); }catch(_){ post('restored',{ok:false,media:0,log:0}); } })(); return; }
   /* Social (V2) : passerelle vers le serveur, réservée aux routes /social et /notifs. */
+  /* Après suppression du compte : on efface tout sur l'appareil. */
+  if(m.op==='wipeall'){ (async()=>{ try{ await window.SYNC?.wipe?.(); }catch(_){} })(); return; }
   if(m.op==='soc'){ (async()=>{ const Y=window.SYNC, rid=String(m.rid||''), path=String(m.path||''), meth=['GET','POST'].includes(m.method)?m.method:'GET';
       const out=(ok,data,err='')=>post('soc',{rid,ok,data:data??null,err});
-      if(!/^\/(social|notifs)(\/|$|\?)/.test(path)||path.includes('..')) return out(false,null,'route refusée');
+      if(!(/^\/(social|notifs)(\/|$|\?)/.test(path)||/^\/me\/(export|delete)$/.test(path))||path.includes('..')) return out(false,null,'route refusée');
       if(!Y?.on?.()) return out(false,null,'Connecte-toi à ton compte pour utiliser le social.');
       try{ const r=await Y.api(path,meth==='POST'?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m.body||{})}:{});
         let j=null; try{ j=await r.json(); }catch(_){}

@@ -126,7 +126,26 @@ async function hashPw(pass, salt) {
 const UNAME = /^[a-z0-9][a-z0-9_.-]{2,19}$/;
 const pub = x => ({ u: x.u, name: x.name, admin: !!x.admin, sports: x.sports || null });
 const getUser = (env, u) => env.KV.get('u:' + u, 'json');
-async function newSession(env, u) { const tok = rnd(32); await env.KV.put('s:' + tok, JSON.stringify({ u, t: Date.now() }), { expirationTtl: 90 * 86400 }); return tok; }
+async function newSession(env, u) {
+  const tok = rnd(32); await env.KV.put('s:' + tok, JSON.stringify({ u, t: Date.now() }), { expirationTtl: 90 * 86400 });
+  const L = ((await env.KV.get('ss:' + u, 'json')) || []).slice(-30); L.push(tok); await env.KV.put('ss:' + u, JSON.stringify(L));
+  return tok;
+}
+async function delPrefix(env, prefix) { let cursor; do { const r = await env.KV.list({ prefix, cursor }); await Promise.all(r.keys.map(k => env.KV.delete(k.name))); cursor = r.list_complete ? null : r.cursor; } while (cursor); }
+/* Suppression complète d'un compte (RGPD, et exigé par Apple). */
+async function deleteAccount(env, u) {
+  const F = await getF(env, u);
+  for (const o of new Set([...F.friends, ...F.in, ...F.out, ...F.following, ...F.followers])) {
+    const G = await getF(env, o); for (const k of ['friends', 'in', 'out', 'following', 'followers']) G[k] = without(G[k], u); await putF(env, o, G);
+  }
+  const pv = await getPriv(env, u); await gymIndex(env, u, pv.gym, null);
+  const sv = await env.KV.get(svKey(u), 'json'); if (sv && sv.athlete_id) await env.KV.delete('sa:' + sv.athlete_id);
+  for (const t of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + t);
+  let cursor; do { const r = await env.KV.list({ prefix: 's:', cursor }); for (const k of r.keys) { const s = await env.KV.get(k.name, 'json'); if (s && s.u === u) await env.KV.delete(k.name); } cursor = r.list_complete ? null : r.cursor; } while (cursor);
+  await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':');
+  const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub);
+  await Promise.all(['u:', 'st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'stravastate:', 'go:'].map(k => env.KV.delete(k + u)));
+}
 async function createUser(env, { u, name, pass, admin = false }) {
   u = String(u || '').trim().toLowerCase(); name = String(name || '').trim().slice(0, 40) || u;
   if (!UNAME.test(u)) return { error: 'Pseudo : 3 à 20 caractères (lettres, chiffres, point, tiret).' };
@@ -296,6 +315,37 @@ export default {
       }
       return json(req, { token: await newSession(env, r.user.u), user: pub(r.user) });
     }
+    /* Connexion avec Google : l'app ouvre /auth/google/start, Google revient sur /auth/google/callback,
+       puis on renvoie vers antares://auth?token=… que l'app récupère. */
+    if (p === '/auth/google/start' && req.method === 'GET') {
+      if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return page('Connexion Google', 'La connexion avec Google n\'est pas encore activée sur ce serveur.');
+      const st = rnd(16); await env.KV.put('gst:' + st, '1', { expirationTtl: 600 });
+      const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + '/auth/google/callback', response_type: 'code', scope: 'openid email profile', state: st, prompt: 'select_account' });
+      return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q, 302);
+    }
+    if (p === '/auth/google/callback' && req.method === 'GET') {
+      const back = (o) => new Response(null, { status: 302, headers: { Location: 'antares://auth?' + new URLSearchParams(o) } });
+      const st = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
+      if (!st || !(await env.KV.get('gst:' + st))) return back({ error: 'Session expirée, réessaie.' });
+      await env.KV.delete('gst:' + st);
+      if (!code) return back({ error: 'Connexion annulée.' });
+      const tr = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: url.origin + '/auth/google/callback', grant_type: 'authorization_code' }) });
+      const tj = await tr.json().catch(() => ({})); if (!tj.id_token) return back({ error: 'Google a refusé la connexion.' });
+      let info; try { const b = tj.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); info = JSON.parse(decodeURIComponent(escape(atob(b + '='.repeat((4 - b.length % 4) % 4))))); } catch (_) { return back({ error: 'Réponse de Google illisible.' }); }
+      if (info.aud !== env.GOOGLE_CLIENT_ID || !info.sub || !String(info.iss || '').includes('accounts.google.com')) return back({ error: 'Réponse de Google invalide.' });
+      let u = await env.KV.get('gg:' + info.sub), isNew = false;
+      if (!u || !(await getUser(env, u))) {
+        const baseU = (String(info.email || '').split('@')[0] || 'athlete').toLowerCase().replace(/[^a-z0-9_.-]/g, '').replace(/^[^a-z0-9]+/, '').slice(0, 14).padEnd(3, '0');
+        let cand = baseU, k = 1; while (await getUser(env, cand)) cand = (baseU.slice(0, 14) + (++k)).slice(0, 20);
+        const r = await createUser(env, { u: cand, name: String(info.given_name || info.name || cand).slice(0, 40), pass: rnd(24) });
+        if (r.error) return back({ error: r.error });
+        const usr = { ...r.user, google: { sub: info.sub, email: info.email || '' } };
+        if (!(await env.KV.get('meta:admin')) && env.DEV === '1') { usr.admin = true; await env.KV.put('meta:admin', usr.u); }
+        await env.KV.put('u:' + usr.u, JSON.stringify(usr)); await env.KV.put('gg:' + info.sub, usr.u); u = usr.u; isNew = true;
+      }
+      return back({ token: await newSession(env, u), u, new: isNew ? '1' : '0' });
+    }
     if (p === '/auth/login' && req.method === 'POST') {
       const u = String(body.u || '').trim().toLowerCase(), rk = 'rl:' + u.slice(0, 30), tries = +(await env.KV.get(rk)) || 0;
       if (tries >= 8) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
@@ -320,6 +370,28 @@ export default {
       if (body.pass) { if (!same(await hashPw(String(body.old || ''), user.salt), user.hash)) return json(req, { error: 'Ancien mot de passe incorrect.' }, 403); if (String(body.pass).length < 6) return json(req, { error: 'Mot de passe : 6 caractères minimum.' }, 400); user.salt = rnd(16); user.hash = await hashPw(String(body.pass), user.salt); }
       await env.KV.put('u:' + me, JSON.stringify(user)); return json(req, pub(user));
     }
+    if (p === '/me/export' && req.method === 'GET') {
+      const st = await env.KV.get(stKey(me), 'json'), F = await getF(env, me), media = await listMedia(env, me);
+      return json(req, { format: 'antares-export-1', exported: new Date().toISOString(),
+        account: { ...pub(user), created: user.created || null, google: user.google ? { email: user.google.email } : null },
+        privacy: await getPriv(env, me), friends: F, notifications: (await env.KV.get('n:' + me, 'json')) || [],
+        strava: !!(await env.KV.get(svKey(me))), media: media.map(m => ({ id: m.uid, ...m })), data: st ? (st.data || st) : null });
+    }
+    if (p === '/me/delete' && req.method === 'POST') {
+      if (me === LEG) return json(req, { error: 'Compte introuvable.' }, 400);
+      if (String(body.confirm || '') !== 'SUPPRIMER') return json(req, { error: 'Écris SUPPRIMER pour confirmer.' }, 400);
+      if (user.admin) return json(req, { error: 'Le compte administrateur ne peut pas être supprimé depuis l\'app.' }, 403);
+      await deleteAccount(env, me); return json(req, { ok: true });
+    }
+    if (p === '/social/avatar' && req.method === 'POST') {
+      if (body.img === null) { await env.KV.delete('av:' + me); return json(req, { ok: true }); }
+      const img = String(body.img || ''); if (!/^[A-Za-z0-9+/=]{100,120000}$/.test(img)) return json(req, { error: 'Image trop lourde.' }, 400);
+      await env.KV.put('av:' + me, JSON.stringify({ img, v: Date.now() })); return json(req, { ok: true });
+    }
+    { const am = p.match(/^\/social\/avatar\/([a-z0-9_.-]{3,20})$/);
+      if (am && req.method === 'GET') { const o = am[1], pv = await getPriv(env, o), F = await getF(env, me);
+        if (o !== me && pv.vis === 'private' && !F.friends.includes(o)) return json(req, { img: null });
+        const a = await env.KV.get('av:' + o, 'json'); return json(req, { img: a ? a.img : null, v: a ? a.v : 0 }); } }
     if (p === '/auth/logout' && req.method === 'POST') { const k = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''); if (/^[0-9a-f]{64}$/.test(k)) await env.KV.delete('s:' + k); return json(req, { ok: true }); }
     if (p === '/invite' && req.method === 'POST') {
       if (me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);

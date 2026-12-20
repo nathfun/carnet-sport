@@ -32,7 +32,11 @@ struct V3Auth: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
-                    if m == "setup" { setup } else { card }
+                    if m == "setup" { setup } else {
+                        if m == "login" || m == "register" { GoogleButton() }
+                        card
+                        V3ConsentLine()
+                    }
                     if !status.error.isEmpty { Label(status.error, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                     if failure { Text("Connexion indisponible. Réessaie, ou passe par la version complète.").font(.footnote).foregroundStyle(.secondary) }
                     if m != "setup" { links }

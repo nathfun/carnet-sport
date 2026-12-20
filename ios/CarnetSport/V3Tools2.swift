@@ -134,6 +134,7 @@ struct V3AccountPage: View {
                     }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
                 }.buttonStyle(V3PressStyle())
             }
+            V3DataSection(admin: a.admin)
         }
         // Strava
         if a.cardio {

@@ -7,7 +7,7 @@ import Network
 final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     static let shared = NativeBridge()
 
-    #if CARNET_TEST
+    #if CARNET_EMBED
     static let appURL = Bundle.main.url(forResource: "index", withExtension: "html")!
     #else
     static let appURL = URL(string: "https://nathfun.github.io/carnet-sport/")!
@@ -55,9 +55,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         #endif
         // Interface native : connexion, etc. (dans les deux apps)
         ucc.addUserScript(WKUserScript(source: "document.addEventListener('DOMContentLoaded',()=>document.documentElement.classList.add('swift-tabs'));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        #if CARNET_TEST
+        #if CARNET_EMBED
         ucc.addScriptMessageHandler(CarnetAPI(), contentWorld: .page, name: "carnetAPI")
-        ucc.addUserScript(WKUserScript(source: "if(location.protocol==='file:' && !localStorage.getItem('carnet-sync')) localStorage.setItem('carnet-sync',JSON.stringify({local:true}));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.loadFileURL(Self.appURL, allowingReadAccessTo: Self.appURL.deletingLastPathComponent())
         #else
         webView.load(URLRequest(url: Self.appURL))
@@ -86,6 +85,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         case "workoutSaved":
             let s = (body["start"] as? Double) ?? 0, e = (body["end"] as? Double) ?? 0, kg = (body["kg"] as? Double) ?? 70
             Task { @MainActor in await HealthImport.shared.saveStrength(start: Date(timeIntervalSince1970: s / 1000), end: Date(timeIntervalSince1970: e / 1000), kg: kg) }
+        case "gres":
+            Task { @MainActor in GoogleSignIn.shared.receive(body) }
         case "soc":
             Task { @MainActor in Social.shared.receive(body) }
         case "backupchunk":
@@ -270,12 +271,12 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 
 private final class TaskBox { var id: UIBackgroundTaskIdentifier = .invalid }
 
-#if CARNET_TEST
+#if CARNET_EMBED
 // L'interface embarquée n'a pas l'origine HTTPS du site. Seul index.html
 // peut appeler cette API fixe, sans cookies, cache ni redirection.
 private final class CarnetAPI: NSObject, WKScriptMessageHandlerWithReply, URLSessionTaskDelegate {
-    /// Branche V2 : l'app de test parle au serveur de TEST (données séparées des vraies).
-    private static let server = "https://carnet-sport-sync-dev.nathanbouvier45.workers.dev"
+    /// L'app de test parle au serveur de TEST (données séparées des vraies), l'app principale au vrai serveur.
+    private static let server = AntaresServer.base
     private let session = URLSession(configuration: .ephemeral)
 
     func urlSession(_ session: URLSession, task: URLSessionTask,

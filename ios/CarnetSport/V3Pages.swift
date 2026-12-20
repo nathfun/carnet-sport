@@ -5,7 +5,7 @@ import Charts
 enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
     case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security
-    case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs
+    case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal
 }
 
 struct V3RouteView: View {
@@ -44,6 +44,7 @@ struct V3RouteView: View {
                 case .socPrivacy: SPrivacyPage()
                 case .socAct(let o, let id): SActPage(owner: o, id: id)
                 case .socNotifs: SNotifsPage()
+                case .legal: V3LegalPage()
                 }
             }
         }
