@@ -108,6 +108,7 @@ async function actDetail(env, u, id) {
   await env.KV.put(ck, JSON.stringify(out), { expirationTtl: 60 * 86400 });
   return out;
 }
+const resetForm = (t, err) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nouveau mot de passe</title><body style="font:17px -apple-system,system-ui,sans-serif;background:#0e0c12;color:#f2f0f5;max-width:420px;margin:0 auto;padding:40px 22px"><h1 style="font-size:26px">Nouveau mot de passe</h1>${err ? `<p style="color:#ff6b6b">${err}</p>` : ''}<form method="post" action="/auth/reset"><input type="hidden" name="t" value="${t}"><p><input name="pass" type="password" minlength="6" required placeholder="Nouveau mot de passe (6 caractères min.)" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:0"></p><p><input name="pass2" type="password" minlength="6" required placeholder="Confirme le mot de passe" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:0"></p><button style="width:100%;font-size:17px;font-weight:600;padding:15px;border:0;border-radius:26px;background:#ff6b35;color:#fff">Enregistrer</button></form></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 const page = (title, msg) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:17px system-ui;padding:40px 24px;text-align:center;background:#111;color:#fff"><h1 style="font-size:26px">${title}</h1><p>${msg}</p><p><a style="display:inline-block;margin-top:16px;padding:14px 22px;background:#fc4c02;color:#fff;border-radius:12px;text-decoration:none;font-weight:700" href="${APP_URL}">Retour à l'app</a></p></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 
 const same = (a, b) => {
@@ -124,7 +125,9 @@ async function hashPw(pass, salt) {
   return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256));
 }
 const UNAME = /^[a-z0-9][a-z0-9_.-]{2,19}$/;
-const pub = x => ({ u: x.u, name: x.name, admin: !!x.admin, sports: x.sports || null });
+const pub = x => ({ u: x.u, name: x.name, admin: !!x.admin, sports: x.sports || null, email: x.email || (x.google && x.google.email) || '' });
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i;
+const normEmail = e => String(e || '').trim().toLowerCase();
 const getUser = (env, u) => env.KV.get('u:' + u, 'json');
 async function newSession(env, u) {
   const tok = rnd(32); await env.KV.put('s:' + tok, JSON.stringify({ u, t: Date.now() }), { expirationTtl: 90 * 86400 });
@@ -143,16 +146,20 @@ async function deleteAccount(env, u) {
   for (const t of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + t);
   let cursor; do { const r = await env.KV.list({ prefix: 's:', cursor }); for (const k of r.keys) { const s = await env.KV.get(k.name, 'json'); if (s && s.u === u) await env.KV.delete(k.name); } cursor = r.list_complete ? null : r.cursor; } while (cursor);
   await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':');
-  const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub);
+  const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub); if (ux && ux.email) await env.KV.delete('em:' + ux.email);
   await Promise.all(['u:', 'st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'stravastate:', 'go:'].map(k => env.KV.delete(k + u)));
 }
-async function createUser(env, { u, name, pass, admin = false }) {
+async function createUser(env, { u, name, pass, admin = false, email = '', needEmail = false }) {
+  email = normEmail(email);
+  if (needEmail && !EMAIL.test(email)) return { error: 'Adresse e-mail invalide.' };
+  if (email && await env.KV.get('em:' + email)) return { error: 'Un compte existe déjà avec cette adresse e-mail.' };
   u = String(u || '').trim().toLowerCase(); name = String(name || '').trim().slice(0, 40) || u;
   if (!UNAME.test(u)) return { error: 'Pseudo : 3 à 20 caractères (lettres, chiffres, point, tiret).' };
   if (String(pass || '').length < 6) return { error: 'Mot de passe : 6 caractères minimum.' };
   if (await getUser(env, u)) return { error: 'Ce pseudo est déjà pris.' };
-  const salt = rnd(16), user = { u, name, salt, hash: await hashPw(pass, salt), admin, created: Date.now() };
+  const salt = rnd(16), user = { u, name, salt, hash: await hashPw(pass, salt), admin, created: Date.now(), ...(email ? { email } : {}) };
   await env.KV.put('u:' + u, JSON.stringify(user));
+  if (email) await env.KV.put('em:' + email, u);
   return { user };
 }
 async function whoAmI(env, req) {
@@ -307,7 +314,7 @@ export default {
       const code = String(body.invite || ''), inv = /^[a-z0-9]{6,20}$/.test(code) ? await env.KV.get('inv:' + code, 'json') : null;
       const ip = req.headers.get('CF-Connecting-IP') || 'x', rk = 'rr:' + ip, n = +(await env.KV.get(rk)) || 0;
       if (n >= 5) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
-      const r = await createUser(env, body); if (r.error) return json(req, r, 400);
+      const r = await createUser(env, { ...body, admin: false, needEmail: true }); if (r.error) return json(req, r, 400);
       await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
       if (inv && inv.uses > 0) {
         inv.uses--; await env.KV.put('inv:' + code, JSON.stringify(inv), { expirationTtl: Math.max(60, Math.round((inv.exp - Date.now()) / 1000)) });
@@ -342,6 +349,7 @@ export default {
         if (r.error) return back({ error: r.error });
         const usr = { ...r.user, google: { sub: info.sub, email: info.email || '' } };
         if (!(await env.KV.get('meta:admin')) && env.DEV === '1') { usr.admin = true; await env.KV.put('meta:admin', usr.u); }
+        const ge = normEmail(info.email); if (ge && !(await env.KV.get('em:' + ge))) { usr.email = ge; await env.KV.put('em:' + ge, usr.u); }
         await env.KV.put('u:' + usr.u, JSON.stringify(usr)); await env.KV.put('gg:' + info.sub, usr.u); u = usr.u; isNew = true;
       }
       return back({ token: await newSession(env, u), u, new: isNew ? '1' : '0' });
@@ -349,9 +357,40 @@ export default {
     if (p === '/auth/login' && req.method === 'POST') {
       const u = String(body.u || '').trim().toLowerCase(), rk = 'rl:' + u.slice(0, 30), tries = +(await env.KV.get(rk)) || 0;
       if (tries >= 8) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
-      const user = UNAME.test(u) ? await getUser(env, u) : null;
-      if (!user || !same(await hashPw(String(body.pass || ''), user.salt), user.hash)) { await env.KV.put(rk, String(tries + 1), { expirationTtl: 900 }); return json(req, { error: 'Pseudo ou mot de passe incorrect.' }, 401); }
-      return json(req, { token: await newSession(env, u), user: pub(user) });
+      const uid = u.includes('@') ? await env.KV.get('em:' + u) : u;
+      const user = uid && UNAME.test(uid) ? await getUser(env, uid) : null;
+      if (!user || !same(await hashPw(String(body.pass || ''), user.salt), user.hash)) { await env.KV.put(rk, String(tries + 1), { expirationTtl: 900 }); return json(req, { error: 'Identifiants incorrects.' }, 401); }
+      return json(req, { token: await newSession(env, user.u), user: pub(user) });
+    }
+    /* Mot de passe oublié : lien par e-mail, valable 1 heure. La réponse est la même que le compte existe ou non. */
+    if (p === '/auth/forgot' && req.method === 'POST') {
+      const email = normEmail(body.email); if (!EMAIL.test(email)) return json(req, { error: 'Adresse e-mail invalide.' }, 400);
+      const rk = 'rf:' + email, n = +(await env.KV.get(rk)) || 0; if (n >= 3) return json(req, { ok: true });
+      await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
+      const u = await env.KV.get('em:' + email), user = u ? await getUser(env, u) : null;
+      if (user) {
+        const t = rnd(32); await env.KV.put('pr:' + t, user.u, { expirationTtl: 3600 });
+        const link = url.origin + '/auth/reset?t=' + t;
+        if (env.RESEND_KEY) await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: env.MAIL_FROM || 'Antares <onboarding@resend.dev>', to: [email], subject: 'Ton nouveau mot de passe Antares',
+            html: `<div style="font-family:-apple-system,sans-serif;font-size:16px;line-height:1.5"><p>Salut ${String(user.name).replace(/[<>&]/g, '')},</p><p>Tu as demandé à changer ton mot de passe Antares. Touche le bouton ci-dessous pour en choisir un nouveau. Le lien marche pendant une heure.</p><p><a href="${link}" style="background:#ff6b35;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none;font-weight:600">Choisir un nouveau mot de passe</a></p><p style="color:#888;font-size:13px">Ce n'est pas toi ? Ignore ce message : ton mot de passe ne change pas.</p></div>` }) }).catch(() => {});
+      }
+      return json(req, { ok: true });
+    }
+    if (p === '/auth/reset' && (req.method === 'GET' || req.method === 'POST')) {
+      const form = req.method === 'POST' ? await req.formData().catch(() => null) : null;
+      const t = String((form && form.get('t')) || url.searchParams.get('t') || ''), u = /^[0-9a-f]{64}$/.test(t) ? await env.KV.get('pr:' + t) : null;
+      if (!u) return page('Lien expiré', 'Ce lien n\'est plus valable. Redemande un e-mail depuis l\'app : « Mot de passe oublié ? ».');
+      if (form) {
+        const pw = String(form.get('pass') || ''), pw2 = String(form.get('pass2') || '');
+        if (pw.length < 6 || pw !== pw2) return resetForm(t, pw.length < 6 ? '6 caractères minimum.' : 'Les deux mots de passe ne sont pas identiques.');
+        const user = await getUser(env, u); if (!user) return page('Compte introuvable', 'Ce compte n\'existe plus.');
+        user.salt = rnd(16); user.hash = await hashPw(pw, user.salt); await env.KV.put('u:' + u, JSON.stringify(user)); await env.KV.delete('pr:' + t);
+        for (const s of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + s);
+        await env.KV.delete('ss:' + u);
+        return page('Mot de passe changé ✓', 'Tu peux revenir dans l\'app et te connecter avec ton nouveau mot de passe.');
+      }
+      return resetForm(t, '');
     }
     const im = p.match(/^\/invite\/([a-z0-9]{6,20})$/);
     if (im && req.method === 'GET') { const inv = await env.KV.get('inv:' + im[1], 'json'); return inv && inv.uses > 0 ? json(req, { ok: true, by: inv.byName }) : json(req, { ok: false }, 404); }
@@ -366,6 +405,11 @@ export default {
     if (p === '/me' && req.method === 'POST') {
       if (me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);
       if (body.name) user.name = String(body.name).trim().slice(0, 40) || user.name;
+      if (typeof body.email === 'string') {
+        const e = normEmail(body.email); if (!EMAIL.test(e)) return json(req, { error: 'Adresse e-mail invalide.' }, 400);
+        if (e !== user.email) { const o = await env.KV.get('em:' + e); if (o && o !== me) return json(req, { error: 'Cette adresse est déjà utilisée.' }, 409);
+          if (user.email) await env.KV.delete('em:' + user.email); await env.KV.put('em:' + e, me); user.email = e; }
+      }
       if (Array.isArray(body.sports)) user.sports = body.sports.filter(x => ['gym', 'run', 'bike'].includes(x));
       if (body.pass) { if (!same(await hashPw(String(body.old || ''), user.salt), user.hash)) return json(req, { error: 'Ancien mot de passe incorrect.' }, 403); if (String(body.pass).length < 6) return json(req, { error: 'Mot de passe : 6 caractères minimum.' }, 400); user.salt = rnd(16); user.hash = await hashPw(String(body.pass), user.salt); }
       await env.KV.put('u:' + me, JSON.stringify(user)); return json(req, pub(user));

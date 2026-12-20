@@ -52,6 +52,11 @@ jobs:
             printf '%s' "$GID" | wrangler secret put GOOGLE_CLIENT_ID
             printf '%s' "$GSEC" | wrangler secret put GOOGLE_CLIENT_SECRET
           else echo "Pas de clés Google : étape ignorée"; fi
+      - name: Envoi d'e-mails (si configuré)
+        env: { RK: "${{ secrets.RESEND_KEY }}", MF: "${{ secrets.MAIL_FROM }}" }
+        run: |
+          if [ -n "$RK" ]; then printf '%s' "$RK" | wrangler secret put RESEND_KEY; else echo "Pas de clé Resend : e-mails désactivés"; fi
+          if [ -n "$MF" ]; then printf '%s' "$MF" | wrangler secret put MAIL_FROM; fi
       - name: Adresse du serveur
         run: |
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')

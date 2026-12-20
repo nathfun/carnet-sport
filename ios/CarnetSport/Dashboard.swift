@@ -43,7 +43,7 @@ struct Dashboard: Codable {
     struct Page:Codable {let title,key,back:String;let search:Bool;let blocks:[Block];var message:String?}
     struct Login:Codable {
         let error:String;let busy,local:Bool
-        var mode,title,lead,name,u,by,h,w:String?
+        var mode,title,lead,name,u,email,by,h,w:String?
         var sports:[String]?
         var progs,run:Bool?
         var links:[LoginLink]?

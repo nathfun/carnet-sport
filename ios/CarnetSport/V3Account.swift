@@ -82,9 +82,24 @@ struct V3DataSection: View {
     @State private var askDelete = false
     @State private var typed = ""
     @State private var deleting = false
+    @State private var mail = ""
+    @State private var mailEdit = false
+    @State private var mailNew = ""
     var body: some View {
         V3Header("Mes données")
         V3Group {
+            Button { mailNew = mail; mailEdit = true } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "envelope").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(mail.isEmpty ? "Ajouter mon e-mail" : "E-mail du compte").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                        Text(mail.isEmpty ? "Pour récupérer ton mot de passe si tu l'oublies" : mail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }.padding(.horizontal, 16).frame(minHeight: 58).contentShape(Rectangle())
+            }.buttonStyle(V3PressStyle())
+            V3Divider(inset: 58)
             Button { export() } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "arrow.down.doc").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
@@ -113,11 +128,24 @@ struct V3DataSection: View {
         }.buttonStyle(V3PressStyle()).v3Card()
         Text("La suppression efface définitivement ton compte, tes séances, tes photos, tes amis et tes commentaires du serveur.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             .sheet(item: Binding(get: { file.map { IDBox(id: $0.path) } }, set: { if $0 == nil { file = nil } })) { b in ActivitySheet(url: URL(fileURLWithPath: b.id)) }
+            .task { struct M: Decodable { var email: String? }; if let m = try? await Social.shared.get(M.self, "/me") { mail = m.email ?? "" } }
+            .alert("E-mail du compte", isPresented: $mailEdit) {
+                TextField("toi@exemple.fr", text: $mailNew).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Annuler", role: .cancel) {}
+                Button("Enregistrer") { saveMail() }
+            } message: { Text("Il sert à recevoir un lien si tu oublies ton mot de passe. Il n'est jamais montré aux autres.") }
             .alert("Supprimer ton compte ?", isPresented: $askDelete) {
                 TextField("SUPPRIMER", text: $typed).textInputAutocapitalization(.characters)
                 Button("Annuler", role: .cancel) {}
                 Button("Supprimer définitivement", role: .destructive) { delete() }
             } message: { Text(admin ? "Le compte administrateur ne peut pas être supprimé depuis l'app." : "C'est définitif : rien ne pourra être récupéré. Pense à télécharger tes données avant. Écris SUPPRIMER pour confirmer.") }
+    }
+    func saveMail() {
+        let e = mailNew.trimmingCharacters(in: .whitespaces).lowercased(); guard e != mail else { return }
+        Task { @MainActor in
+            do { _ = try await Social.shared.call("/me", "POST", ["email": e]); mail = e; err = ""; UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            catch { err = error.localizedDescription }
+        }
     }
     func export() {
         exporting = true; err = ""

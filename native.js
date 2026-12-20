@@ -74,10 +74,10 @@ const cleanText=el=>(el?.textContent||'').trim().replace(/\s+/g,' ');
 function dashboard() {
   const c = C(), S = c.S(), d = S.draft, now = new Date();
   const view = document.body?.dataset?.view || '';
-  if (view === 'auth') { const q=x=>document.querySelector(x), card=q('.au-card'), btn=['setup','claim','register','login'].map(k=>[k,q(`[data-au=${k}]`)]).find(x=>x[1]);
+  if (view === 'auth') { const q=x=>document.querySelector(x), card=q('.au-card'), btn=['setup','claim','register','forgot','login'].map(k=>[k,q(`[data-au=${k}]`)]).find(x=>x[1]);
     const val=id=>String(document.getElementById(id)?.value||'');
     const login=document.documentElement.classList.contains('swift-tabs') && !classic && card ? {mode:btn?btn[0]:'noinvite',error:cleanText(q('.au-err')),busy:btn?!!btn[1].disabled:false,local:!!q('[data-au=local]'),
-      title:cleanText(card.querySelector('h1')),lead:cleanText(card.querySelector('p.small')),name:val('au-name'),u:val('au-u'),
+      title:cleanText(card.querySelector('h1')),lead:cleanText(card.querySelector('p.small')),name:val('au-name'),u:val('au-u'),email:val('au-email'),
       sports:[...document.querySelectorAll('[data-au=sport].sel')].map(b=>String(b.dataset.v)),progs:!!q('input[name=au-prog]'),run:!!q('#au-goal'),
       by:val('au-by'),h:val('au-h'),w:val('au-w'),links:[...card.querySelectorAll('[data-au=mode]')].map(b=>({v:String(b.dataset.v),t:cleanText(b)}))} : undefined;
     return {view,login, week:0, goal:1, flame:0, volume:0, agenda:[], recent:[], planned:''}; }
@@ -630,7 +630,7 @@ function command(m) {
   if(m.op==='wipeall'){ (async()=>{ try{ await window.SYNC?.wipe?.(); }catch(_){} })(); return; }
   if(m.op==='soc'){ (async()=>{ const Y=window.SYNC, rid=String(m.rid||''), path=String(m.path||''), meth=['GET','POST'].includes(m.method)?m.method:'GET';
       const out=(ok,data,err='')=>post('soc',{rid,ok,data:data??null,err});
-      if(!(/^\/(social|notifs)(\/|$|\?)/.test(path)||/^\/me\/(export|delete)$/.test(path))||path.includes('..')) return out(false,null,'route refusée');
+      if(!(/^\/(social|notifs)(\/|$|\?)/.test(path)||/^\/me(\/(export|delete))?$/.test(path))||path.includes('..')) return out(false,null,'route refusée');
       if(!Y?.on?.()) return out(false,null,'Connecte-toi à ton compte pour utiliser le social.');
       try{ const r=await Y.api(path,meth==='POST'?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m.body||{})}:{});
         let j=null; try{ j=await r.json(); }catch(_){}

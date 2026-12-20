@@ -3,7 +3,7 @@
 {
 const C = () => window.CARNET, SY = () => window.SYNC;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let mode = null, invite = null, inviter = null, claimable = null, openClaim = false, busy = false, err = '';
+let mode = null, forgotSent = false, invite = null, inviter = null, claimable = null, openClaim = false, busy = false, err = '';
 try { const q = new URLSearchParams(location.search).get('invite'); if (q) { sessionStorage.setItem('carnet-invite', q); history.replaceState(null, '', location.pathname); } invite = sessionStorage.getItem('carnet-invite'); } catch (e) { }
 
 /* ---------- programme débutant ---------- */
@@ -49,17 +49,23 @@ function authHtml() {
   if (m === 'register') return `<div class="au">${head}<div class="au-card"><h1>Créer mon compte</h1>
     ${inviter ? `<p class="small">Invité par <b>${esc(inviter)}</b> 👋</p>` : ''}${msg}
     ${true ? `<label>Prénom<input id="au-name" autocomplete="given-name"></label>
-    <label>Pseudo (pour te connecter, sans espace)<input id="au-u" autocapitalize="off" autocomplete="username" placeholder="ex. sophie.b"></label>
+    <label>E-mail<input id="au-email" type="email" autocapitalize="off" autocomplete="email" placeholder="toi@exemple.fr"></label>
+    <label>Pseudo (visible par tes amis, sans espace)<input id="au-u" autocapitalize="off" autocomplete="username" placeholder="ex. sophie.b"></label>
     <label>Mot de passe (6 caractères minimum)<input id="au-p" type="password" autocomplete="new-password"></label>
     <label>Confirme le mot de passe<input id="au-p2" type="password" autocomplete="new-password"></label>
     <button class="p wide" data-au="register" ${busy ? 'disabled' : ''}>${busy ? 'Création…' : 'Créer mon compte'}</button>` : ''}
-    <button class="link" data-au="mode" data-v="login">J'ai déjà un compte</button></div>${local()}</div>`;
+    <button class="link" data-au="mode" data-v="login">J'ai déjà un compte</button></div></div>`;
+  if (m === 'forgot') return `<div class="au">${head}<div class="au-card"><h1>Mot de passe oublié</h1>
+    <p class="small">${forgotSent ? 'Si un compte existe avec cette adresse, un e-mail vient de partir. Ouvre le lien qu\'il contient pour choisir un nouveau mot de passe (pense aux spams).' : 'Indique l\'e-mail de ton compte : on t\'envoie un lien pour choisir un nouveau mot de passe.'}</p>${msg}
+    <label>E-mail<input id="au-email" type="email" autocapitalize="off" autocomplete="email"></label>
+    <button class="p wide" data-au="forgot" ${busy ? 'disabled' : ''}>${busy ? 'Envoi…' : forgotSent ? 'Renvoyer l\'e-mail' : 'Recevoir le lien'}</button>
+    <button class="link" data-au="mode" data-v="login">Retour à la connexion</button></div></div>`;
   return `<div class="au">${head}<div class="au-card"><h1>Connexion</h1>${msg}
-    <label>Pseudo<input id="au-u" autocapitalize="off" autocomplete="username"></label>
+    <label>Pseudo ou e-mail<input id="au-u" autocapitalize="off" autocomplete="username"></label>
     <label>Mot de passe<input id="au-p" type="password" autocomplete="current-password"></label>
     <button class="p wide" data-au="login" ${busy ? 'disabled' : ''}>${busy ? 'Connexion…' : 'Me connecter'}</button>
-    <p class="tiny">Mot de passe oublié ? Demande à l\'administrateur de l\'app de le réinitialiser.</p>
-    ${(old || openClaim) && claimable !== false ? '<button class="link" data-au="mode" data-v="claim">Créer mon compte (première fois)</button>' : `<button class="link" data-au="mode" data-v="register">Créer un compte</button>`}</div>${local()}</div>`;
+    <button class="link" data-au="mode" data-v="forgot">Mot de passe oublié ?</button>
+    ${(old || openClaim) && claimable !== false ? '<button class="link" data-au="mode" data-v="claim">Créer mon compte (première fois)</button>' : `<button class="link" data-au="mode" data-v="register">Créer un compte</button>`}</div></div>`;
 }
 const local = () => `<button class="link au-local" data-au="local">Continuer sans compte (tout reste sur cet appareil)</button>`;
 
@@ -81,13 +87,20 @@ function setupHtml() {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-au]'); if (!b || !window.CARNET) return;
   const a = b.dataset.au, v = id => ((document.getElementById(id) || {}).value || '').trim();
-  if (a === 'mode') { mode = b.dataset.v; err = ''; C().render(); return; }
+  if (a === 'mode') { mode = b.dataset.v; err = ''; forgotSent = false; C().render(); return; }
   if (a === 'local') { SY().setLocal(true); const S = C().S(); if (!S.set.sports) S.set.sports = ['gym', 'run', 'bike']; C().save(); C().render(); return; }
   if (a === 'sport') { if (b.dataset.v === 'gym') return; const S = C().S(), sp = new Set(S.set._draftSports || ['gym', 'run']); sp.has(b.dataset.v) ? sp.delete(b.dataset.v) : sp.add(b.dataset.v); S.set._draftSports = [...sp]; C().render(); return; }
   if (a === 'setup') return setup();
   if (a === 'aim') { const S = C().S(), L = new Set(S.set._draftAims || []), k = b.dataset.v; L.has(k) ? L.delete(k) : L.add(k); S.set._draftAims = [...L]; C().render(); return; }
   if (busy) return;
-  const body = { u: v('au-u'), pass: (document.getElementById('au-p') || {}).value || '', name: v('au-name') };
+  if (a === 'forgot') {
+    busy = true; err = ''; C().render();
+    try { const r = await SY().request('/auth/forgot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: v('au-email') }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status); forgotSent = true; }
+    catch (x) { err = x.message === 'Failed to fetch' ? 'Pas de connexion internet.' : x.message; }
+    busy = false; C().render(); return;
+  }
+  const body = { u: v('au-u'), pass: (document.getElementById('au-p') || {}).value || '', name: v('au-name'), email: v('au-email') };
   if (a === 'register' && body.pass !== ((document.getElementById('au-p2') || {}).value || '')) { err = 'Les deux mots de passe ne sont pas identiques.'; C().render(); return; }
   busy = true; err = ''; C().render();
   try {

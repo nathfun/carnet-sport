@@ -6,6 +6,7 @@ import WebKit
 struct V3Auth: View {
     let status: Dashboard.Login
     @State private var name = ""
+    @State private var email = ""
     @State private var user = ""
     @State private var pass = ""
     @State private var pass2 = ""
@@ -23,7 +24,7 @@ struct V3Auth: View {
     @State private var failure = false
     @State private var mode = ""
     @FocusState private var focus: Field?
-    enum Field { case name, user, pass, pass2 }
+    enum Field { case name, email, user, pass, pass2 }
     private var m: String { status.mode ?? "login" }
 
     var body: some View {
@@ -35,7 +36,7 @@ struct V3Auth: View {
                     if m == "setup" { setup } else {
                         if m == "login" || m == "register" { GoogleButton() }
                         card
-                        V3ConsentLine()
+                        if m != "forgot" { V3ConsentLine() }
                     }
                     if !status.error.isEmpty { Label(status.error, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                     if failure { Text("Connexion indisponible. Réessaie, ou passe par la version complète.").font(.footnote).foregroundStyle(.secondary) }
@@ -59,6 +60,7 @@ struct V3Auth: View {
         mode = m
         if let v = status.name, !v.isEmpty { name = v }
         if let v = status.u, !v.isEmpty { user = v }
+        if let v = status.email, !v.isEmpty { email = v }
         if let v = status.by, !v.isEmpty { by = v }
         if let v = status.h, !v.isEmpty { h = v }
         if let v = status.w, !v.isEmpty { w = v }
@@ -83,22 +85,26 @@ struct V3Auth: View {
                 .font(.subheadline).foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
         } else {
             VStack(spacing: 0) {
-                if m != "login" { input("Prénom", $name, .name, content: .givenName); Divider() }
-                input(m == "login" ? "Pseudo" : "Pseudo (pour te connecter)", $user, .user, content: .username)
-                Divider()
-                secure(m == "login" ? "Mot de passe" : "Mot de passe (6 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
-                if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }
+                if m == "forgot" {
+                    input("E-mail de ton compte", $email, .email, content: .emailAddress).keyboardType(.emailAddress)
+                } else {
+                    if m != "login" { input("Prénom", $name, .name, content: .givenName); Divider() }
+                    if m == "register" { input("E-mail", $email, .email, content: .emailAddress).keyboardType(.emailAddress); Divider() }
+                    input(m == "login" ? "Pseudo ou e-mail" : "Pseudo (visible par tes amis)", $user, .user, content: .username)
+                    Divider()
+                    secure(m == "login" ? "Mot de passe" : "Mot de passe (6 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
+                    if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }
+                }
             }
             .padding(.horizontal, 16).v3Card()
             Button(action: submit) {
                 HStack(spacing: 8) {
                     if busy { ProgressView().tint(.white) }
-                    Text(busy ? (m == "login" ? "Connexion…" : "Création…") : (m == "login" ? "Me connecter" : "Créer mon compte"))
+                    Text(busy ? (m == "login" ? "Connexion…" : m == "forgot" ? "Envoi…" : "Création…") : (m == "login" ? "Me connecter" : m == "forgot" ? "Recevoir le lien" : "Créer mon compte"))
                 }
             }
             .buttonStyle(V3PrimaryStyle(height: 54))
             .disabled(busy || !ready).opacity(ready ? 1 : 0.55)
-            if m == "login" { Text("Mot de passe oublié ? Demande à l'administrateur de l'app de le réinitialiser.").font(.footnote).foregroundStyle(.secondary) }
             if m == "claim" { Text("Une copie de tes données d'avant reste sur le serveur, au cas où.").font(.footnote).foregroundStyle(.secondary) }
         }
     }
@@ -106,13 +112,15 @@ struct V3Auth: View {
     private var ready: Bool {
         switch m {
         case "login": return !user.isEmpty && !pass.isEmpty
-        case "register": return !name.isEmpty && !user.isEmpty && pass.count >= 6 && pass == pass2
+        case "forgot": return email.contains("@") && email.contains(".")
+        case "register": return !name.isEmpty && email.contains("@") && !user.isEmpty && pass.count >= 6 && pass == pass2
         default: return !user.isEmpty && pass.count >= 6
         }
     }
     func input(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
         TextField(title, text: b).textContentType(content).autocorrectionDisabled().textInputAutocapitalization(f == .name ? .words : .never)
-            .focused($focus, equals: f).submitLabel(.next).onSubmit { focus = f == .name ? .user : .pass }
+            .focused($focus, equals: f).submitLabel(m == "forgot" ? .send : .next)
+            .onSubmit { if m == "forgot" { submit() } else { focus = f == .name ? (m == "register" ? .email : .user) : f == .email ? .user : .pass } }
             .frame(minHeight: 52)
     }
     func secure(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
@@ -127,12 +135,6 @@ struct V3Auth: View {
             ForEach(status.links ?? [], id: \.self) { l in
                 Button { UISelectionFeedbackGenerator().selectionChanged(); click("[data-au=mode][data-v=\"\(l.v)\"]") } label: { Text(l.t).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
             }
-            if status.local {
-                Button { PhoneUI.shared.command("loginView", "local") } label: {
-                    Text("Continuer sans compte (tout reste sur cet iPhone)").font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            Button { PhoneUI.shared.command("loginView", "classic") } label: { Text("Version complète").font(.footnote).foregroundStyle(.tertiary) }
         }.padding(.top, 6)
     }
 
@@ -232,9 +234,10 @@ struct V3Auth: View {
         guard !busy, ready else { return }
         focus = nil
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if m == "forgot" { run(fields: ["au-email": email], click: "[data-au=forgot]"); return }
         var f = ["au-u": user, "au-p": pass]
         if m != "login" { f["au-name"] = name }
-        if m == "register" { f["au-p2"] = pass2 }
+        if m == "register" { f["au-p2"] = pass2; f["au-email"] = email }
         run(fields: f, click: "[data-au=\(m)]") { pass = ""; pass2 = "" }
     }
     func click(_ selector: String) { run(fields: [:], click: selector) }
