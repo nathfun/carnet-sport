@@ -103,37 +103,38 @@ struct RestLiveActivity: Widget {
     }
 }
 
+/// Écran verrouillé : Apple limite la hauteur (environ 160 points), d'où une mise en page serrée.
 private struct LockScreenView: View {
     let s: RestAttributes.ContentState
     let session: String
     let restEnd: Date?
     var body: some View {
         let accent = WColor.accent(s.palette)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                Image(systemName: "flame.fill").foregroundStyle(LinearGradient(colors: WColor.gradient(s.palette), startPoint: .top, endPoint: .bottom))
-                Text(session).font(.caption.weight(.bold)).foregroundStyle(accent).lineLimit(1)
-                Spacer()
-                if let st = s.start { Text(st, style: .timer).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.trailing).frame(width: 60, alignment: .trailing) }
-            }
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(restEnd != nil ? "REPOS · ENSUITE" : "SÉRIE \(s.setIndex ?? 1)/\(s.setCount ?? 1) · EXO \(s.exIndex ?? 1)/\(s.exCount ?? 1)")
-                        .font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.6))
-                    Text(s.exercise).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
-                    if restEnd == nil, !kgText(s).isEmpty {
-                        Text(kgText(s)).font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(accent)
-                    } else {
-                        Text(s.detail).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "flame.fill").font(.caption2).foregroundStyle(LinearGradient(colors: WColor.gradient(s.palette), startPoint: .top, endPoint: .bottom))
+                        Text(restEnd != nil ? "\(session) · repos" : "\(session) · série \(s.setIndex ?? 1)/\(s.setCount ?? 1) · exo \(s.exIndex ?? 1)/\(s.exCount ?? 1)")
+                            .font(.caption2.weight(.bold)).foregroundStyle(accent).lineLimit(1)
                     }
-                    SetDots(s: s).padding(.top, 2)
+                    Text(s.exercise).font(.system(size: 17, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                    if restEnd == nil, !kgText(s).isEmpty {
+                        Text(kgText(s)).font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundStyle(accent).lineLimit(1)
+                    } else {
+                        Text("Ensuite · " + s.detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    }
+                    HStack(spacing: 8) {
+                        SetDots(s: s)
+                        if let st = s.start { Text(st, style: .timer).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.6)).frame(width: 52, alignment: .leading) }
+                    }
                 }
                 Spacer(minLength: 0)
-                if let e = restEnd { RestRing(end: e, total: s.restTotal, palette: s.palette, size: 74, line: 7) }
+                if let e = restEnd { RestRing(end: e, total: s.restTotal, palette: s.palette, size: 62, line: 6) }
             }
             Buttons(resting: restEnd != nil, palette: s.palette)
         }
-        .padding(16)
+        .padding(.horizontal, 14).padding(.vertical, 12)
         .foregroundStyle(.white)
         .background {
             ZStack {
@@ -150,13 +151,13 @@ private struct Buttons: View {
     var body: some View {
         HStack(spacing: 8) {
             if resting {
-                Button(intent: CarnetActionIntent(action: "plus15")) { Text("+15 s").frame(maxWidth: .infinity, minHeight: 36) }
+                Button(intent: CarnetActionIntent(action: "plus15")) { Text("+15 s").frame(maxWidth: .infinity, minHeight: 28) }
                     .tint(Color.white.opacity(0.18))
-                Button(intent: CarnetActionIntent(action: "skipRest")) { Text("Passer le repos").frame(maxWidth: .infinity, minHeight: 36) }
+                Button(intent: CarnetActionIntent(action: "skipRest")) { Text("Passer le repos").frame(maxWidth: .infinity, minHeight: 28) }
                     .tint(Color.white.opacity(0.18))
             } else {
                 Button(intent: CarnetActionIntent(action: "validate")) {
-                    Label("Série validée", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 36)
+                    Label("Série validée", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 28)
                 }
                 .tint(WColor.accent(palette))
             }
