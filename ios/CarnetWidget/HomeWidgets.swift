@@ -3,7 +3,7 @@ import WidgetKit
 
 // Widgets de l'iPhone en style V3 : fond sombre avec la lueur de ta couleur, gros chiffres, émojis.
 
-private enum WColor {
+enum WColor {
     static func accent(_ k: String?) -> Color {
         switch k {
         case "rouge": return Color(red: 0.93, green: 0.22, blue: 0.25)

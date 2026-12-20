@@ -75,7 +75,19 @@ struct V3GoalNew: View {
     @State private var min = 45
     @State private var sec = 0
     @State private var weight = 70.0
+    @State private var q = ""
     var exos: [V3.ExoItem] { d.pv.gym?.exos ?? [] }
+    func recKg(_ id: String) -> Double? { exos.first { $0.id == id }.flatMap { Double($0.rec.split(separator: " ").first?.replacingOccurrences(of: ",", with: ".") ?? "") } }
+    /// Toute la bibliothèque (machines et poids libres), tes exercices déjà faits en premier.
+    var choices: [(String, String, String)] {
+        let norm: (String) -> String = { $0.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current) }
+        let k = norm(q.trimmingCharacters(in: .whitespaces))
+        let done = exos.map { ($0.id, $0.n, $0.rec.isEmpty ? $0.m : "record " + $0.rec) }
+        let ids = Set(done.map(\.0))
+        let rest = d.lib.filter { !ids.contains($0.id) }.map { ($0.id, $0.n, [$0.m, $0.eq].filter { !$0.isEmpty }.joined(separator: " · ")) }
+        let all = done + rest
+        return k.isEmpty ? all : all.filter { norm($0.1 + " " + $0.2).contains(k) }
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -83,14 +95,20 @@ struct V3GoalNew: View {
                     Picker("", selection: $type) { Text("Une charge").tag("lift"); Text("Une course").tag("run"); Text("Un poids").tag("weight") }.pickerStyle(.segmented)
                     if type == "lift" {
                         V3Header("L'exercice")
-                        if exos.isEmpty { Text("Fais d'abord une séance de muscu : tes exercices apparaîtront ici.").foregroundStyle(.secondary) }
+                        HStack {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            TextField("Chercher un exercice (ex. développé couché)", text: $q).autocorrectionDisabled()
+                        }.padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
                         V3Group {
-                            ForEach(Array(exos.prefix(25).enumerated()), id: \.element.id) { i, e in
+                            ForEach(Array(choices.prefix(40).enumerated()), id: \.element.0) { i, e in
                                 if i > 0 { V3Divider(inset: 50) }
-                                Button { ex = e.id; if let r = Double(e.rec.split(separator: " ").first?.replacingOccurrences(of: ",", with: ".") ?? "") { kg = (r / 2.5 + 2).rounded() * 2.5 } } label: {
+                                Button { ex = e.0; if let r = recKg(e.0) { kg = (r / 2.5 + 2).rounded() * 2.5 } } label: {
                                     HStack(spacing: 12) {
-                                        Image(systemName: ex == e.id ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(ex == e.id ? V3C.accent : .secondary)
-                                        VStack(alignment: .leading, spacing: 1) { Text(e.n).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(1); if !e.rec.isEmpty { Text("record " + e.rec).font(.caption).foregroundStyle(.secondary) } }
+                                        Image(systemName: ex == e.0 ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(ex == e.0 ? V3C.accent : .secondary)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(e.1).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(1)
+                                            Text(e.2).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        }
                                         Spacer()
                                     }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
                                 }.buttonStyle(V3PressStyle())

@@ -16,7 +16,10 @@ final class LiveSession {
                 restEnd: s.isResting ? s.restEndDate : nil,
                 restTotal: s.restTotal ?? 0,
                 progress: (s.total ?? 0) > 0 ? Double(s.done ?? 0) / Double(s.total ?? 1) : 0,
-                next: s.next ?? ""),
+                next: s.next ?? "",
+                kg: s.kg, reps: s.reps, setIndex: s.setIndex, setCount: s.setCount, exIndex: s.exIndex, exCount: s.exCount,
+                start: s.start.map { Date(timeIntervalSince1970: $0 / 1000) },
+                palette: UserDefaults.standard.string(forKey: "v3Accent") ?? "orange"),
             staleDate: s.isResting ? s.restEndDate : nil)   // à la fin du repos, l'affichage repasse en « À toi ! »
         if activity == nil { activity = Activity<RestAttributes>.activities.first }
         if let a = activity {

@@ -10,6 +10,15 @@ struct RestAttributes: ActivityAttributes {
         var restTotal: Double
         var progress: Double   // séries faites / total
         var next: String
+        // style V3
+        var kg: String?
+        var reps: String?
+        var setIndex: Int?
+        var setCount: Int?
+        var exIndex: Int?
+        var exCount: Int?
+        var start: Date?
+        var palette: String?
     }
     var session: String
 }
