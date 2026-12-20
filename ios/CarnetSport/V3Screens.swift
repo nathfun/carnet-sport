@@ -19,16 +19,17 @@ struct V3Layer: View {
     @AppStorage("v3Light") private var lightMode = false
     @State private var launch = 0          // 0 rien, 1 le cercle grandit, 2 plein écran, 3 il s'efface
     @State private var launchName = ""
+    @State private var launchSub = "C'est parti 💪"
     @State private var shownAt = Date()
     /// Transition de lancement : un cercle orange part du centre, le logo et le nom s'affichent, puis on dézoome sur la séance.
-    func runLaunch(_ name: String) {
-        launchName = name
+    func runLaunch(_ name: String, sub: String = "C'est parti 💪", hold: Double = 0.6) {
+        launchName = name; launchSub = sub
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
         launch = 1
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             launch = 2
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.9)) { launch = 3 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { launch = 0 }
             }
@@ -86,9 +87,17 @@ struct V3Layer: View {
         }
         .id(accentKey + (lightMode ? "-clair" : "-sombre"))
         .overlay {
-            if launch != 0 { V3LaunchOverlay(phase: launch, name: launchName).allowsHitTesting(launch != 3) }
+            if launch != 0 { V3LaunchOverlay(phase: launch, name: launchName, sub: launchSub).allowsHitTesting(launch != 3) }
         }
-        .onAppear { shownAt = Date() }
+        .onAppear {
+            shownAt = Date()
+            // Première arrivée dans l'app, juste après la création du profil.
+            if UserDefaults.standard.bool(forKey: "welcomePending") {
+                UserDefaults.standard.set(false, forKey: "welcomePending")
+                let n = store.data?.user.name ?? ""
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { runLaunch(n.isEmpty || n == "Moi" ? "Bienvenue !" : "Bienvenue, \(n) !", sub: "Ton profil est prêt 🔥", hold: 1.3) }
+            }
+        }
         .onChange(of: showWorkout) { old, now in
             if now && !old && Date().timeIntervalSince(shownAt) > 2, let w = store.data?.workout, Date().timeIntervalSince1970 * 1000 - w.start < 20_000 { runLaunch(w.name) }
         }
@@ -192,6 +201,7 @@ struct V3Divider: View { var inset: CGFloat = 16; var body: some View { Rectangl
 struct V3LaunchOverlay: View {
     let phase: Int
     let name: String
+    var sub: String = "C'est parti 💪"
     @State private var grow = false
     var body: some View {
         GeometryReader { g in
@@ -205,7 +215,7 @@ struct V3LaunchOverlay: View {
                     Image("LaunchLogo").resizable().scaledToFit().frame(width: 110, height: 110)
                         .scaleEffect(phase >= 2 ? 1 : 0.6)
                     Text(name).font(.system(size: 26, weight: .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.horizontal, 30)
-                    Text("C'est parti 💪").font(.headline).foregroundStyle(.white.opacity(0.85))
+                    Text(sub).font(.headline).foregroundStyle(.white.opacity(0.85))
                 }
                 .opacity(phase == 2 ? 1 : 0)
                 .animation(.spring(response: 0.4, dampingFraction: 0.7), value: phase)

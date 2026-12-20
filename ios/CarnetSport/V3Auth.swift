@@ -94,7 +94,7 @@ struct V3Auth: View {
             }
             .buttonStyle(V3PrimaryStyle(height: 54))
             .disabled(busy || !ready).opacity(ready ? 1 : 0.55)
-            if m == "login" { Text("Mot de passe oublié ? Demande à Nathan de le réinitialiser.").font(.footnote).foregroundStyle(.secondary) }
+            if m == "login" { Text("Mot de passe oublié ? Demande à l'administrateur de l'app de le réinitialiser.").font(.footnote).foregroundStyle(.secondary) }
             if m == "claim" { Text("Une copie de tes données d'avant reste sur le serveur, au cas où.").font(.footnote).foregroundStyle(.secondary) }
         }
     }
@@ -153,7 +153,7 @@ struct V3Auth: View {
             if status.progs == true {
                 V3Header("Ton programme de muscu")
                 V3Group {
-                    ForEach(Array([("beg", "Débutant", "2 séances « corps entier » sur machines guidées"), ("nathan", "Programme de Nathan", "4 séances machines (pecs, dos) + séance records"), ("none", "Je crée le mien", "Tu pars de zéro dans Séances")].enumerated()), id: \.offset) { i, p in
+                    ForEach(Array([("beg", "Débutant", "2 séances « corps entier » sur machines guidées"), ("nathan", "4 séances par semaine", "Haut du corps sur machines : 2 pecs, 2 dos, + une séance records"), ("none", "Je crée le mien", "Tu pars de zéro dans Séances")].enumerated()), id: \.offset) { i, p in
                         if i > 0 { V3Divider() }
                         Button { prog = p.0 } label: {
                             HStack(spacing: 12) {
@@ -167,9 +167,9 @@ struct V3Auth: View {
             }
             V3Header("Toi")
             HStack(spacing: 10) {
-                small("Naissance", "2006", $by, .numberPad)
-                small("Taille (cm)", "176", $h, .numberPad)
-                small("Poids (kg)", "70", $w, .decimalPad)
+                small("Naissance", "AAAA", $by, .numberPad)
+                small("Taille (cm)", "cm", $h, .numberPad)
+                small("Poids (kg)", "kg", $w, .decimalPad)
             }
             V3Pills2(options: [("h", "Homme"), ("f", "Femme"), ("x", "Autre")], selected: $sex)
             VStack(alignment: .leading, spacing: 8) {
@@ -208,6 +208,7 @@ struct V3Auth: View {
             }.padding(14).v3Card(18)
             Button {
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                UserDefaults.standard.set(true, forKey: "welcomePending")
                 run(fields: fields(), radio: prog, click: "[data-au=setup]")
             } label: { Label("C'est parti", systemImage: "flame.fill") }
             .buttonStyle(V3PrimaryStyle(height: 54)).disabled(sp.isEmpty || sending).opacity(sp.isEmpty ? 0.55 : 1)

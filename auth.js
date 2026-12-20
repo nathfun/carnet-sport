@@ -40,8 +40,8 @@ function authHtml() {
   const msg = !navigator.onLine ? '<p class="au-err">📵 Pas de réseau. La toute première connexion sur cet appareil a besoin d\'internet (wifi ou 4G). Ensuite, l\'app marche hors ligne, même à la salle.</p>' : err ? `<p class="au-err">${esc(err)}</p>` : SY().cfg().expired ? '<p class="au-err">Ta session a expiré : reconnecte-toi.</p>' : '';
   if (m === 'claim') return `<div class="au">${head}<div class="au-card"><h1>Nouveau : les comptes</h1>
     <p class="small">L'app passe en comptes personnels pour que ta famille et tes amis aient chacun le leur. Crée le tien : <b>toutes tes données actuelles y seront rangées</b>, et tu seras l'administrateur.</p>${msg}
-    <label>Prénom<input id="au-name" value="Nathan" autocomplete="given-name"></label>
-    <label>Pseudo (pour te connecter)<input id="au-u" value="nathan" autocapitalize="off" autocomplete="username"></label>
+    <label>Prénom<input id="au-name" autocomplete="given-name"></label>
+    <label>Pseudo (pour te connecter)<input id="au-u" autocapitalize="off" autocomplete="username"></label>
     <label>Mot de passe (6 caractères minimum)<input id="au-p" type="password" autocomplete="new-password"></label>
     <button class="p wide" data-au="claim" ${busy ? 'disabled' : ''}>${busy ? 'Création…' : 'Créer mon compte'}</button>
     <p class="tiny">Une copie de tes données d'avant reste sur le serveur, au cas où.</p>
@@ -58,7 +58,7 @@ function authHtml() {
     <label>Pseudo<input id="au-u" autocapitalize="off" autocomplete="username"></label>
     <label>Mot de passe<input id="au-p" type="password" autocomplete="current-password"></label>
     <button class="p wide" data-au="login" ${busy ? 'disabled' : ''}>${busy ? 'Connexion…' : 'Me connecter'}</button>
-    <p class="tiny">Mot de passe oublié ? Demande à Nathan de le réinitialiser.</p>
+    <p class="tiny">Mot de passe oublié ? Demande à l\'administrateur de l\'app de le réinitialiser.</p>
     ${(old || openClaim) && claimable !== false ? '<button class="link" data-au="mode" data-v="claim">Créer mon compte (première fois)</button>' : `<button class="link" data-au="mode" data-v="register">Créer un compte</button>`}</div>${local()}</div>`;
 }
 const local = () => `<button class="link au-local" data-au="local">Continuer sans compte (tout reste sur cet appareil)</button>`;
@@ -68,7 +68,7 @@ function setupHtml() {
   const S = C().S(), u = (SY().cfg().user || {}), sp = S.set._draftSports || ['gym', 'run'], mine = u.admin || (S.log || []).length, b = mine ? C().body() : { h: '', w: '' };
   return `<div class="au"><div class="au-card wide"><div class="kicker">Bienvenue</div><h1>Salut ${esc(u.name || '')} !</h1><p class="small">Trois réglages et c'est parti. Tout se modifie ensuite dans Moi → Réglages.</p>
     <div class="sec">Tes sports</div><div class="au-sports">${[['gym', '🏋️', 'Muscu'], ['run', '🏃', 'Course'], ['bike', '🚴', 'Vélo']].map(([k, i, l]) => `<button class="${sp.includes(k) ? 'sel' : ''}" data-au="sport" data-v="${k}"><span>${i}</span>${l}</button>`).join('')}</div>
-    ${sp.includes('gym') ? `<div class="sec">Ton programme de muscu</div><div class="au-prog">${[['beg', 'Débutant', '2 séances « corps entier » sur machines guidées'], ['nathan', 'Programme de Nathan', '4 séances machines (pecs, dos) + séance records'], ['none', 'Je crée le mien', 'Tu pars de zéro dans Séances']].map(([k, t, d], i) => `<label><input type="radio" name="au-prog" value="${k}" ${i === 0 ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</div>` : ''}
+    ${sp.includes('gym') ? `<div class="sec">Ton programme de muscu</div><div class="au-prog">${[['beg', 'Débutant', '2 séances « corps entier » sur machines guidées'], ['nathan', '4 séances par semaine', 'Haut du corps sur machines : 2 pecs, 2 dos, + une séance records'], ['none', 'Je crée le mien', 'Tu pars de zéro dans Séances']].map(([k, t, d], i) => `<label><input type="radio" name="au-prog" value="${k}" ${i === 0 ? 'checked' : ''}><span><b>${t}</b><small>${d}</small></span></label>`).join('')}</div>` : ''}
     <div class="sec">Toi</div><div class="trio"><label>Année de naissance<input id="au-by" inputmode="numeric" value="${mine ? S.body.birth || '' : ''}"></label><label>Taille (cm)<input id="au-h" inputmode="numeric" value="${b.h}"></label><label>Poids (kg)<input id="au-w" inputmode="decimal" value="${b.w}"></label></div>
     ${sp.includes('run') ? `<label style="margin-top:10px">Objectif d'allure en course (facultatif)<input id="au-goal" placeholder="ex. 5:30 (min/km)"></label>` : ''}
     <div class="trio" style="margin-top:10px"><label>Sexe<select id="au-sex"><option value="h">Homme</option><option value="f">Femme</option><option value="x">Autre / ne pas dire</option></select></label><label>Séances par semaine<select id="au-freq">${[1,2,3,4,5,6].map(n => `<option ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
