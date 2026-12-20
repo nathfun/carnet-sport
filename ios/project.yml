@@ -46,7 +46,7 @@ targets:
         UIStatusBarStyle: UIStatusBarStyleDefault
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
-        NSCameraUsageDescription: Pour prendre en photo tes machines et ton évolution.
+        NSCameraUsageDescription: Pour prendre en photo tes machines et ton évolution, et scanner le QR code d'un ami.
         NSPhotoLibraryUsageDescription: Pour ajouter des photos et des GIF à tes exercices.
         CFBundleURLTypes:
           - CFBundleURLName: com.nathfun.carnetsport

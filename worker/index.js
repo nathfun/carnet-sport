@@ -157,7 +157,7 @@ async function listMedia(env, u) {
 }
 
 /* ---------- amis, profil public, fil ---------- */
-const PRIV0 = { vis: 'friends', share: { gym: true, run: true, bike: true, loads: true, prs: true }, bio: '' };
+const PRIV0 = { vis: 'friends', share: { gym: true, run: true, bike: true, loads: true, prs: true, rank: true }, bio: '' };
 const getPriv = async (env, u) => { const p = await env.KV.get('p:' + u, 'json'); return { ...PRIV0, ...(p || {}), share: { ...PRIV0.share, ...((p || {}).share || {}) } }; };
 const getF = async (env, u) => ({ friends: [], in: [], out: [], following: [], followers: [], ...((await env.KV.get('f:' + u, 'json')) || {}) });
 const putF = (env, u, f) => env.KV.put('f:' + u, JSON.stringify(f));
@@ -361,6 +361,19 @@ export default {
       const F = await getF(env, me), L = ((await env.KV.get(k, 'json')) || []).filter(u => u !== me).slice(0, 200), out = [];
       for (const u of L) { const pv = await getPriv(env, u); if (pv.vis === 'private') continue; out.push({ u, name: await nameOf(env, u), rel: relOf(F, u), vis: pv.vis }); }
       return json(req, { gym: mine, people: out });
+    }
+    if (p === '/social/gym/rank' && req.method === 'GET') {
+      const mine = (await getPriv(env, me)).gym, k = gymKey(mine); if (!k) return json(req, { gym: null, rows: [] });
+      const d = new Date(), day = (d.getUTCDay() + 6) % 7, mon = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
+      const L = [...new Set([me, ...((await env.KV.get(k, 'json')) || [])])].slice(0, 300), rows = [];
+      for (const u of L) {
+        const pv = await getPriv(env, u);
+        if (u !== me && (pv.vis === 'private' || !pv.share.rank || !pv.share.loads || !(await canSee(env, me, u, pv)))) continue;
+        const acts = (await actsOf(env, u, 40)).filter(a => a.kind === 'gym' && a.start >= mon);
+        rows.push({ u, name: await nameOf(env, u), vol: Math.round(acts.reduce((t, a) => t + (a.vol || 0), 0)), n: acts.length, me: u === me });
+      }
+      rows.sort((a, b) => b.vol - a.vol);
+      return json(req, { gym: mine, rows: rows.slice(0, 50) });
     }
     if ((p === '/social/follow' || p === '/social/unfollow') && req.method === 'POST') {
       const o = String(body.u || '').toLowerCase().replace(/^@/, ''); if (o === me || !(await getUser(env, o))) return json(req, { error: 'Pseudo introuvable.' }, 404);

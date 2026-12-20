@@ -86,6 +86,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         case "workoutSaved":
             let s = (body["start"] as? Double) ?? 0, e = (body["end"] as? Double) ?? 0, kg = (body["kg"] as? Double) ?? 70
             Task { @MainActor in await HealthImport.shared.saveStrength(start: Date(timeIntervalSince1970: s / 1000), end: Date(timeIntervalSince1970: e / 1000), kg: kg) }
+        case "soc":
+            Task { @MainActor in Social.shared.receive(body) }
         case "backupchunk":
             V3Store.shared.receiveBackup(body)
         case "analysis", "history", "nsearch", "route", "exo", "exinfo", "medialist", "acct", "calc", "coach", "coachprompt", "tplnew", "gendef", "genout", "genapplied", "restored", "acctres", "recap":

@@ -14,6 +14,7 @@ struct CarnetSportApp: App {
                 .onOpenURL { url in   // widgets : antares://start, antares://week
                     guard url.scheme == "antares" else { return }
                     if url.host == "start" { PhoneUI.shared.launch() }
+                    if url.host == "ami", let u = Social.handle(from: url.absoluteString) { Social.shared.openProfile = u }
                 }
         }
         .onChange(of: phase) { _, p in

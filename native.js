@@ -621,6 +621,16 @@ function command(m) {
   if(m.op==='restorechunk'){ (window.__rst ||= {})[+m.i]=String(m.s||''); if(Object.keys(window.__rst).length<+m.n) return;
     const txt=Array.from({length:+m.n},(_,i)=>window.__rst[i]||'').join(''); window.__rst={};
     (async()=>{ try{ const k=await c.restoreText(txt); c.render(); sync(); post('restored',{ok:true,media:k,log:S.log.length}); }catch(_){ post('restored',{ok:false,media:0,log:0}); } })(); return; }
+  /* Social (V2) : passerelle vers le serveur, réservée aux routes /social et /notifs. */
+  if(m.op==='soc'){ (async()=>{ const Y=window.SYNC, rid=String(m.rid||''), path=String(m.path||''), meth=['GET','POST'].includes(m.method)?m.method:'GET';
+      const out=(ok,data,err='')=>post('soc',{rid,ok,data:data??null,err});
+      if(!/^\/(social|notifs)(\/|$|\?)/.test(path)||path.includes('..')) return out(false,null,'route refusée');
+      if(!Y?.on?.()) return out(false,null,'Connecte-toi à ton compte pour utiliser le social.');
+      try{ const r=await Y.api(path,meth==='POST'?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m.body||{})}:{});
+        let j=null; try{ j=await r.json(); }catch(_){}
+        if(!r.ok) return out(false,null,(j&&j.error)||('Erreur '+r.status)); out(true,j);
+      }catch(e){ out(false,null,String(e?.message||'Serveur injoignable')); }
+    })(); return; }
   if(m.op==='acctx'){ (async()=>{ const Y=window.SYNC, a=String(m.value||''), res=(ok,msg,extra={})=>post('acctres',{a,ok,msg,...extra});
       if(!Y?.on?.()) return res(false,'Connecte-toi d\'abord à ton compte.');
       try{

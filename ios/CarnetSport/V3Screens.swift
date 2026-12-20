@@ -230,6 +230,7 @@ struct V3Home: View {
     var goPerf: (Int) -> Void = { _ in }
     var goCal: () -> Void = {}
     @ObservedObject var ui = PhoneUI.shared
+    @ObservedObject private var social = Social.shared
     @State private var detail: IDBox?
     @State private var planSel: V3.Slot?
     private var dateText: String {
@@ -239,7 +240,10 @@ struct V3Home: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 V3Title(title: "Aujourd'hui", caption: dateText,
-                        trailing: AnyView(V3RoundButton(symbol: "gearshape", size: 40) { push(.settings) }))
+                        trailing: AnyView(Button { push(d.user.handle.isEmpty ? .settings : .socProfile) } label: {
+                            V3Avatar(name: d.user.name, size: 40)
+                                .overlay(alignment: .topTrailing) { if social.fresh > 0 { Circle().fill(Color.red).frame(width: 13, height: 13).overlay(Circle().stroke(Color.black, lineWidth: 2)).offset(x: 2, y: -2) } }
+                        }.buttonStyle(V3PressStyle()).accessibilityLabel("Mon profil")))
                 V3RecapBanner(d: d)
                 today
                 week
@@ -263,10 +267,13 @@ struct V3Home: View {
                         }
                     }
                 }
+                SFeedSection(d: d)
             }.padding(.horizontal, 16).padding(.bottom, 140)
         }
         .scrollIndicators(.hidden)
+        .refreshable { await social.refresh() }
         .background(V3Background())
+        .onChange(of: social.openProfile) { _, u in if let u { social.openProfile = nil; push(.person(u)) } }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
         .sheet(item: $planSel) { p in V3PlanSheet(item: p, edit: { id in push(.modelEdit(id)) }) }
     }
@@ -669,7 +676,7 @@ struct V3AthleteCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("ANTARES").font(.system(size: 14, weight: .heavy)).tracking(2.2).foregroundStyle(V3C.accent)
                 HStack(alignment: .top, spacing: 14) {
-                    QRCodeView(text: "antares://ami/\(d.user.handle.isEmpty ? d.user.name : d.user.handle)").frame(width: 104, height: 104)
+                    QRCodeView(text: Social.link(d.user.handle.isEmpty ? d.user.name : d.user.handle)).frame(width: 118, height: 118)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Scanne pour m'ajouter").font(.caption).foregroundStyle(.gray)
                         Text(d.user.name).font(.system(size: 20, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)

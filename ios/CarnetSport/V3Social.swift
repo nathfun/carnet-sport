@@ -1,0 +1,1072 @@
+import SwiftUI
+import VisionKit
+
+// MARK: - Social (V2) : fil d'actu, profils, amis, confidentialité, salle, classement.
+// Les requêtes passent par la page web (op « soc »), qui ajoute le jeton du compte.
+
+struct SGym: Codable, Hashable { var chain: String; var club: String }
+struct SShare: Codable { var gym: Bool?; var run: Bool?; var bike: Bool?; var loads: Bool?; var prs: Bool?; var rank: Bool? }
+struct SPriv: Decodable { var vis: String?; var share: SShare?; var bio: String?; var gym: SGym? }
+struct SPerson: Decodable, Identifiable, Hashable { let u: String; let name: String; var rel: String?; var vis: String?; var id: String { u } }
+struct SMe: Decodable {
+    var privacy: SPriv
+    var friends: [SPerson] = [], incoming: [SPerson] = [], out: [SPerson] = [], following: [SPerson] = [], followers: [SPerson] = []
+    enum K: String, CodingKey { case privacy, friends, incoming = "in", out, following, followers }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        privacy = (try? c.decode(SPriv.self, forKey: .privacy)) ?? SPriv()
+        func l(_ k: K) -> [SPerson] { ((try? c.decodeIfPresent([SPerson].self, forKey: k)) ?? nil) ?? [] }
+        friends = l(.friends); incoming = l(.incoming); out = l(.out); following = l(.following); followers = l(.followers)
+    }
+}
+struct SSet: Decodable, Hashable { var kg: Double?; var r: Double?; var t: String? }
+struct SExo: Decodable, Hashable { var n: String; var best: String?; var sets: Int?; var s: [SSet]? }
+struct SAct: Decodable, Identifiable, Hashable {
+    var id: String; var kind: String; var name: String; var start: Double; var end: Double?
+    var nex: Int?; var nsets: Int?; var feel: String?; var exos: [SExo]?; var vol: Double?; var prs: [String]?
+    var km: Double?; var sec: Double?; var elev: Double?
+    var owner: String; var ownerName: String?; var likes: Int?; var liked: Bool?; var comments: Int?
+    var key: String { owner + "/" + id }
+}
+struct SComment: Decodable, Identifiable, Hashable { var id: String; var u: String; var name: String; var t: Double; var txt: String }
+struct SActDetail: Decodable { var act: SAct; var likes: [String]; var liked: Bool; var comments: [SComment] }
+struct SReact: Decodable { var likes: Int; var liked: Bool; var comments: [SComment] }
+struct SStats: Decodable { var gym: Int?; var run: Double?; var bike: Double?; var n: Int? }
+struct SProfile: Decodable {
+    var u: String; var name: String; var bio: String?; var vis: String?; var rel: String?; var visible: Bool?
+    var since: Double?; var gym: SGym?; var friends: Int?; var followers: Int?; var stats: SStats?; var acts: [SAct]?
+}
+struct SNotif: Decodable, Hashable { var type: String; var from: String?; var fromName: String?; var t: Double; var act: String?; var actName: String?; var txt: String?; var fresh: Bool? }
+struct SGymRes: Decodable { var gym: SGym?; var people: [SPerson] }
+struct SRankRow: Decodable, Hashable { var u: String; var name: String; var vol: Double; var n: Int; var me: Bool }
+struct SRank: Decodable { var gym: SGym?; var rows: [SRankRow] }
+struct SRel: Decodable { var ok: Bool?; var rel: String? }
+
+@MainActor final class Social: ObservableObject {
+    static let shared = Social()
+    @Published var feed: [SAct] = []
+    @Published var me: SMe?
+    @Published var gymPeople: [SPerson] = []
+    @Published var notifs: [SNotif] = []
+    @Published var loaded = false
+    @Published var error: String?
+    @Published var openProfile: String?
+    private var waiting: [String: CheckedContinuation<Data, Error>] = [:]
+    struct Err: LocalizedError { let msg: String; var errorDescription: String? { msg } }
+
+    func call(_ path: String, _ method: String = "GET", _ body: [String: Any] = [:]) async throws -> Data {
+        let rid = UUID().uuidString
+        return try await withCheckedThrowingContinuation { (c: CheckedContinuation<Data, Error>) in
+            waiting[rid] = c
+            PhoneUI.shared.command("soc", "", extra: ["rid": rid, "path": path, "method": method, "body": body])
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                if let w = self.waiting.removeValue(forKey: rid) { w.resume(throwing: Err(msg: "Le serveur ne répond pas. Vérifie ta connexion.")) }
+            }
+        }
+    }
+    func receive(_ body: [String: Any]) {
+        guard let rid = body["rid"] as? String, let c = waiting.removeValue(forKey: rid) else { return }
+        if body["ok"] as? Bool == true {
+            let raw = body["data"] ?? NSNull()
+            let data = (raw is NSNull) ? Data("null".utf8) : ((try? JSONSerialization.data(withJSONObject: raw, options: [.fragmentsAllowed])) ?? Data("null".utf8))
+            c.resume(returning: data)
+        } else { c.resume(throwing: Err(msg: body["err"] as? String ?? "Erreur")) }
+    }
+    func get<T: Decodable>(_ t: T.Type, _ path: String, _ method: String = "GET", _ body: [String: Any] = [:]) async throws -> T {
+        try JSONDecoder().decode(T.self, from: try await call(path, method, body))
+    }
+
+    var fresh: Int { notifs.filter { $0.fresh == true }.count + (me?.incoming.count ?? 0) }
+
+    func refresh() async {
+        do {
+            async let f = get([SAct].self, "/social/feed")
+            async let m = get(SMe.self, "/social/me")
+            async let n = get([SNotif].self, "/notifs")
+            let (ff, mm, nn) = try await (f, m, n)
+            feed = ff; me = mm; notifs = nn; error = nil; loaded = true
+            if mm.privacy.gym != nil, let g = try? await get(SGymRes.self, "/social/gym") { gymPeople = g.people } else { gymPeople = [] }
+        } catch { self.error = error.localizedDescription; loaded = true }
+    }
+    func reloadMe() async { if let m = try? await get(SMe.self, "/social/me") { me = m } }
+
+    /// Action d'amitié ou d'abonnement, puis mise à jour de la liste.
+    @discardableResult func act(_ a: String, _ u: String) async -> String? {
+        do {
+            let r = try await get(SRel.self, "/social/\(a)", "POST", ["u": u])
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            await reloadMe(); return r.rel
+        } catch { self.error = error.localizedDescription; return nil }
+    }
+    func like(_ a: SAct) async {
+        guard let i = feed.firstIndex(where: { $0.key == a.key }) else { _ = try? await get(SReact.self, "/social/like", "POST", ["owner": a.owner, "id": a.id]); return }
+        let was = feed[i].liked == true
+        feed[i].liked = !was; feed[i].likes = (feed[i].likes ?? 0) + (was ? -1 : 1)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if let r = try? await get(SReact.self, "/social/like", "POST", ["owner": a.owner, "id": a.id]), let j = feed.firstIndex(where: { $0.key == a.key }) {
+            feed[j].liked = r.liked; feed[j].likes = r.likes
+        }
+    }
+    func savePrivacy(_ body: [String: Any]) async {
+        do { _ = try await call("/social/privacy", "POST", body); await reloadMe() } catch { self.error = error.localizedDescription }
+    }
+    /// Lien de profil contenu dans le QR code (ou un lien partagé).
+    nonisolated static func link(_ u: String) -> String { "https://nathfun.github.io/carnet-sport/?ami=\(u)" }
+    nonisolated static func handle(from text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = URL(string: t) {
+            if url.scheme == "antares", url.host == "ami" { return url.pathComponents.dropFirst().first?.lowercased() }
+            if let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "ami" })?.value { return q.lowercased() }
+        }
+        let h = t.lowercased().replacingOccurrences(of: "@", with: "")
+        return h.range(of: "^[a-z0-9][a-z0-9_.-]{2,19}$", options: .regularExpression) != nil ? h : nil
+    }
+}
+
+// MARK: - Petits éléments
+
+/// Avatar d'une autre personne : initiale sur un dégradé propre à chacun.
+struct SAvatar: View {
+    let name: String
+    var size: CGFloat = 40
+    private static let pals: [[Color]] = [
+        [Color(red: 1, green: 0.6, blue: 0.36), Color(red: 0.88, green: 0.27, blue: 0.16)],
+        [Color(red: 0.54, green: 0.48, blue: 1), Color(red: 0.29, green: 0.23, blue: 0.84)],
+        [Color(red: 0.24, green: 0.81, blue: 0.6), Color(red: 0.09, green: 0.54, blue: 0.4)],
+        [Color(red: 1, green: 0.44, blue: 0.69), Color(red: 0.76, green: 0.21, blue: 0.48)],
+        [Color(red: 0.36, green: 0.72, blue: 1), Color(red: 0.14, green: 0.41, blue: 0.79)],
+    ]
+    var body: some View {
+        let i = abs(name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }) % Self.pals.count
+        ZStack {
+            LinearGradient(colors: Self.pals[i], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
+        }.frame(width: size, height: size).clipShape(Circle())
+    }
+}
+
+enum SFmt {
+    static func ago(_ ms: Double) -> String {
+        let d = Date(timeIntervalSince1970: ms / 1000), s = -d.timeIntervalSinceNow
+        if s < 60 { return "À l'instant" }
+        if s < 3600 { return "Il y a \(Int(s / 60)) min" }
+        if s < 86400 && Calendar.current.isDateInToday(d) { return "Il y a \(Int(s / 3600)) h" }
+        let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR")
+        if Calendar.current.isDateInYesterday(d) { f.dateFormat = "HH:mm"; return "Hier, " + f.string(from: d) }
+        f.dateFormat = s < 6 * 86400 ? "EEEE, HH:mm" : "d MMMM"; return f.string(from: d).capitalized
+    }
+    static func kg(_ v: Double?) -> String { guard let v else { return "?" }; return Fmt.num(v) }
+    static func set(_ s: SSet) -> String {
+        let r = Int(s.r ?? 0)
+        return (s.kg ?? 0) > 0 ? "\(kg(s.kg))×\(r)" : "PDC×\(r)"
+    }
+    static func dur(_ a: SAct) -> String {
+        guard let e = a.end, e > a.start else { return "—" }
+        return Fmt.minutes(Int((e - a.start) / 60000))
+    }
+    static func gym(_ g: SGym?) -> String { guard let g else { return "" }; return g.club.isEmpty ? g.chain : "\(g.chain) · \(g.club)" }
+}
+
+private struct SChip: View {
+    let text: String
+    var on = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(text).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34)
+                .foregroundStyle(on ? Color.black : V3C.ink)
+                .background(on ? AnyShapeStyle(Color.white) : AnyShapeStyle(V3C.fill), in: Capsule())
+        }.buttonStyle(.plain)
+    }
+}
+
+private struct SStat: View {
+    let label: String
+    let value: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value).v3Rounded(19, .bold).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+/// Le bouton d'action à côté d'une personne, selon votre relation.
+struct SRelButton: View {
+    let u: String
+    var rel: String?
+    var vis: String?
+    @State private var busy = false
+    @State private var local: String?
+    var body: some View {
+        let r = local ?? rel ?? "none"
+        Group {
+            switch r {
+            case "friend": Menu { Button("Retirer de mes amis", role: .destructive) { run("remove") } } label: { label("Amis", filled: false) }
+            case "out": Menu { Button("Annuler la demande", role: .destructive) { run("cancel") } } label: { label("Envoyée", filled: false) }
+            case "in": Button { run("accept") } label: { label("Accepter", filled: true) }.buttonStyle(.plain)
+            case "following": Menu { Button("Ne plus suivre", role: .destructive) { run("unfollow") }; Button("Demander en ami") { run("request") } } label: { label("Suivi", filled: false) }
+            default:
+                if vis == "public" { Button { run("follow") } label: { label("Suivre", filled: true) }.buttonStyle(.plain) }
+                else { Button { run("request") } label: { label("Ajouter", filled: true) }.buttonStyle(.plain) }
+            }
+        }.disabled(busy).opacity(busy ? 0.5 : 1)
+    }
+    func label(_ t: String, filled: Bool) -> some View {
+        Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34)
+            .foregroundStyle(filled ? .white : V3C.ink)
+            .background(filled ? AnyShapeStyle(V3C.accent) : AnyShapeStyle(V3C.fill), in: Capsule())
+    }
+    func run(_ a: String) { busy = true; Task { if let n = await Social.shared.act(a, u) { local = n }; busy = false } }
+}
+
+struct SPersonRow: View {
+    let p: SPerson
+    var sub: String = ""
+    var body: some View {
+        HStack(spacing: 12) {
+            NavigationLink(value: V3Route.person(p.u)) {
+                HStack(spacing: 12) {
+                    SAvatar(name: p.name, size: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(1)
+                        Text(sub.isEmpty ? "@\(p.u)" : sub).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            SRelButton(u: p.u, rel: p.rel, vis: p.vis)
+        }.padding(.horizontal, 16).frame(minHeight: 58)
+    }
+}
+
+// MARK: - Fil d'actu (sous l'accueil)
+
+struct SFeedSection: View {
+    let d: V3
+    @ObservedObject private var s = Social.shared
+    @State private var filter = 0
+    @State private var askGym = false
+    private var shown: [SAct] {
+        guard let m = s.me else { return s.feed }
+        let fr = Set(m.friends.map(\.u)), fo = Set(m.following.map(\.u)), gy = Set(s.gymPeople.map(\.u))
+        switch filter {
+        case 1: return s.feed.filter { fr.contains($0.owner) }
+        case 2: return s.feed.filter { gy.contains($0.owner) }
+        case 3: return s.feed.filter { fo.contains($0.owner) }
+        default: return s.feed
+        }
+    }
+    var body: some View {
+        if d.user.handle.isEmpty { EmptyView() } else {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 6) {
+                    Capsule().fill(V3C.ink.opacity(0.25)).frame(width: 36, height: 5)
+                    Text("Le fil de tes amis").font(.footnote).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity).padding(.top, 4)
+                HStack {
+                    Text("Fil d'actu").font(.system(size: 22, weight: .bold))
+                    Spacer()
+                    NavigationLink(value: V3Route.socNotifs) {
+                        Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 40)
+                            .overlay(alignment: .topTrailing) { if s.fresh > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).offset(x: -6, y: 6) } }
+                    }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Circle(), interactive: true)
+                }
+                NavigationLink(value: V3Route.socFriends(0)) {
+                    HStack(spacing: 8) { Image(systemName: "magnifyingglass"); Text("Rechercher un athlète, une salle…"); Spacer() }
+                        .font(.system(size: 17)).foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 42)
+                        .v3Glass(Capsule(), interactive: true)
+                }.buttonStyle(.plain)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(["Tout", "Amis", "Ma salle", "Abonnements"].enumerated()), id: \.offset) { i, t in
+                            SChip(text: t, on: filter == i) { withAnimation(.snappy) { filter = i } }
+                        }
+                    }
+                }.scrollIndicators(.hidden)
+                if let e = s.error, s.feed.isEmpty {
+                    Text(e).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 20)
+                } else if !s.loaded {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
+                } else if shown.filter({ $0.owner != d.user.handle }).isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "person.2.fill").font(.system(size: 30)).foregroundStyle(V3C.accentSoft)
+                        Text(filter == 0 ? "Ajoute des amis pour voir leurs séances ici." : "Rien ici pour l'instant.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                        NavigationLink(value: V3Route.socFriends(0)) { Label("Trouver des amis", systemImage: "person.badge.plus") }.buttonStyle(V3PrimaryStyle(height: 46))
+                    }.padding(18).frame(maxWidth: .infinity).v3Card()
+                }
+                ForEach(shown, id: \.key) { a in SFeedCard(a: a, mine: a.owner == d.user.handle) }
+            }
+            .task { if !s.loaded { await s.refresh() } }
+            .onChange(of: s.loaded) { _, l in if l, s.me != nil, s.me?.privacy.gym == nil, !UserDefaults.standard.bool(forKey: "socGymAsked") { askGym = true } }
+            .sheet(isPresented: $askGym) {
+                SGymPicker(current: nil, onboarding: true) { g in
+                    UserDefaults.standard.set(true, forKey: "socGymAsked")
+                    if let g { Task { await s.savePrivacy(["gym": ["chain": g.chain, "club": g.club]]); await s.refresh() } }
+                }
+            }
+        }
+    }
+}
+
+struct SFeedCard: View {
+    let a: SAct
+    var mine = false
+    var full = false
+    @ObservedObject private var s = Social.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            NavigationLink(value: V3Route.socAct(a.owner, a.id)) { content.contentShape(Rectangle()) }.buttonStyle(V3PressStyle())
+            Rectangle().fill(V3C.line).frame(height: 0.5)
+            HStack(spacing: 8) {
+                Button { Task { await s.like(a) } } label: {
+                    Label("\(a.likes ?? 0)", systemImage: a.liked == true ? "hands.clap.fill" : "hands.clap")
+                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
+                        .foregroundStyle(a.liked == true ? V3C.accentSoft : V3C.ink)
+                        .background(a.liked == true ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
+                }.buttonStyle(.plain).disabled(mine).accessibilityLabel(a.liked == true ? "Retirer ma réaction" : "Réagir")
+                NavigationLink(value: V3Route.socAct(a.owner, a.id)) {
+                    Label("\(a.comments ?? 0)", systemImage: "bubble.left").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
+                        .foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule())
+                }.buttonStyle(.plain).accessibilityLabel("Commentaires")
+                Spacer()
+            }
+        }.padding(16).v3Card()
+    }
+    @ViewBuilder var content: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                if mine { V3Avatar(name: a.ownerName ?? a.owner, size: 40) } else { SAvatar(name: a.ownerName ?? a.owner, size: 40) }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(mine ? "Toi" : (a.ownerName ?? a.owner)).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink)
+                    Text(SFmt.ago(a.start)).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(Fmt.emoji(a.kind)).font(.system(size: 22))
+            }
+            Text(a.name.isEmpty ? "Séance" : a.name).font(.system(size: 22, weight: .bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
+            if let p = a.prs, !p.isEmpty {
+                Label(p.count == 1 ? "Record · \(p[0])" : "\(p.count) records · \(p.prefix(2).joined(separator: ", "))", systemImage: "trophy.fill")
+                    .font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft).padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(V3C.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 10)).lineLimit(1)
+            }
+            HStack(spacing: 26) {
+                if a.kind == "gym" {
+                    SStat(label: "Durée", value: SFmt.dur(a))
+                    if let v = a.vol, v > 0 { SStat(label: "Volume", value: Fmt.tons(Int(v))) }
+                    SStat(label: "Séries", value: "\(a.nsets ?? 0)")
+                } else {
+                    SStat(label: "Distance", value: Fmt.num(a.km ?? 0, 1) + " km")
+                    if let sec = a.sec, sec > 0 { SStat(label: "Durée", value: Fmt.minutes(Int(sec / 60))) }
+                    if let e = a.elev, e > 0 { SStat(label: "D+", value: "\(Int(e)) m") }
+                }
+            }
+            if let ex = a.exos, !ex.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(ex.prefix(full ? 99 : 3).enumerated()), id: \.offset) { _, e in exoRow(e) }
+                    if !full, ex.count > 3 { Text("+ \(ex.count - 3) exercice\(ex.count - 3 > 1 ? "s" : "") · voir tout").font(.subheadline).foregroundStyle(.secondary) }
+                }
+            }
+        }.foregroundStyle(V3C.ink)
+    }
+    func exoRow(_ e: SExo) -> some View {
+        let isPR = a.prs?.contains(e.n) == true
+        let top = (e.s ?? []).map { $0.kg ?? 0 }.max() ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(e.n).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            if let sets = e.s, !sets.isEmpty {
+                SFlow(spacing: 5) {
+                    ForEach(Array(sets.enumerated()), id: \.offset) { _, st in
+                        let hot = isPR && (st.kg ?? 0) == top && top > 0
+                        Text(SFmt.set(st)).v3Rounded(13, .semibold).padding(.horizontal, 8).padding(.vertical, 4)
+                            .foregroundStyle(hot ? V3C.accentSoft : V3C.ink)
+                            .background(hot ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            } else {
+                Text("\(e.sets ?? 0) série\((e.sets ?? 0) > 1 ? "s" : "")").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Retour à la ligne automatique (pastilles des séries).
+struct SFlow: Layout {
+    var spacing: CGFloat = 6
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 320; var x: CGFloat = 0, y: CGFloat = 0, h: CGFloat = 0
+        for v in subviews { let s = v.sizeThatFits(.unspecified); if x + s.width > w, x > 0 { x = 0; y += h + spacing; h = 0 }; x += s.width + spacing; h = max(h, s.height) }
+        return CGSize(width: w, height: y + h)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = b.minX, y = b.minY, h: CGFloat = 0
+        for v in subviews { let s = v.sizeThatFits(.unspecified); if x + s.width > b.maxX, x > b.minX { x = b.minX; y += h + spacing; h = 0 }; v.place(at: CGPoint(x: x, y: y), proposal: .unspecified); x += s.width + spacing; h = max(h, s.height) }
+    }
+}
+
+// MARK: - Détail d'une séance d'un ami
+
+struct SActPage: View {
+    let owner: String
+    let id: String
+    @ObservedObject private var store = V3Store.shared
+    @State private var det: SActDetail?
+    @State private var err: String?
+    @State private var txt = ""
+    @State private var sending = false
+    @FocusState private var focus: Bool
+    private var me: String { store.data?.user.handle ?? "" }
+    var body: some View {
+        V3Page(title: "Séance") {
+            if let det {
+                let a = det.act
+                HStack(spacing: 12) {
+                    NavigationLink(value: V3Route.person(a.owner)) {
+                        HStack(spacing: 12) {
+                            if a.owner == me { V3Avatar(name: a.ownerName ?? a.owner, size: 48) } else { SAvatar(name: a.ownerName ?? a.owner, size: 48) }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.ownerName ?? a.owner).font(.headline)
+                                Text(SFmt.ago(a.start)).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                    }.buttonStyle(.plain)
+                    Spacer()
+                }
+                Text(a.name).font(.system(size: 30, weight: .bold))
+                if let f = a.feel, !f.isEmpty { Text("« \(f) »").foregroundStyle(.secondary) }
+                HStack {
+                    if a.kind == "gym" {
+                        SStat(label: "Durée", value: SFmt.dur(a)); Spacer()
+                        SStat(label: "Volume", value: a.vol.map { Fmt.tons(Int($0)) } ?? "—"); Spacer()
+                        SStat(label: "Séries", value: "\(a.nsets ?? 0)"); Spacer()
+                        SStat(label: "Exercices", value: "\(a.nex ?? 0)")
+                    } else {
+                        SStat(label: "Distance", value: Fmt.num(a.km ?? 0, 1) + " km"); Spacer()
+                        SStat(label: "Durée", value: Fmt.minutes(Int((a.sec ?? 0) / 60))); Spacer()
+                        SStat(label: "D+", value: "\(Int(a.elev ?? 0)) m")
+                    }
+                }.padding(16).v3Card()
+                if let p = a.prs, !p.isEmpty {
+                    HStack(spacing: 12) {
+                        Image(systemName: "trophy.fill").font(.system(size: 26)).foregroundStyle(V3C.accentSoft)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.count > 1 ? "\(p.count) nouveaux records" : "Nouveau record").font(.headline)
+                            Text(p.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }.padding(16).background(LinearGradient(colors: [V3C.accent.opacity(0.28), V3C.card], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                }
+                ForEach(Array((a.exos ?? []).enumerated()), id: \.offset) { _, e in
+                    VStack(alignment: .leading, spacing: 8) {
+                        V3Header(e.n)
+                        V3Group {
+                            let sets = e.s ?? []
+                            if sets.isEmpty { Text("\(e.sets ?? 0) séries").foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                            ForEach(Array(sets.enumerated()), id: \.offset) { i, st in
+                                if i > 0 { V3Divider() }
+                                HStack {
+                                    Text("\(i + 1)").v3Rounded(15).foregroundStyle(.secondary).frame(width: 24, alignment: .leading)
+                                    Text((st.kg ?? 0) > 0 ? "\(SFmt.kg(st.kg)) kg × \(Int(st.r ?? 0))" : "Poids du corps × \(Int(st.r ?? 0))").v3Rounded(16)
+                                    Spacer()
+                                    if st.t == "d" { Text("Dégressive").font(.caption).foregroundStyle(.secondary) }
+                                }.padding(.horizontal, 16).frame(minHeight: 44)
+                            }
+                        }
+                    }
+                }
+                V3Header("\(det.likes.count) réaction\(det.likes.count > 1 ? "s" : "") · \(det.comments.count) commentaire\(det.comments.count > 1 ? "s" : "")")
+                if !det.likes.isEmpty { Text("💪 " + det.likes.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16) }
+                if !det.comments.isEmpty {
+                    V3Group {
+                        ForEach(Array(det.comments.enumerated()), id: \.element.id) { i, c in
+                            if i > 0 { V3Divider(inset: 58) }
+                            HStack(alignment: .top, spacing: 12) {
+                                if c.u == me { V3Avatar(name: c.name, size: 30) } else { SAvatar(name: c.name, size: 30) }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    (Text(c.name).bold() + Text("  " + c.txt)).font(.subheadline)
+                                    Text(SFmt.ago(c.t)).font(.caption).foregroundStyle(.tertiary)
+                                }
+                                Spacer(minLength: 0)
+                            }.padding(.horizontal, 16).padding(.vertical, 12)
+                            .contextMenu { if c.u == me || a.owner == me { Button("Supprimer", role: .destructive) { del(c) } } }
+                        }
+                    }
+                }
+                HStack(spacing: 10) {
+                    if a.owner != me {
+                        Button { Task { await toggleLike() } } label: {
+                            Label("\(det.likes.count)", systemImage: det.liked ? "hands.clap.fill" : "hands.clap").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14).frame(height: 44).foregroundStyle(det.liked ? V3C.accentSoft : V3C.ink)
+                                .background(det.liked ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
+                        }.buttonStyle(.plain)
+                    }
+                    TextField("Ajouter un commentaire…", text: $txt, axis: .vertical).lineLimit(1...4).focused($focus)
+                        .padding(.horizontal, 16).padding(.vertical, 11).v3Glass(Capsule(), interactive: true).submitLabel(.send).onSubmit(send)
+                    if !txt.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(V3C.accent, in: Circle()) }
+                            .buttonStyle(.plain).disabled(sending).accessibilityLabel("Envoyer")
+                    }
+                }
+            } else if let err {
+                Text(err).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40)
+            } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
+        }
+        .task { await load() }
+    }
+    func load() async {
+        do { det = try await Social.shared.get(SActDetail.self, "/social/act/\(owner)/\(id)") } catch { err = error.localizedDescription }
+    }
+    func toggleLike() async {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if let r = try? await Social.shared.get(SReact.self, "/social/like", "POST", ["owner": owner, "id": id]) {
+            det?.liked = r.liked; await load()
+            if let i = Social.shared.feed.firstIndex(where: { $0.owner == owner && $0.id == id }) { Social.shared.feed[i].liked = r.liked; Social.shared.feed[i].likes = r.likes }
+        }
+    }
+    func send() {
+        let t = txt.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }
+        sending = true
+        Task {
+            if let r = try? await Social.shared.get(SReact.self, "/social/comment", "POST", ["owner": owner, "id": id, "txt": t]) {
+                det?.comments = r.comments; txt = ""; focus = false
+                if let i = Social.shared.feed.firstIndex(where: { $0.owner == owner && $0.id == id }) { Social.shared.feed[i].comments = r.comments.count }
+            }
+            sending = false
+        }
+    }
+    func del(_ c: SComment) {
+        Task { if let r = try? await Social.shared.get(SReact.self, "/social/uncomment", "POST", ["owner": owner, "id": id, "cid": c.id]) { det?.comments = r.comments } }
+    }
+}
+
+// MARK: - Mon profil (bouton avatar de l'accueil)
+
+struct SMyProfilePage: View {
+    let d: V3
+    @ObservedObject private var s = Social.shared
+    @State private var mine: SProfile?
+    @State private var edit = false
+    @State private var scan = false
+    var body: some View {
+        V3Page(title: "Mon profil") {
+            VStack(spacing: 8) {
+                V3AvatarEditor(name: d.user.name, size: 96)
+                Text(d.user.name).font(.system(size: 26, weight: .bold))
+                Text(["@" + d.user.handle, SFmt.gym(s.me?.privacy.gym)].filter { !$0.isEmpty && $0 != "@" }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if let b = s.me?.privacy.bio, !b.isEmpty { Text(b).multilineTextAlignment(.center).padding(.top, 2) }
+            }.frame(maxWidth: .infinity)
+            HStack(spacing: 0) {
+                count(s.me?.friends.count ?? 0, "amis", 0)
+                count(s.me?.followers.count ?? 0, "abonnés", 1)
+                count(s.me?.following.count ?? 0, "abonnements", 2)
+            }.padding(.vertical, 12).v3Card()
+            HStack(spacing: 10) {
+                NavigationLink(value: V3Route.socFriends(0)) { Label("Ajouter des amis", systemImage: "person.badge.plus") }.buttonStyle(V3PrimaryStyle(height: 46))
+                Button { edit = true } label: { Label("Modifier", systemImage: "pencil").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 18).frame(height: 46) }
+                    .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
+            }
+            if let inc = s.me?.incoming, !inc.isEmpty {
+                V3Header("Demandes · \(inc.count)")
+                V3Group { ForEach(Array(inc.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SRequestRow(p: p) } }
+            }
+            V3Header("Ma carte athlète")
+            V3AthleteCard(d: d)
+            HStack(spacing: 10) {
+                Button { scan = true } label: { Label("Scanner un code", systemImage: "qrcode.viewfinder") }.buttonStyle(V3PrimaryStyle(height: 46))
+                ShareLink(item: URL(string: Social.link(d.user.handle))!, message: Text("Ajoute-moi sur Antares 💪")) {
+                    Label("Partager", systemImage: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 18).frame(height: 46)
+                }.foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
+            }
+            Text("Touche ta carte pour la retourner : ton QR code est au dos.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            if let acts = mine?.acts, !acts.isEmpty {
+                V3Header("Mes publications")
+                V3Group {
+                    ForEach(Array(acts.prefix(6).enumerated()), id: \.element.key) { i, a in
+                        if i > 0 { V3Divider() }
+                        NavigationLink(value: V3Route.socAct(a.owner, a.id)) {
+                            V3Row(leading: Text(Fmt.emoji(a.kind)).font(.system(size: 22)).frame(width: 30), title: a.name,
+                                  subtitle: "\(SFmt.ago(a.start)) · \(a.likes ?? 0) réaction\((a.likes ?? 0) > 1 ? "s" : "") · \(a.comments ?? 0) commentaire\((a.comments ?? 0) > 1 ? "s" : "")")
+                        }.buttonStyle(V3PressStyle())
+                    }
+                }
+            }
+            V3Group {
+                NavigationLink(value: V3Route.socPrivacy) {
+                    V3Row(leading: icon("lock.fill", .indigo), title: "Confidentialité", trailing: visName(s.me?.privacy.vis))
+                }.buttonStyle(V3PressStyle())
+                V3Divider(inset: 58)
+                NavigationLink(value: V3Route.settings) { V3Row(leading: icon("gearshape.fill", .gray), title: "Réglages de l'app") }.buttonStyle(V3PressStyle())
+            }
+        }
+        .task { await s.reloadMe(); mine = try? await s.get(SProfile.self, "/social/profile/\(d.user.handle)") }
+        .refreshable { await s.refresh(); mine = try? await s.get(SProfile.self, "/social/profile/\(d.user.handle)") }
+        .sheet(isPresented: $edit) { SEditProfile() }
+        .sheet(isPresented: $scan) { SScanSheet() }
+    }
+    func count(_ n: Int, _ l: String, _ tab: Int) -> some View {
+        NavigationLink(value: V3Route.socFriends(tab)) {
+            VStack(spacing: 1) { Text("\(n)").v3Rounded(20, .bold); Text(l).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
+        }.buttonStyle(.plain).foregroundStyle(V3C.ink)
+    }
+    func icon(_ n: String, _ c: Color) -> some View {
+        Image(systemName: n).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 30, height: 30).background(c, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+func visName(_ v: String?) -> String { v == "public" ? "Tout le monde" : v == "private" ? "Personne" : "Amis" }
+
+struct SRequestRow: View {
+    let p: SPerson
+    @State private var busy = false
+    var body: some View {
+        HStack(spacing: 12) {
+            NavigationLink(value: V3Route.person(p.u)) {
+                HStack(spacing: 12) {
+                    SAvatar(name: p.name, size: 38)
+                    VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("@\(p.u) · veut être ton ami").font(.footnote).foregroundStyle(.secondary) }
+                    Spacer(minLength: 4)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(V3C.ink)
+            Button { run("accept") } label: { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 36, height: 36).background(V3C.accent, in: Circle()) }
+                .buttonStyle(.plain).accessibilityLabel("Accepter")
+            Button { run("decline") } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(V3C.ink).frame(width: 36, height: 36).background(V3C.fill, in: Circle()) }
+                .buttonStyle(.plain).accessibilityLabel("Refuser")
+        }.padding(.horizontal, 16).frame(minHeight: 58).disabled(busy).opacity(busy ? 0.5 : 1)
+    }
+    func run(_ a: String) { busy = true; Task { await Social.shared.act(a, p.u); busy = false } }
+}
+
+struct SEditProfile: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var s = Social.shared
+    @State private var bio = ""
+    @State private var gym: SGym?
+    @State private var pick = false
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Bio") { TextField("Quelques mots sur toi", text: $bio, axis: .vertical).lineLimit(2...4) }
+                Section("Ma salle") {
+                    Button { pick = true } label: { HStack { Text(gym.map { SFmt.gym($0) } ?? "Choisir ma salle"); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary) } }
+                    if gym != nil { Button("Retirer ma salle", role: .destructive) { gym = nil } }
+                }
+            }
+            .scrollContentBackground(.hidden).background(V3Background())
+            .navigationTitle("Modifier mon profil").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Enregistrer") {
+                        let g: Any = gym.map { g -> Any in ["chain": g.chain, "club": g.club] } ?? NSNull()
+                        Task { await s.savePrivacy(["bio": String(bio.prefix(160)), "gym": g]); dismiss() }
+                    }.bold()
+                }
+            }
+            .sheet(isPresented: $pick) { SGymPicker(current: gym, onboarding: false) { if let g = $0 { gym = g } } }
+        }
+        .onAppear { bio = s.me?.privacy.bio ?? ""; gym = s.me?.privacy.gym }
+        .presentationDragIndicator(.visible)
+    }
+}
+
+// MARK: - Choisir sa salle (création du compte, profil)
+
+struct SGymPicker: View {
+    let current: SGym?
+    let onboarding: Bool
+    let done: (SGym?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var chain = ""
+    @State private var club = ""
+    @State private var custom = ""
+    @State private var q = ""
+    static let chains = ["On Air", "Basic-Fit", "Fitness Park", "Keep Cool", "L'Orange Bleue", "Neoness", "Magic Form", "CMG Sports Club", "Episod", "Salle de mon école", "Salle indépendante"]
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Pour retrouver les gens de ta salle et, bientôt, les machines de ton club. Tu pourras changer plus tard.")
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) { Image(systemName: "magnifyingglass"); TextField("Chercher une chaîne", text: $q) }
+                        .padding(.horizontal, 14).frame(height: 42).v3Glass(Capsule(), interactive: true)
+                    V3Group {
+                        let list = Self.chains.filter { q.isEmpty || $0.localizedCaseInsensitiveContains(q) }
+                        ForEach(Array(list.enumerated()), id: \.element) { i, c in
+                            if i > 0 { V3Divider() }
+                            Button { chain = c; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                                HStack { Text(c).foregroundStyle(V3C.ink); Spacer(); if chain == c { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(V3C.accent) } }
+                                    .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                        if list.isEmpty, !q.isEmpty {
+                            Button { chain = q } label: { HStack { Text("Utiliser « \(q) »").foregroundStyle(V3C.accentSoft); Spacer() }.padding(.horizontal, 16).frame(minHeight: 50) }.buttonStyle(.plain)
+                        }
+                    }
+                    if !chain.isEmpty {
+                        V3Header("Club")
+                        TextField("Ville ou nom du club (ex. Bordeaux Bastide)", text: $club)
+                            .padding(.horizontal, 16).frame(height: 50).v3Card()
+                    }
+                    Text("Les noms de salles servent seulement à te situer. Antares n'est lié à aucune de ces enseignes.").font(.caption).foregroundStyle(.tertiary)
+                }.padding(16).padding(.bottom, 30)
+            }
+            .background(V3Background())
+            .navigationTitle("Ta salle").navigationBarTitleDisplayMode(.large)
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    Button("Continuer") { done(SGym(chain: chain, club: club.trimmingCharacters(in: .whitespaces))); dismiss() }
+                        .buttonStyle(V3PrimaryStyle(height: 52)).disabled(chain.isEmpty).opacity(chain.isEmpty ? 0.5 : 1)
+                    if onboarding { Button("Passer cette étape") { done(nil); dismiss() }.foregroundStyle(.secondary) }
+                }.padding(.horizontal, 16).padding(.bottom, 8)
+            }
+            .toolbar { if !onboarding { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } } }
+        }
+        .onAppear { chain = current?.chain ?? ""; club = current?.club ?? "" }
+        .interactiveDismissDisabled(onboarding)
+    }
+}
+
+// MARK: - Amis, abonnés, abonnements, recherche, ma salle
+
+struct SFriendsPage: View {
+    @State var tab: Int
+    @ObservedObject private var s = Social.shared
+    @ObservedObject private var store = V3Store.shared
+    @State private var q = ""
+    @State private var results: [SPerson] = []
+    @State private var scan = false
+    @State private var invite: String?
+    var body: some View {
+        V3Page(title: "Amis") {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Pseudo ou nom", text: $q).textInputAutocapitalization(.never).autocorrectionDisabled()
+                if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain) }
+                Button { scan = true } label: { Image(systemName: "qrcode.viewfinder").font(.system(size: 19, weight: .semibold)) }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).accessibilityLabel("Scanner un QR code")
+            }.padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule(), interactive: true)
+            if q.count >= 2 {
+                V3Header("Résultats")
+                if results.isEmpty { Text("Personne avec ce pseudo.").foregroundStyle(.secondary).padding(.horizontal, 16) }
+                else { V3Group { ForEach(Array(results.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SPersonRow(p: p) } } }
+            } else {
+                if let inc = s.me?.incoming, !inc.isEmpty {
+                    V3Header("Demandes · \(inc.count)")
+                    V3Group { ForEach(Array(inc.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SRequestRow(p: p) } }
+                }
+                V3Segment(options: ["Amis · \(s.me?.friends.count ?? 0)", "Abonnés · \(s.me?.followers.count ?? 0)", "Suivis · \(s.me?.following.count ?? 0)"], selected: $tab)
+                let list = tab == 0 ? (s.me?.friends ?? []) : tab == 1 ? (s.me?.followers ?? []) : (s.me?.following ?? [])
+                if list.isEmpty {
+                    Text(tab == 0 ? "Pas encore d'amis. Cherche un pseudo, scanne un QR code ou invite quelqu'un." : tab == 1 ? "Personne ne te suit encore. Seuls les profils publics peuvent être suivis." : "Tu ne suis personne pour l'instant.")
+                        .foregroundStyle(.secondary).padding(.horizontal, 16)
+                } else {
+                    V3Group {
+                        ForEach(Array(list.enumerated()), id: \.element.u) { i, p in
+                            if i > 0 { V3Divider(inset: 66) }
+                            SPersonRow(p: SPerson(u: p.u, name: p.name, rel: tab == 0 ? "friend" : tab == 2 ? "following" : rel(p.u), vis: nil))
+                        }
+                    }
+                }
+                if let g = s.me?.privacy.gym {
+                    V3Header("Ma salle · \(SFmt.gym(g))")
+                    let others = s.gymPeople.filter { $0.u != store.data?.user.handle }
+                    if others.isEmpty { Text("Personne d'autre de ta salle sur Antares pour l'instant.").foregroundStyle(.secondary).padding(.horizontal, 16) }
+                    else {
+                        V3Group { ForEach(Array(others.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SPersonRow(p: p, sub: p.vis == "public" ? "Profil public" : "Profil amis") } }
+                    }
+                    Text("Les profils privés n'apparaissent jamais ici.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                } else {
+                    NavigationLink(value: V3Route.socPrivacy) {
+                        V3Row(leading: Image(systemName: "mappin.circle.fill").font(.system(size: 26)).foregroundStyle(V3C.accent), title: "Indique ta salle", subtitle: "Pour retrouver les gens qui s'entraînent au même endroit")
+                    }.buttonStyle(V3PressStyle()).v3Card()
+                }
+                V3Group {
+                    Button { inviteLink() } label: {
+                        V3Row(leading: Image(systemName: "square.and.arrow.up.circle.fill").font(.system(size: 28)).foregroundStyle(V3C.accent), title: "Inviter un ami sur Antares", subtitle: "Un lien valable une fois")
+                    }.buttonStyle(V3PressStyle())
+                }
+            }
+        }
+        .task(id: q) {
+            guard q.count >= 2 else { results = []; return }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+            results = (try? await s.get([SPerson].self, "/social/search?q=\(enc)")) ?? []
+        }
+        .task { await s.refresh() }
+        .refreshable { await s.refresh() }
+        .sheet(isPresented: $scan) { SScanSheet() }
+        .sheet(item: Binding(get: { invite.map { IDBox(id: $0) } }, set: { invite = $0?.id })) { ActivitySheet(text: $0.id) }
+        .onChange(of: store.acctRes?.n) { _, _ in if let r = store.acctRes, r.a == "invite", r.ok, let t = r.text { invite = t } }
+    }
+    func rel(_ u: String) -> String? {
+        guard let m = s.me else { return nil }
+        if m.friends.contains(where: { $0.u == u }) { return "friend" }
+        if m.following.contains(where: { $0.u == u }) { return "following" }
+        if m.out.contains(where: { $0.u == u }) { return "out" }
+        return nil
+    }
+    func inviteLink() { PhoneUI.shared.command("acctx", "invite") }
+}
+
+// MARK: - Profil public d'une autre personne
+
+struct SPersonPage: View {
+    let u: String
+    @ObservedObject private var store = V3Store.shared
+    @State private var p: SProfile?
+    @State private var err: String?
+    var body: some View {
+        V3Page(title: "") {
+            if let p {
+                VStack(spacing: 8) {
+                    if p.rel == "self" { V3Avatar(name: p.name, size: 88) } else { SAvatar(name: p.name, size: 88) }
+                    Text(p.name).font(.system(size: 26, weight: .bold))
+                    Text(["@" + p.u, SFmt.gym(p.gym)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Label(visName(p.vis) == "Tout le monde" ? "Profil public" : visName(p.vis) == "Personne" ? "Profil privé" : "Profil réservé aux amis",
+                          systemImage: p.vis == "public" ? "globe" : p.vis == "private" ? "lock.fill" : "person.2.fill").font(.footnote).foregroundStyle(.secondary)
+                    if let b = p.bio, !b.isEmpty { Text(b).multilineTextAlignment(.center).padding(.top, 2) }
+                }.frame(maxWidth: .infinity)
+                HStack(spacing: 0) {
+                    VStack(spacing: 1) { Text("\(p.friends ?? 0)").v3Rounded(20, .bold); Text("amis").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
+                    VStack(spacing: 1) { Text("\(p.followers ?? 0)").v3Rounded(20, .bold); Text("abonnés").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
+                    if let st = p.stats { VStack(spacing: 1) { Text("\(st.n ?? 0)").v3Rounded(20, .bold); Text("séances").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity) }
+                }.padding(.vertical, 12).v3Card()
+                if p.rel != "self" { actions(p) }
+                if p.visible == true {
+                    if let st = p.stats {
+                        V3Header("Ce mois-ci")
+                        HStack {
+                            SStat(label: "Muscu", value: "\(st.gym ?? 0) séance\((st.gym ?? 0) > 1 ? "s" : "")"); Spacer()
+                            SStat(label: "Course", value: Fmt.num(st.run ?? 0, 1) + " km"); Spacer()
+                            SStat(label: "Vélo", value: Fmt.num(st.bike ?? 0, 0) + " km")
+                        }.padding(16).v3Card()
+                    }
+                    let acts = p.acts ?? []
+                    if !acts.isEmpty {
+                        V3Header("Dernières séances")
+                        ForEach(acts.prefix(10), id: \.key) { a in SFeedCard(a: a, mine: a.owner == store.data?.user.handle) }
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: "lock.fill").font(.system(size: 28)).foregroundStyle(.secondary)
+                        Text(p.vis == "private" ? "Ce profil est privé." : "Ajoute \(p.name) en ami pour voir ses séances.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity).padding(24).v3Card()
+                }
+            } else if let err { Text(err).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40) }
+            else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
+        }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+    func load() async { do { p = try await Social.shared.get(SProfile.self, "/social/profile/\(u)") } catch { err = error.localizedDescription } }
+    @ViewBuilder func actions(_ p: SProfile) -> some View {
+        let r = p.rel ?? "none"
+        HStack(spacing: 10) {
+            if p.vis == "public" && r != "friend" {
+                if r == "following" { pill("Suivi ✓", filled: false) { go("unfollow") } } else { pill("Suivre", filled: true) { go("follow") } }
+            }
+            switch r {
+            case "friend": Menu { Button("Retirer de mes amis", role: .destructive) { go("remove") } } label: { pillLabel("Amis ✓", filled: false) }
+            case "out": pill("Demande envoyée", filled: false) { go("cancel") }
+            case "in": pill("Accepter la demande", filled: true) { go("accept") }
+            default: pill("Ajouter en ami", filled: p.vis != "public") { go("request") }
+            }
+        }
+    }
+    func pill(_ t: String, filled: Bool, _ a: @escaping () -> Void) -> some View { Button(action: a) { pillLabel(t, filled: filled) }.buttonStyle(.plain) }
+    func pillLabel(_ t: String, filled: Bool) -> some View {
+        Text(t).font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 46)
+            .foregroundStyle(filled ? .white : V3C.ink)
+            .background(filled ? AnyShapeStyle(V3C.accent) : AnyShapeStyle(V3C.fill), in: Capsule())
+    }
+    func go(_ a: String) { Task { _ = await Social.shared.act(a, u); await load() } }
+}
+
+// MARK: - Confidentialité
+
+struct SPrivacyPage: View {
+    @ObservedObject private var s = Social.shared
+    @State private var vis = "friends"
+    @State private var sh: [String: Bool] = [:]
+    @State private var pick = false
+    @State private var ready = false
+    let shares: [(String, String, String)] = [
+        ("gym", "Séances de muscu", ""),
+        ("loads", "Charges et répétitions", "Sinon, seulement les exercices et le nombre de séries"),
+        ("prs", "Records", "Mis en avant dans le fil de tes amis"),
+        ("run", "Course", "Distance et temps, jamais la carte GPS"),
+        ("bike", "Vélo", "Distance et temps, jamais la carte GPS"),
+        ("rank", "Classement de ma salle", "Ton volume de la semaine, visible par les gens de ta salle"),
+    ]
+    var body: some View {
+        V3Page(title: "Confidentialité") {
+            V3Header("Qui voit mon profil et mes séances")
+            V3Group {
+                radio("public", "globe", .green, "Tout le monde", "On peut te suivre sans demande"); V3Divider(inset: 58)
+                radio("friends", "person.2.fill", .blue, "Mes amis", "Les autres doivent t'envoyer une demande"); V3Divider(inset: 58)
+                radio("private", "lock.fill", .gray, "Personne", "Tu restes invisible, même dans Ma salle")
+            }
+            V3Header("Ce que je partage")
+            V3Group {
+                ForEach(Array(shares.enumerated()), id: \.offset) { i, x in
+                    if i > 0 { V3Divider() }
+                    Toggle(isOn: Binding(get: { sh[x.0] ?? true }, set: { sh[x.0] = $0; save() })) {
+                        VStack(alignment: .leading, spacing: 2) { Text(x.1); if !x.2.isEmpty { Text(x.2).font(.footnote).foregroundStyle(.secondary) } }
+                    }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 8)
+                }
+            }
+            V3Header("Ma salle")
+            V3Group {
+                Button { pick = true } label: { V3Row(leading: Image(systemName: "mappin.circle.fill").font(.system(size: 26)).foregroundStyle(V3C.accent), title: s.me?.privacy.gym.map { SFmt.gym($0) } ?? "Choisir ma salle") }.buttonStyle(V3PressStyle())
+            }
+            Text("Ce que tu partages n'est visible que par les personnes autorisées ci-dessus. Tes photos, tes mesures et ta carte GPS restent toujours privées.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+        }
+        .onAppear(perform: fill)
+        .onChange(of: s.me?.privacy.vis) { _, _ in fill() }
+        .sheet(isPresented: $pick) {
+            SGymPicker(current: s.me?.privacy.gym, onboarding: false) { g in if let g { Task { await s.savePrivacy(["gym": ["chain": g.chain, "club": g.club]]); await s.refresh() } } }
+        }
+    }
+    func fill() {
+        guard let p = s.me?.privacy else { return }
+        vis = p.vis ?? "friends"
+        let x = p.share
+        sh = ["gym": x?.gym ?? true, "loads": x?.loads ?? true, "prs": x?.prs ?? true, "run": x?.run ?? true, "bike": x?.bike ?? true, "rank": x?.rank ?? true]
+        ready = true
+    }
+    func radio(_ v: String, _ icon: String, _ c: Color, _ t: String, _ sub: String) -> some View {
+        Button { vis = v; UISelectionFeedbackGenerator().selectionChanged(); save() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 30, height: 30).background(c, in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 2) { Text(t).foregroundStyle(V3C.ink); Text(sub).font(.footnote).foregroundStyle(.secondary) }
+                Spacer()
+                if vis == v { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(V3C.accent) }
+            }.padding(.horizontal, 16).frame(minHeight: 58).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+    func save() { guard ready else { return }; Task { await s.savePrivacy(["vis": vis, "share": sh]) } }
+}
+
+// MARK: - Notifications et classement de la salle
+
+struct SNotifsPage: View {
+    @ObservedObject private var s = Social.shared
+    @State private var tab = 0
+    @State private var rank: SRank?
+    var body: some View {
+        V3Page(title: "Activité") {
+            V3Segment(options: ["Notifications", "Classement"], selected: $tab)
+            if tab == 0 {
+                if let inc = s.me?.incoming, !inc.isEmpty {
+                    V3Header("Demandes · \(inc.count)")
+                    V3Group { ForEach(Array(inc.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SRequestRow(p: p) } }
+                }
+                if s.notifs.isEmpty { Text("Rien de nouveau pour l'instant.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 30) }
+                else {
+                    V3Group {
+                        ForEach(Array(s.notifs.enumerated()), id: \.offset) { i, n in
+                            if i > 0 { V3Divider(inset: 64) }
+                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : V3Route.person(n.from ?? "")) {
+                                HStack(alignment: .top, spacing: 12) {
+                                    SAvatar(name: n.fromName ?? n.from ?? "?", size: 36)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(text(n)).font(.subheadline).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
+                                        Text(SFmt.ago(n.t)).font(.caption).foregroundStyle(.tertiary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if n.fresh == true { Circle().fill(V3C.accent).frame(width: 8, height: 8).padding(.top, 6) }
+                                }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            } else {
+                if let r = rank {
+                    if r.gym == nil {
+                        NavigationLink(value: V3Route.socPrivacy) { V3Row(leading: Image(systemName: "mappin.circle.fill").font(.system(size: 26)).foregroundStyle(V3C.accent), title: "Indique ta salle", subtitle: "Pour voir le classement de ton club") }.buttonStyle(V3PressStyle()).v3Card()
+                    } else {
+                        V3Header("\(SFmt.gym(r.gym)) · cette semaine")
+                        V3Group {
+                            ForEach(Array(r.rows.enumerated()), id: \.element.u) { i, row in
+                                if i > 0 { V3Divider(inset: 96) }
+                                NavigationLink(value: V3Route.person(row.u)) {
+                                    HStack(spacing: 12) {
+                                        Text("\(i + 1)").v3Rounded(17, .bold).foregroundStyle(i < 3 ? V3C.accentSoft : .secondary).frame(width: 24)
+                                        if row.me { V3Avatar(name: row.name, size: 34) } else { SAvatar(name: row.name, size: 34) }
+                                        VStack(alignment: .leading, spacing: 1) { Text(row.me ? "Toi" : row.name).font(.system(size: 16, weight: .semibold)); Text("\(row.n) séance\(row.n > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary) }
+                                        Spacer()
+                                        Text(Fmt.tons(Int(row.vol))).v3Rounded(16, .semibold)
+                                    }.padding(.horizontal, 16).frame(minHeight: 54).foregroundStyle(V3C.ink)
+                                    .background(row.me ? V3C.accent.opacity(0.14) : .clear)
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                        Text("Volume soulevé depuis lundi. Seuls tes amis et les profils publics de ta salle y figurent ; chacun peut s'en retirer dans Confidentialité.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                    }
+                } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+            }
+        }
+        .task { await s.refresh(); _ = try? await s.call("/notifs/seen", "POST"); rank = try? await s.get(SRank.self, "/social/gym/rank") }
+        .onDisappear { for i in s.notifs.indices { s.notifs[i].fresh = false } }
+    }
+    func text(_ n: SNotif) -> AttributedString {
+        let who = n.fromName ?? n.from ?? "Quelqu'un"
+        var s: String
+        switch n.type {
+        case "req": s = "**\(who)** veut être ton ami"
+        case "accept": s = "**\(who)** a accepté ta demande d'ami"
+        case "like": s = "**\(who)** a réagi à ta séance \(n.actName ?? "")"
+        case "comment": s = "**\(who)** a commenté \(n.actName ?? "ta séance") : « \(n.txt ?? "") »"
+        case "follow": s = "**\(who)** s'est abonné à toi"
+        default: s = "**\(who)**"
+        }
+        return (try? AttributedString(markdown: s)) ?? AttributedString(s)
+    }
+}
+
+// MARK: - Scanner le QR code d'un ami
+
+struct SScanSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var found: String?
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let u = found {
+                    SPersonPage(u: u)
+                } else if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+                    SScanner { text in if let h = Social.handle(from: text) { UINotificationFeedbackGenerator().notificationOccurred(.success); found = h } }
+                        .ignoresSafeArea()
+                        .overlay(alignment: .bottom) {
+                            Text("Vise le QR code au dos de la carte d'un ami").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 10)
+                                .v3Glass(Capsule(), interactive: false).padding(.bottom, 40)
+                        }
+                } else {
+                    Text("Le scanner n'est pas disponible sur cet appareil. Autorise l'appareil photo dans Réglages › Antares.").multilineTextAlignment(.center).foregroundStyle(.secondary).padding(30)
+                }
+            }
+            .navigationTitle(found == nil ? "Scanner" : "").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+            .navigationDestination(for: V3Route.self) { V3RouteView(route: $0, open: { _ in }) }
+        }
+    }
+}
+
+struct SScanner: UIViewControllerRepresentable {
+    let onCode: (String) -> Void
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let v = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced, isHighlightingEnabled: true)
+        v.delegate = context.coordinator
+        try? v.startScanning()
+        return v
+    }
+    func updateUIViewController(_ v: DataScannerViewController, context: Context) {}
+    func makeCoordinator() -> C { C(onCode: onCode) }
+    final class C: NSObject, DataScannerViewControllerDelegate {
+        let onCode: (String) -> Void
+        init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
+        func dataScanner(_ s: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            for i in items { if case .barcode(let b) = i, let t = b.payloadStringValue { onCode(t); s.stopScanning(); return } }
+        }
+    }
+}
