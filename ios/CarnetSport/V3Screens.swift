@@ -98,6 +98,7 @@ struct V3Layer: View {
         }
         .onAppear {
             shownAt = Date()
+            Premium.shared.start()
             // Première arrivée dans l'app, juste après la création du profil.
             if UserDefaults.standard.bool(forKey: "welcomePending") {
                 UserDefaults.standard.set(false, forKey: "welcomePending")
@@ -512,15 +513,11 @@ struct V3Tools: View {
     let open: (String) -> Void
     var push: (V3Route) -> Void = { _ in }
     @ObservedObject private var store = V3Store.shared
-    /// Nutrition et Coach ne sont pas finis : visibles seulement pour l'administrateur (toi), en test.
-    var groups: [(String, [(String, String, String, String)])] {
-        let admin = store.data?.user.admin == true
-        return all.compactMap { g in
-            let items = g.1.filter { admin || !["tool:nutri", "tool:coach"].contains($0.3) }
-            return items.isEmpty ? nil : (g.0, items)
-        }
-    }
-    let all: [(String, [(String, String, String, String)])] = [
+    @ObservedObject private var pro = Premium.shared
+    @State private var buy = false
+    /// Coach et Nutrition font partie de Premium : sans abonnement, on ouvre la page d'abonnement.
+    func locked(_ k: String) -> Bool { ["tool:nutri", "tool:coach"].contains(k) && !pro.unlocked }
+    let groups: [(String, [(String, String, String, String)])] = [
         ("Entraînement", [("🏋️", "Charge max", "Estimer mon maximum et mes charges", "tool:cm"),
                           ("⏱️", "Chronos", "Repos, minuteur et intervalles", "tool:chrono"),
                           ("🏃", "Allures", "Vitesse, distance et temps", "tool:al")]),
@@ -539,9 +536,10 @@ struct V3Tools: View {
                             ForEach(Array(g.1.enumerated()), id: \.offset) { i, r in
                                 if i > 0 { V3Divider(inset: 62) }
                                 Button {
+                                    if locked(r.3) { buy = true; return }
                                     switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.calories); case "tool:coach": push(.coach); default: open(r.3) }
                                 } label: {
-                                    V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2)
+                                    V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2, trailing: locked(r.3) ? "Premium" : "")
                                 }.buttonStyle(V3PressStyle())
                             }
                         }
@@ -551,6 +549,7 @@ struct V3Tools: View {
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
+        .sheet(isPresented: $buy) { V3Paywall() }
     }
 }
 

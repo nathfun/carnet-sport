@@ -216,6 +216,9 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
+fileGroups:
+  - Premium.storekit
+
 schemes:
   CarnetSport:
     build:
@@ -223,6 +226,8 @@ schemes:
         CarnetSport: all
     run:
       config: Debug
+      # Simule les achats quand on lance depuis Xcode, sans compte Apple payant.
+      storeKitConfiguration: Premium.storekit
   CarnetWatch:
     build:
       targets:

@@ -45,6 +45,12 @@ for(let i=0;i<9;i++) await call('/auth/login','POST',{u:'lea',pass:'x'}); ok('es
 // médias
 ok('HTML refusé en photo',(await call('/media/abcdef1','PUT','<script>',T.lea,{'Content-Type':'text/html'})).s===415); ok('photo acceptée',(await call('/media/abcdef1','PUT','xx',T.lea,{'Content-Type':'image/jpeg','X-Ex':'body'})).s===200&&(await call('/media/abcdef1','GET',null,T.max)).s!==200);
 ok('push SSRF refusé',(await call('/push/sub','POST',{sub:{endpoint:'https://evil.com/x'}},T.lea)).s===400&&(await call('/push/sub','POST',{sub:{endpoint:'https://web.push.apple.com/x'}},T.lea)).s===200);
+// Premium
+const jws=(o)=>'h.'+Buffer.from(JSON.stringify(o)).toString('base64url')+'.s', okp={environment:'Xcode',productId:'com.nathfun.premium.annuel',expiresDate:Date.now()+1e6};
+ok('achat simulé accepté en test',(await call('/me/premium','POST',{jws:jws(okp)},T.lea)).j.pro===true&&(await call('/social/avatar/lea','GET',null,T2)).j.pro===true);
+ok('achat périmé ou inconnu refusé',(await call('/me/premium','POST',{jws:jws({...okp,expiresDate:1})},T.lea)).s===400&&(await call('/me/premium','POST',{jws:jws({...okp,productId:'x'})},T.lea)).s===400&&(await call('/me/premium','POST',{jws:'zzz'},T.lea)).s===400);
+env.DEV='0'; ok('faux achat refusé sur le vrai serveur',(await call('/me/premium','POST',{jws:jws(okp)},T2)).s===400&&(await call('/social/avatar/max','GET',null,T.lea)).j.pro!==true); env.DEV='1';
+ok('fin d\'abonnement',(await call('/me/premium','POST',{jws:''},T.lea)).j.pro===false);
 // export et suppression
 ok('export avec commentaires',(await call('/me/export','GET',null,T.tom)).j.comments.length===1);
 ok('suppression',(await call('/me/delete','POST',{confirm:'SUPPRIMER'},T.tom)).s===200); const rr=JSON.parse(store.get('r:lea:s1')); ok('commentaires et réactions effacés chez les autres',rr.comments.length===0&&rr.likes.length===0&&![...store.entries()].some(([k,v])=>/tom/.test(k)&&!k.startsWith('lim:')&&!k.startsWith('s:')));

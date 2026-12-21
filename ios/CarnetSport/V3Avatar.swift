@@ -28,6 +28,8 @@ struct V3Avatar: View {
     let name: String
     var size: CGFloat = 54
     var ring: Color? = nil
+    var gold: Bool? = nil
+    @ObservedObject private var pro = Premium.shared
     @ObservedObject private var photo = ProfilePhoto.shared
     var body: some View {
         ZStack {
@@ -40,6 +42,7 @@ struct V3Avatar: View {
         }
         .frame(width: size, height: size).clipShape(Circle())
         .overlay { if let ring { Circle().stroke(ring, lineWidth: 3) } }
+        .v3Ring(gold ?? (pro.active && ring == nil), size: size)
     }
 }
 

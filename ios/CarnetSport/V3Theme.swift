@@ -5,14 +5,20 @@ import SwiftUI
 /// Les couleurs au choix (Réglages › Apparence).
 enum V3Palette: String, CaseIterable, Identifiable {
     case orange, rouge, bleu, rose
+    case or, carbone, aurore, magma   // exclusifs Premium
+    var premium: Bool { [.or, .carbone, .aurore, .magma].contains(self) }
     var id: String { rawValue }
-    var name: String { switch self { case .orange: return "Orange"; case .rouge: return "Rouge"; case .bleu: return "Bleu"; case .rose: return "Rose-violet" } }
+    var name: String { switch self { case .orange: return "Orange"; case .rouge: return "Rouge"; case .bleu: return "Bleu"; case .rose: return "Rose-violet"; case .or: return "Or"; case .carbone: return "Carbone"; case .aurore: return "Aurore"; case .magma: return "Magma" } }
     var accent: Color {
         switch self {
         case .orange: return Color(red: 1, green: 0.42, blue: 0.21)
         case .rouge: return Color(red: 0.93, green: 0.22, blue: 0.25)
         case .bleu: return Color(red: 0.2, green: 0.5, blue: 0.98)
         case .rose: return Color(red: 0.93, green: 0.3, blue: 0.66)
+        case .or: return Color(red: 0.76, green: 0.53, blue: 0.14)
+        case .carbone: return Color(red: 0.45, green: 0.5, blue: 0.58)
+        case .aurore: return Color(red: 0.1, green: 0.62, blue: 0.58)
+        case .magma: return Color(red: 0.94, green: 0.25, blue: 0.06)
         }
     }
     var soft: Color {
@@ -21,6 +27,10 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return Color(red: 1, green: 0.45, blue: 0.45)
         case .bleu: return Color(red: 0.42, green: 0.66, blue: 1)
         case .rose: return Color(red: 0.96, green: 0.52, blue: 0.82)
+        case .or: return Color(red: 0.95, green: 0.76, blue: 0.38)
+        case .carbone: return Color(red: 0.76, green: 0.8, blue: 0.86)
+        case .aurore: return Color(red: 0.38, green: 0.9, blue: 0.76)
+        case .magma: return Color(red: 1, green: 0.58, blue: 0.24)
         }
     }
     /// Dégradé des grandes surfaces (écran d'ouverture, lancement de séance, carte athlète, boutons).
@@ -30,6 +40,10 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return [Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.9, green: 0.16, blue: 0.2), Color(red: 0.6, green: 0.05, blue: 0.15)]
         case .bleu: return [Color(red: 0.4, green: 0.75, blue: 1), Color(red: 0.2, green: 0.45, blue: 0.95), Color(red: 0.2, green: 0.2, blue: 0.7)]
         case .rose: return [Color(red: 1, green: 0.45, blue: 0.7), Color(red: 0.85, green: 0.3, blue: 0.75), Color(red: 0.5, green: 0.27, blue: 0.9)]
+        case .or: return [Color(red: 1, green: 0.87, blue: 0.55), Color(red: 0.85, green: 0.62, blue: 0.2), Color(red: 0.55, green: 0.34, blue: 0.07)]
+        case .carbone: return [Color(red: 0.74, green: 0.78, blue: 0.84), Color(red: 0.42, green: 0.46, blue: 0.53), Color(red: 0.16, green: 0.18, blue: 0.22)]
+        case .aurore: return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9), Color(red: 0.36, green: 0.2, blue: 0.72)]
+        case .magma: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07), Color(red: 0.5, green: 0.04, blue: 0.03)]
         }
     }
     /// Lueur du fond.
@@ -39,6 +53,10 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return Color(red: 0.42, green: 0.07, blue: 0.09)
         case .bleu: return Color(red: 0.07, green: 0.17, blue: 0.42)
         case .rose: return Color(red: 0.38, green: 0.1, blue: 0.32)
+        case .or: return Color(red: 0.38, green: 0.26, blue: 0.06)
+        case .carbone: return Color(red: 0.15, green: 0.17, blue: 0.2)
+        case .aurore: return Color(red: 0.04, green: 0.28, blue: 0.27)
+        case .magma: return Color(red: 0.36, green: 0.06, blue: 0.02)
         }
     }
     var glow2: Color { self == .rose ? Color(red: 0.3, green: 0.16, blue: 0.55) : Color(red: 0.27, green: 0.16, blue: 0.43) }
@@ -76,6 +94,7 @@ struct V3Background: View {
                 RadialGradient(colors: [p.glow2.opacity(0.1), .clear], center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 380)
             } else {
                 Color(red: 0.024, green: 0.02, blue: 0.027)
+                V3ThemeTexture(p: p)
                 RadialGradient(colors: [p.glow, p.glow.opacity(0.45), .clear], center: UnitPoint(x: 0.5, y: -0.06), startRadius: 0, endRadius: 520)
                 RadialGradient(colors: [p.glow2.opacity(0.25), .clear], center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 380)
             }
@@ -124,7 +143,7 @@ struct V3PrimaryStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
             .frame(maxWidth: .infinity).frame(height: height)
-            .background(V3C.palette == .rose ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.accent), in: Capsule())
+            .background(V3C.palette == .rose || V3C.palette.premium ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.accent), in: Capsule())
             .shadow(color: V3C.accent.opacity(0.35), radius: 16, y: 8)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)

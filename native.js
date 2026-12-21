@@ -630,7 +630,7 @@ function command(m) {
   if(m.op==='wipeall'){ (async()=>{ try{ await window.SYNC?.wipe?.(); }catch(_){} })(); return; }
   if(m.op==='soc'){ (async()=>{ const Y=window.SYNC, rid=String(m.rid||''), path=String(m.path||''), meth=['GET','POST'].includes(m.method)?m.method:'GET';
       const out=(ok,data,err='')=>post('soc',{rid,ok,data:data??null,err});
-      if(!(/^\/(social|notifs)(\/|$|\?)/.test(path)||/^\/me(\/(export|delete))?$/.test(path))||path.includes('..')) return out(false,null,'route refusée');
+      if(!(/^\/(social|notifs)(\/|$|\?)/.test(path)||/^\/me(\/(export|delete|premium))?$/.test(path))||path.includes('..')) return out(false,null,'route refusée');
       if(!Y?.on?.()) return out(false,null,'Connecte-toi à ton compte pour utiliser le social.');
       try{ const r=await Y.api(path,meth==='POST'?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m.body||{})}:{});
         let j=null; try{ j=await r.json(); }catch(_){}

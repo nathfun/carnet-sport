@@ -5,7 +5,7 @@ import Charts
 enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
     case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security
-    case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal, socBlocked, socReports
+    case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal, socBlocked, socReports, premium
 }
 
 struct V3RouteView: View {
@@ -47,6 +47,7 @@ struct V3RouteView: View {
                 case .legal: V3LegalPage()
                 case .socBlocked: SBlockedPage()
                 case .socReports: SReportsPage()
+                case .premium: V3PremiumPage()
                 }
             }
         }
@@ -374,6 +375,7 @@ struct V3BadgesPage: View {
 struct V3SettingsPage: View {
     let d: V3
     let open: (String) -> Void
+    @ObservedObject private var pro = Premium.shared
     @ObservedObject var ui = PhoneUI.shared
     @State private var pace = 0
     @State private var fcmax = 190
@@ -431,6 +433,10 @@ struct V3SettingsPage: View {
                     Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                 }.padding(16).v3Card().foregroundStyle(V3C.ink)
             }.buttonStyle(V3PressStyle())
+            NavigationLink(value: V3Route.premium) {
+                V3Row(leading: Image(systemName: "star.fill").font(.system(size: 17)).foregroundStyle(V3Gold.ink).frame(width: 32, height: 32).background(V3Gold.fill, in: RoundedRectangle(cornerRadius: 9)),
+                      title: "Premium", subtitle: pro.active ? "Actif" : "Coach, nutrition et thèmes exclusifs")
+            }.buttonStyle(V3PressStyle()).v3Card()
             V3Header("Profil sportif")
             V3Group {
                 sportsRow; V3Divider(inset: 58)
@@ -868,14 +874,11 @@ struct V3AppearancePage: View {
         V3Page(title: "Apparence") {
             V3Header("Couleur")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-                ForEach(V3Palette.allCases) { p in
-                    Button {
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        withAnimation(.easeInOut(duration: 0.3)) { accent = p.rawValue }
-                        DispatchQueue.main.async { PhoneWatchLink.shared.resend() }
-                    } label: { swatch(p) }.buttonStyle(V3PressStyle())
+                ForEach(V3Palette.allCases.filter { !$0.premium }) { p in
+                    Button { choose(p) } label: { swatch(p) }.buttonStyle(V3PressStyle())
                 }
             }
+            V3PremiumThemes(current: accent, pick: choose)
             V3Header("Mode")
             HStack(spacing: 12) {
                 mode(false, "Sombre", "moon.fill")
@@ -886,6 +889,11 @@ struct V3AppearancePage: View {
             Text("La couleur s'applique partout : boutons, flamme, graphiques, fond, carte athlète et animation de lancement. L'écran de démarrage d'iOS, affiché une fraction de seconde, reste orange.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
+    }
+    func choose(_ p: V3Palette) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(.easeInOut(duration: 0.3)) { accent = p.rawValue }
+        DispatchQueue.main.async { PhoneWatchLink.shared.resend() }
     }
     func swatch(_ p: V3Palette) -> some View {
         let on = accent == p.rawValue

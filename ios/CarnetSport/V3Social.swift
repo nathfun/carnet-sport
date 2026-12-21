@@ -54,15 +54,18 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
     @Published var error: String?
     @Published var openProfile: String?
     @Published var avatars: [String: UIImage] = [:]
+    @Published var pros: Set<String> = []
     private var asked: Set<String> = []
-    func reset() { feed = []; me = nil; gymPeople = []; notifs = []; loaded = false; avatars = [:]; asked = [] }
+    func reset() { feed = []; me = nil; gymPeople = []; notifs = []; loaded = false; avatars = [:]; pros = []; asked = [] }
     /// Photo de profil d'une autre personne (une fois par session, puis en cache).
     func loadAvatar(_ u: String) {
         guard !u.isEmpty, !asked.contains(u) else { return }
         asked.insert(u)
         Task { @MainActor in
-            struct A: Decodable { var img: String? }
-            if let a = try? await get(A.self, "/social/avatar/\(u)"), let s = a.img, let d = Data(base64Encoded: s), let img = UIImage(data: d) { avatars[u] = img }
+            struct A: Decodable { var img: String?; var pro: Bool? }
+            guard let a = try? await get(A.self, "/social/avatar/\(u)") else { return }
+            if a.pro == true { pros.insert(u) }
+            if let s = a.img, let d = Data(base64Encoded: s), let img = UIImage(data: d) { avatars[u] = img }
         }
     }
     /// Envoie (ou retire) ma photo pour que les autres la voient. Petite image carrée.
@@ -171,6 +174,7 @@ struct SAvatar: View {
                 Text(String(name.prefix(1)).uppercased()).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
             }
         }.frame(width: size, height: size).clipShape(Circle())
+        .v3Ring(u.map { s.pros.contains($0) } ?? false, size: size)
         .onAppear { if let u { s.loadAvatar(u) } }
     }
 }

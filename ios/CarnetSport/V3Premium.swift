@@ -1,0 +1,316 @@
+import SwiftUI
+import StoreKit
+
+// MARK: - Premium : achats (StoreKit 2), page d'abonnement, anneau, thèmes
+// Les prix viennent toujours de l'App Store (ou de Premium.storekit en test depuis Xcode), jamais du code.
+
+@MainActor final class Premium: ObservableObject {
+    static let shared = Premium()
+    static let monthlyID = "com.nathfun.premium.mensuel", yearlyID = "com.nathfun.premium.annuel"
+
+    @Published var active = false
+    @Published var plan = ""
+    @Published var until: Date?
+    @Published var renews = true
+    @Published var monthly: Product?
+    @Published var yearly: Product?
+    @Published var trial = false
+    @Published var loading = true
+    @Published var busy = false
+    @Published var error = ""
+    private var listener: Task<Void, Never>?
+
+    /// L'administrateur garde l'accès pour tester.
+    var unlocked: Bool { active || V3Store.shared.data?.user.admin == true }
+
+    func start() {
+        guard listener == nil else { return }
+        listener = Task { @MainActor [weak self] in
+            for await r in StoreKit.Transaction.updates {
+                if case .verified(let t) = r { await t.finish() }
+                await self?.refresh()
+            }
+        }
+        Task { @MainActor in await load(); await refresh() }
+    }
+    func load() async {
+        loading = true
+        if let list = try? await Product.products(for: [Self.monthlyID, Self.yearlyID]) {
+            monthly = list.first { $0.id == Self.monthlyID }
+            yearly = list.first { $0.id == Self.yearlyID }
+            if let s = yearly?.subscription, s.introductoryOffer != nil { trial = await s.isEligibleForIntroOffer } else { trial = false }
+        }
+        loading = false
+    }
+    func refresh() async {
+        var found: StoreKit.Transaction?, jws = ""
+        for await r in StoreKit.Transaction.currentEntitlements {
+            if case .verified(let t) = r, [Self.monthlyID, Self.yearlyID].contains(t.productID), t.revocationDate == nil { found = t; jws = r.jwsRepresentation }
+        }
+        active = found != nil
+        plan = found?.productID ?? ""
+        until = found?.expirationDate
+        renews = true
+        let info = (yearly ?? monthly)?.subscription
+        let states = (try? await info?.status) ?? []
+        for s in states {
+            if case .verified(let i) = s.renewalInfo, i.currentProductID == plan { renews = i.willAutoRenew }
+        }
+        // Fin de l'abonnement : on revient à une couleur gratuite.
+        let lost = !unlocked && V3Store.shared.data != nil && V3C.palette.premium
+        if lost { UserDefaults.standard.set("orange", forKey: "v3Accent") }
+        // Le serveur vérifie l'achat, puis montre l'anneau aux autres.
+        if V3Store.shared.data?.user.handle.isEmpty == false { _ = try? await Social.shared.call("/me/premium", "POST", ["jws": jws]) }
+    }
+    func buy(_ p: Product) async {
+        busy = true; error = ""
+        do {
+            switch try await p.purchase() {
+            case .success(let r):
+                if case .verified(let t) = r { await t.finish(); await refresh(); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                else { error = "L'App Store n'a pas pu confirmer l'achat." }
+            case .pending: error = "Achat en attente d'une validation (par exemple un parent)."
+            case .userCancelled: break
+            @unknown default: break
+            }
+        } catch { self.error = "L'achat n'a pas abouti. Tu n'as pas été débité." }
+        busy = false
+    }
+    func restore() async {
+        busy = true; error = ""
+        do { try await AppStore.sync(); await refresh(); if !active { error = "Aucun abonnement trouvé sur ce compte Apple." } }
+        catch { self.error = "Restauration annulée." }
+        busy = false
+    }
+    /// « Soit 1,67 € par mois »
+    var yearlyPerMonth: String? { yearly.map { ($0.price / 12).formatted($0.priceFormatStyle) } }
+    /// Économie de l'annuel par rapport à douze mois.
+    var saving: Int? {
+        guard let m = monthly, let y = yearly, m.price > 0 else { return nil }
+        let r = 1 - NSDecimalNumber(decimal: y.price / (m.price * 12)).doubleValue
+        return r > 0.01 ? Int((r * 100).rounded()) : nil
+    }
+}
+
+enum V3Gold {
+    static let light = Color(red: 1, green: 0.91, blue: 0.66), mid = Color(red: 0.91, green: 0.7, blue: 0.29), dark = Color(red: 0.6, green: 0.38, blue: 0.09)
+    static let ink = Color(red: 0.16, green: 0.1, blue: 0.02)
+    static let fill = LinearGradient(colors: [light, mid, Color(red: 0.76, green: 0.52, blue: 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let ring = AngularGradient(colors: [light, mid, dark, light, mid, light], center: .center, angle: .degrees(120))
+    static var text: Color { V3C.light ? dark : mid }
+}
+
+extension View {
+    /// Anneau doré autour d'un avatar, avec un petit espace comme sur la maquette.
+    @ViewBuilder func v3Ring(_ on: Bool, size: CGFloat) -> some View {
+        if on {
+            let w = max(1.8, size * 0.035)
+            self.overlay { Circle().stroke(V3Gold.ring, lineWidth: w).padding(-(w * 1.6)).allowsHitTesting(false) }
+                .accessibilityHint("Membre Premium")
+        } else { self }
+    }
+}
+
+struct V3ProBadge: View {
+    var body: some View {
+        Text("Premium").font(.system(size: 11, weight: .heavy)).foregroundStyle(V3Gold.ink)
+            .padding(.horizontal, 8).frame(height: 20).background(V3Gold.fill, in: Capsule())
+    }
+}
+
+struct V3GoldStyle: ButtonStyle {
+    var height: CGFloat = 54
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size: 18, weight: .bold)).foregroundStyle(V3Gold.ink)
+            .frame(maxWidth: .infinity).frame(height: height).background(V3Gold.fill, in: Capsule())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Page d'abonnement
+
+struct V3Paywall: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var pro = Premium.shared
+    @ObservedObject private var store = V3Store.shared
+    @State private var year = true
+    @State private var legal = false
+    private var chosen: Product? { year ? pro.yearly : pro.monthly }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                HStack {
+                    V3RoundButton(symbol: "xmark", size: 40, tint: V3C.ink) { dismiss() }.accessibilityLabel("Fermer")
+                    Spacer()
+                    Button("Restaurer") { Task { await pro.restore() } }.foregroundStyle(.secondary).disabled(pro.busy)
+                }
+                VStack(spacing: 10) {
+                    V3Avatar(name: store.data?.user.name ?? "", size: 84, gold: true).padding(.bottom, 6)
+                    Text("Premium").font(.system(size: 36, weight: .heavy)).foregroundStyle(V3Gold.fill)
+                    Text("Un coach qui connaît chacune de tes séances.").font(.system(size: 17)).multilineTextAlignment(.center)
+                }
+                VStack(alignment: .leading, spacing: 16) {
+                    line("bubble.left", "Coach", "Il lit tes séances et te dit quoi changer")
+                    line("fork.knife", "Nutrition", "Repères du jour et idées de repas")
+                    line("paintbrush", "Thèmes exclusifs", "Or, Carbone, Aurore et Magma")
+                    line("star", "Anneau doré", "Autour de ta photo, visible par tes amis")
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                if pro.monthly == nil && pro.yearly == nil {
+                    if pro.loading { ProgressView().padding(.vertical, 30) }
+                    else {
+                        VStack(spacing: 10) {
+                            Text("Les abonnements ne sont pas disponibles pour le moment.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Button("Réessayer") { Task { await pro.load() } }.foregroundStyle(V3Gold.text)
+                        }.padding(18).frame(maxWidth: .infinity).v3Card()
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        if let y = pro.yearly { plan(true, "Annuel", pro.yearlyPerMonth.map { "Soit \($0) par mois" } ?? "", y.displayPrice, pro.saving.map { "\($0) % de moins" } ?? "") }
+                        if let m = pro.monthly { plan(false, "Mensuel", "", m.displayPrice, "") }
+                    }
+                    if let p = chosen {
+                        VStack(spacing: 10) {
+                            Button { Task { await pro.buy(p) } } label: {
+                                if pro.busy { ProgressView().tint(V3Gold.ink) } else { Text(year && pro.trial ? "Essayer 7 jours gratuits" : "S'abonner") }
+                            }.buttonStyle(V3GoldStyle()).disabled(pro.busy)
+                            Text("\(year && pro.trial ? "Puis " : "")\(p.displayPrice) par \(year ? "an" : "mois"), renouvelé automatiquement. Annulable à tout moment dans les réglages de l'App Store.")
+                                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        }
+                    }
+                }
+                if !pro.error.isEmpty { Text(pro.error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+                Button("Conditions et confidentialité") { legal = true }.font(.footnote).foregroundStyle(.secondary)
+            }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 40)
+        }
+        .scrollIndicators(.hidden)
+        .background(V3Background())
+        .onChange(of: pro.active) { _, on in if on { dismiss() } }
+        .onAppear { if pro.yearly == nil && pro.monthly != nil { year = false } }
+        .sheet(isPresented: $legal) { NavigationStack { V3LegalPage().background(V3Background()).toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { legal = false } } } } }
+        .preferredColorScheme(V3C.scheme)
+    }
+    func line(_ i: String, _ t: String, _ s: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: i).font(.system(size: 20, weight: .medium)).foregroundStyle(V3Gold.text).frame(width: 28)
+            VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 17, weight: .semibold)); Text(s).font(.subheadline).foregroundStyle(.secondary) }
+        }
+    }
+    func plan(_ y: Bool, _ t: String, _ sub: String, _ price: String, _ note: String) -> some View {
+        let on = year == y
+        return Button { UISelectionFeedbackGenerator().selectionChanged(); year = y } label: {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 24)).foregroundStyle(on ? V3Gold.text : Color.secondary)
+                VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 17, weight: .semibold)); if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(.secondary) } }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) { Text(price).v3Rounded(19, .bold); if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(V3Gold.text) } }
+            }.padding(.horizontal, 16).frame(minHeight: 66).foregroundStyle(V3C.ink)
+            .background(on ? V3Gold.mid.opacity(0.13) : Color.clear, in: RoundedRectangle(cornerRadius: 22, style: .continuous)).v3Card(22)
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(on ? V3Gold.mid : .clear, lineWidth: 1.5))
+        }.buttonStyle(V3PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+// MARK: - Mon abonnement
+
+struct V3PremiumPage: View {
+    @ObservedObject private var pro = Premium.shared
+    @State private var buy = false
+    @State private var manage = false
+    private var product: Product? { pro.plan == Premium.yearlyID ? pro.yearly : pro.monthly }
+    private var day: String { guard let d = pro.until else { return "" }; let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "d MMMM yyyy"; return f.string(from: d) }
+    var body: some View {
+        V3Page(title: "Premium") {
+            if pro.active {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(pro.plan == Premium.yearlyID ? "Premium annuel" : "Premium mensuel").font(.subheadline.weight(.bold))
+                    if let p = product { Text("\(p.displayPrice) par \(pro.plan == Premium.yearlyID ? "an" : "mois")").v3Rounded(28, .heavy).padding(.top, 8) }
+                    if !day.isEmpty { Text(pro.renews ? "Prochain renouvellement le \(day)" : "Actif jusqu'au \(day), puis annulé").font(.subheadline) }
+                }.foregroundStyle(V3Gold.ink).padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                .background(V3Gold.fill, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                V3Group {
+                    Button { manage = true } label: { V3Row(leading: Image(systemName: "creditcard").foregroundStyle(V3C.accentSoft).frame(width: 26), title: "Changer ou annuler", subtitle: "Dans ton compte App Store") }.buttonStyle(V3PressStyle())
+                    V3Divider()
+                    NavigationLink(value: V3Route.appearance) { V3Row(leading: Image(systemName: "paintbrush").foregroundStyle(V3C.accentSoft).frame(width: 26), title: "Choisir un thème") }.buttonStyle(V3PressStyle())
+                }
+                Text("Si tu annules, tu gardes Premium jusqu'à la fin de la période payée. Tes séances, tes records et tes amis restent, quoi qu'il arrive.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    V3ProBadge()
+                    Text("Coach, nutrition et thèmes exclusifs").font(.title3.weight(.bold))
+                    Text("Tout le reste d'Antares est gratuit et le restera : séances, suivi, amis et flamme.").foregroundStyle(.secondary)
+                    Button("Découvrir Premium") { buy = true }.buttonStyle(V3GoldStyle(height: 50))
+                }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+                Button("Restaurer mes achats") { Task { await pro.restore() } }.foregroundStyle(V3C.accentSoft).disabled(pro.busy)
+                if !pro.error.isEmpty { Text(pro.error).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .task { await pro.refresh() }
+        .sheet(isPresented: $buy) { V3Paywall() }
+        .manageSubscriptionsSheet(isPresented: $manage)
+        .onChange(of: manage) { _, open in if !open { Task { await pro.refresh() } } }
+    }
+}
+
+// MARK: - Thèmes exclusifs (page Apparence)
+
+struct V3PremiumThemes: View {
+    let current: String
+    let pick: (V3Palette) -> Void
+    @ObservedObject private var pro = Premium.shared
+    @State private var buy = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) { Text("EXCLUSIFS").font(.footnote).foregroundStyle(.secondary); V3ProBadge() }.padding(.leading, 16)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
+                ForEach(V3Palette.allCases.filter(\.premium)) { p in
+                    Button { if pro.unlocked { pick(p) } else { buy = true } } label: { tile(p) }.buttonStyle(V3PressStyle())
+                }
+            }
+        }.sheet(isPresented: $buy) { V3Paywall() }
+    }
+    func tile(_ p: V3Palette) -> some View {
+        let on = current == p.rawValue
+        return VStack(spacing: 8) {
+            ZStack {
+                Color(red: 0.024, green: 0.02, blue: 0.027)
+                V3ThemeTexture(p: p)
+                RadialGradient(colors: [p.glow, .clear], center: UnitPoint(x: 0.5, y: 0), startRadius: 0, endRadius: 190)
+                VStack(alignment: .leading) {
+                    HStack { Text("Aujourd'hui").font(.subheadline.weight(.bold)); Spacer(); Circle().fill(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 20, height: 20) }
+                    Spacer()
+                    RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.1)).frame(height: 44)
+                    Capsule().fill(LinearGradient(colors: [p.gradient[0], p.gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(height: 30)
+                }.padding(14).foregroundStyle(.white)
+            }
+            .frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(on ? p.accent : V3C.ink.opacity(0.1), lineWidth: on ? 2.5 : 1))
+            HStack {
+                Text(p.name).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
+                Spacer()
+                if on { Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(p.accent) }
+                else if !pro.unlocked { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(.secondary) }
+            }.padding(.horizontal, 6)
+        }
+    }
+}
+
+/// Ce qui distingue un thème exclusif d'une simple couleur : trame, voile ou braises.
+struct V3ThemeTexture: View {
+    let p: V3Palette
+    var body: some View {
+        switch p {
+        case .carbone:
+            Canvas { c, s in
+                var path = Path(); var x = -s.height
+                while x < s.width { path.move(to: CGPoint(x: x, y: s.height)); path.addLine(to: CGPoint(x: x + s.height, y: 0)); x += 11 }
+                c.stroke(path, with: .color(.white.opacity(0.035)), lineWidth: 5)
+            }
+        case .aurore:
+            LinearGradient(colors: [Color(red: 0.03, green: 0.25, blue: 0.24), Color(red: 0.06, green: 0.12, blue: 0.32), Color(red: 0.2, green: 0.07, blue: 0.3)], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.75)
+        case .magma:
+            LinearGradient(colors: [.clear, .clear, Color(red: 0.45, green: 0.08, blue: 0.02).opacity(0.75)], startPoint: .top, endPoint: .bottom)
+        default: Color.clear
+        }
+    }
+}

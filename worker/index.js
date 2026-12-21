@@ -125,6 +125,19 @@ const BAD = /(^|[^a-z])(putes?|salopes?|encules?|fdp|fils de pute|nique ta mere|
 const bad = t => BAD.test(String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 const MINPW = 8;
 
+/* ---------- Premium ---------- */
+const isPro = x => !!(x && x.premium && x.premium.until > Date.now());
+const PREMIUM_IDS = ['com.nathfun.premium.mensuel', 'com.nathfun.premium.annuel'];
+/* Lit l'achat signé par l'App Store. Sans vérification de la signature, n'importe qui pourrait se déclarer Premium :
+   le vrai serveur refuse donc tout tant que cette vérification (certificats d'Apple) n'est pas en place.
+   Le serveur de test accepte seulement les achats simulés par Xcode. */
+function readPurchase(env, jws) {
+  let t; try { const b = String(jws).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); t = JSON.parse(atob(b + '='.repeat((4 - b.length % 4) % 4))); } catch (_) { return { error: 'Achat illisible.' }; }
+  if (env.DEV !== '1' || t.environment !== 'Xcode') return { error: 'La vérification des achats n\'est pas encore activée.' };
+  if (!PREMIUM_IDS.includes(t.productId) || t.revocationDate || !(+t.expiresDate > Date.now())) return { error: 'Aucun abonnement actif.' };
+  return { premium: { product: t.productId, until: +t.expiresDate } };
+}
+
 /* ---------- comptes ---------- */
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const rnd = n => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -461,6 +474,12 @@ export default {
         if (who.key) await env.KV.put('s:' + who.key, JSON.stringify({ u: me, t: user.pwAt }), { expirationTtl: 90 * 86400 }); }
       await env.KV.put('u:' + me, JSON.stringify(user)); return json(req, pub(user));
     }
+    if (p === '/me/premium' && req.method === 'POST') {
+      if (me === LEG) return json(req, { pro: false });
+      const r = body.jws ? readPurchase(env, body.jws) : { premium: null }; if (r.error) return json(req, { error: r.error }, 400);
+      if (JSON.stringify(user.premium || null) !== JSON.stringify(r.premium)) { user.premium = r.premium; await env.KV.put('u:' + me, JSON.stringify(user)); }
+      return json(req, { pro: isPro(user) });
+    }
     if (p === '/me/export' && req.method === 'GET') {
       const st = await env.KV.get(stKey(me), 'json'), F = await getF(env, me), media = await listMedia(env, me);
       return json(req, { format: 'antares-export-1', exported: new Date().toISOString(),
@@ -484,7 +503,7 @@ export default {
     { const am = p.match(/^\/social\/avatar\/([a-z0-9_.-]{3,20})$/);
       if (am && req.method === 'GET') { const o = am[1], pv = await getPriv(env, o), F = await getF(env, me);
         if (o !== me && (pv.banned || cut(F, o) || (pv.vis === 'private' && !F.friends.includes(o)))) return json(req, { img: null });
-        const a = await env.KV.get('av:' + o, 'json'); return json(req, { img: a ? a.img : null, v: a ? a.v : 0 }); } }
+        const a = await env.KV.get('av:' + o, 'json'); return json(req, { img: a ? a.img : null, v: a ? a.v : 0, pro: isPro(await getUser(env, o)) }); } }
     if (p === '/auth/logout' && req.method === 'POST') { const k = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''); if (/^[0-9a-f]{64}$/.test(k)) await env.KV.delete('s:' + k); return json(req, { ok: true }); }
     if (p === '/invite' && req.method === 'POST') {
       if (await limited(env, 'inv:' + me, 20, 3600)) return json(req, { error: 'Trop d\'invitations, réessaie plus tard.' }, 429);

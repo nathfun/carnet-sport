@@ -11,6 +11,10 @@ enum WTheme {
         case "rouge": return Color(red: 0.93, green: 0.22, blue: 0.25)
         case "bleu": return Color(red: 0.2, green: 0.5, blue: 0.98)
         case "rose": return Color(red: 0.93, green: 0.3, blue: 0.66)
+        case "or": return Color(red: 0.76, green: 0.53, blue: 0.14)
+        case "carbone": return Color(red: 0.45, green: 0.5, blue: 0.58)
+        case "aurore": return Color(red: 0.1, green: 0.62, blue: 0.58)
+        case "magma": return Color(red: 0.94, green: 0.25, blue: 0.06)
         default: return Color(red: 1, green: 0.42, blue: 0.21)
         }
     }
@@ -19,6 +23,10 @@ enum WTheme {
         case "rouge": return [Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.9, green: 0.16, blue: 0.2), Color(red: 0.6, green: 0.05, blue: 0.15)]
         case "bleu": return [Color(red: 0.4, green: 0.75, blue: 1), Color(red: 0.2, green: 0.45, blue: 0.95), Color(red: 0.2, green: 0.2, blue: 0.7)]
         case "rose": return [Color(red: 1, green: 0.45, blue: 0.7), Color(red: 0.85, green: 0.3, blue: 0.75), Color(red: 0.5, green: 0.27, blue: 0.9)]
+        case "or": return [Color(red: 1, green: 0.87, blue: 0.55), Color(red: 0.85, green: 0.62, blue: 0.2), Color(red: 0.55, green: 0.34, blue: 0.07)]
+        case "carbone": return [Color(red: 0.74, green: 0.78, blue: 0.84), Color(red: 0.42, green: 0.46, blue: 0.53), Color(red: 0.16, green: 0.18, blue: 0.22)]
+        case "aurore": return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9), Color(red: 0.36, green: 0.2, blue: 0.72)]
+        case "magma": return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07), Color(red: 0.5, green: 0.04, blue: 0.03)]
         default: return [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22), Color(red: 0.86, green: 0.12, blue: 0.24)]
         }
     }
@@ -27,6 +35,10 @@ enum WTheme {
         case "rouge": return Color(red: 0.32, green: 0.05, blue: 0.07)
         case "bleu": return Color(red: 0.05, green: 0.13, blue: 0.34)
         case "rose": return Color(red: 0.3, green: 0.08, blue: 0.26)
+        case "or": return Color(red: 0.38, green: 0.26, blue: 0.06)
+        case "carbone": return Color(red: 0.15, green: 0.17, blue: 0.2)
+        case "aurore": return Color(red: 0.04, green: 0.28, blue: 0.27)
+        case "magma": return Color(red: 0.36, green: 0.06, blue: 0.02)
         default: return Color(red: 0.3, green: 0.12, blue: 0.06)
         }
     }
