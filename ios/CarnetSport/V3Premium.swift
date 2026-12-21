@@ -276,11 +276,20 @@ struct V3PremiumThemes: View {
                 Color(red: 0.024, green: 0.02, blue: 0.027)
                 V3ThemeTexture(p: p)
                 RadialGradient(colors: [p.glow, .clear], center: UnitPoint(x: 0.5, y: 0), startRadius: 0, endRadius: 190)
-                VStack(alignment: .leading) {
-                    HStack { Text("Aujourd'hui").font(.subheadline.weight(.bold)); Spacer(); Circle().fill(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 20, height: 20) }
-                    Spacer()
-                    RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.1)).frame(height: 44)
-                    Capsule().fill(LinearGradient(colors: [p.gradient[0], p.gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(height: 30)
+                VStack(spacing: 10) {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 8) {
+                        Image(systemName: "dumbbell.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
+                            .background(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Pecs A").font(.system(size: 14, weight: .bold))
+                            Text("8 exercices").font(.system(size: 11)).foregroundStyle(p.soft)
+                        }.lineLimit(1)
+                        Spacer(minLength: 0)
+                    }.padding(10).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    Label("Commencer", systemImage: "play.fill").font(.system(size: 12, weight: .bold)).lineLimit(1)
+                        .frame(maxWidth: .infinity).frame(height: 32)
+                        .background(LinearGradient(colors: [p.gradient[0], p.gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
                 }.padding(14).foregroundStyle(.white)
             }
             .frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
