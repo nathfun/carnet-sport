@@ -8,29 +8,38 @@ enum WTheme {
     static var key: String { UserDefaults.standard.string(forKey: "palette") ?? "orange" }
     static var accent: Color {
         switch key {
-        case "rouge": return Color(red: 0.93, green: 0.22, blue: 0.25)
-        case "bleu": return Color(red: 0.2, green: 0.5, blue: 0.98)
-        case "rose": return Color(red: 0.93, green: 0.3, blue: 0.66)
-        default: return Color(red: 1, green: 0.42, blue: 0.21)
+        case "rouge": return Color(red: 0.88, green: 0.13, blue: 0.28)
+        case "bleu": return Color(red: 0.08, green: 0.58, blue: 0.55)
+        case "rose": return Color(red: 0.84, green: 0.28, blue: 0.7)
+        default: return Color(red: 0.94, green: 0.29, blue: 0.07)
         }
     }
     static var gradient: [Color] {
         switch key {
-        case "rouge": return [Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.9, green: 0.16, blue: 0.2), Color(red: 0.6, green: 0.05, blue: 0.15)]
-        case "bleu": return [Color(red: 0.4, green: 0.75, blue: 1), Color(red: 0.2, green: 0.45, blue: 0.95), Color(red: 0.2, green: 0.2, blue: 0.7)]
-        case "rose": return [Color(red: 1, green: 0.45, blue: 0.7), Color(red: 0.85, green: 0.3, blue: 0.75), Color(red: 0.5, green: 0.27, blue: 0.9)]
-        default: return [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22), Color(red: 0.86, green: 0.12, blue: 0.24)]
+        case "rouge": return [Color(red: 1, green: 0.47, blue: 0.5), Color(red: 0.84, green: 0.09, blue: 0.25), Color(red: 0.34, green: 0.01, blue: 0.2)]
+        case "bleu": return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9), Color(red: 0.36, green: 0.2, blue: 0.72)]
+        case "rose": return [Color(red: 1, green: 0.52, blue: 0.74), Color(red: 0.68, green: 0.27, blue: 0.88), Color(red: 0.22, green: 0.2, blue: 0.72)]
+        default: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07), Color(red: 0.5, green: 0.04, blue: 0.03)]
         }
     }
     static var glow: Color {
         switch key {
-        case "rouge": return Color(red: 0.32, green: 0.05, blue: 0.07)
-        case "bleu": return Color(red: 0.05, green: 0.13, blue: 0.34)
-        case "rose": return Color(red: 0.3, green: 0.08, blue: 0.26)
-        default: return Color(red: 0.3, green: 0.12, blue: 0.06)
+        case "rouge": return Color(red: 0.323, green: 0.025, blue: 0.102)
+        case "bleu": return Color(red: 0.034, green: 0.238, blue: 0.23)
+        case "rose": return Color(red: 0.306, green: 0.06, blue: 0.255)
+        default: return Color(red: 0.34, green: 0.076, blue: 0.025)
         }
     }
-    static var button: LinearGradient { LinearGradient(colors: [gradient[0], gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing) }
+    /// Plus foncé que le dégradé, pour que le texte blanc reste lisible.
+    static var buttonColors: [Color] {
+        switch key {
+        case "rouge": return [Color(red: 0.9, green: 0.16, blue: 0.28), Color(red: 0.58, green: 0.04, blue: 0.26)]
+        case "bleu": return [Color(red: 0.05, green: 0.54, blue: 0.51), Color(red: 0.2, green: 0.36, blue: 0.85)]
+        case "rose": return [Color(red: 0.86, green: 0.26, blue: 0.6), Color(red: 0.42, green: 0.26, blue: 0.86)]
+        default: return [Color(red: 0.95, green: 0.36, blue: 0.06), Color(red: 0.78, green: 0.12, blue: 0.05)]
+        }
+    }
+    static var button: LinearGradient { LinearGradient(colors: buttonColors, startPoint: .topLeading, endPoint: .bottomTrailing) }
     static let surface = Color.white.opacity(0.09)
 }
 

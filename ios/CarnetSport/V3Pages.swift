@@ -854,7 +854,7 @@ struct V3AppearancePage: View {
     @AppStorage("v3Light") private var light = false
     var body: some View {
         V3Page(title: "Apparence") {
-            V3Header("Couleur")
+            V3Header("Thème")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 ForEach(V3Palette.allCases) { p in
                     Button {
@@ -871,20 +871,37 @@ struct V3AppearancePage: View {
             }
             V3Header("Aperçu")
             preview
-            Text("La couleur s'applique partout : boutons, flamme, graphiques, fond, carte athlète et animation de lancement. L'écran de démarrage d'iOS, affiché une fraction de seconde, reste orange.")
+            Text("Le thème s'applique partout : boutons, flamme, graphiques, fond, carte athlète et animation de lancement. L'écran de démarrage d'iOS, affiché une fraction de seconde, reste orange.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
     }
+    /// Mini-écran du thème : son fond, une carte et un bouton.
     func swatch(_ p: V3Palette) -> some View {
         let on = accent == p.rawValue
-        return VStack(spacing: 10) {
-            Circle().fill(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 64, height: 64)
-                .overlay { if on { Image(systemName: "checkmark").font(.system(size: 24, weight: .heavy)).foregroundStyle(.white) } }
-                .shadow(color: p.accent.opacity(on ? 0.5 : 0), radius: 12, y: 4)
-            Text(p.name).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 16).v3Card(22)
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(on ? p.accent : .clear, lineWidth: 2))
+        return VStack(spacing: 8) {
+            ZStack {
+                Color(red: 0.024, green: 0.02, blue: 0.027)
+                V3ThemeTexture(p: p)
+                RadialGradient(colors: [p.glow, .clear], center: UnitPoint(x: 0.5, y: 0), startRadius: 0, endRadius: 190)
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text("Aujourd'hui").font(.subheadline.weight(.bold))
+                        Spacer()
+                        Circle().fill(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 20, height: 20)
+                    }
+                    Spacer()
+                    RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.1)).frame(height: 44)
+                    Capsule().fill(LinearGradient(colors: p.button, startPoint: .topLeading, endPoint: .bottomTrailing)).frame(height: 30)
+                }.padding(14).foregroundStyle(.white)
+            }
+            .frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(on ? p.accent : V3C.ink.opacity(0.1), lineWidth: on ? 2.5 : 1))
+            HStack {
+                Text(p.name).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
+                Spacer()
+                if on { Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(p.accent) }
+            }.padding(.horizontal, 6)
+        }.accessibilityElement(children: .ignore).accessibilityLabel(p.name).accessibilityAddTraits(on ? .isSelected : [])
     }
     func mode(_ v: Bool, _ t: String, _ icon: String) -> some View {
         let on = light == v

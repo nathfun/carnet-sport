@@ -6,26 +6,35 @@ import WidgetKit
 enum WColor {
     static func accent(_ k: String?) -> Color {
         switch k {
-        case "rouge": return Color(red: 0.93, green: 0.22, blue: 0.25)
-        case "bleu": return Color(red: 0.2, green: 0.5, blue: 0.98)
-        case "rose": return Color(red: 0.93, green: 0.3, blue: 0.66)
-        default: return Color(red: 1, green: 0.42, blue: 0.21)
+        case "rouge": return Color(red: 0.88, green: 0.13, blue: 0.28)
+        case "bleu": return Color(red: 0.08, green: 0.58, blue: 0.55)
+        case "rose": return Color(red: 0.84, green: 0.28, blue: 0.7)
+        default: return Color(red: 0.94, green: 0.29, blue: 0.07)
         }
     }
     static func gradient(_ k: String?) -> [Color] {
         switch k {
-        case "rouge": return [Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.9, green: 0.16, blue: 0.2)]
-        case "bleu": return [Color(red: 0.4, green: 0.75, blue: 1), Color(red: 0.2, green: 0.45, blue: 0.95)]
-        case "rose": return [Color(red: 1, green: 0.45, blue: 0.7), Color(red: 0.5, green: 0.27, blue: 0.9)]
-        default: return [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22)]
+        case "rouge": return [Color(red: 1, green: 0.47, blue: 0.5), Color(red: 0.84, green: 0.09, blue: 0.25)]
+        case "bleu": return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9)]
+        case "rose": return [Color(red: 1, green: 0.52, blue: 0.74), Color(red: 0.68, green: 0.27, blue: 0.88)]
+        default: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07)]
+        }
+    }
+    /// Deuxième couleur du fond, en bas.
+    static func low(_ k: String?) -> Color {
+        switch k {
+        case "rouge": return Color(red: 0.36, green: 0.02, blue: 0.2)
+        case "bleu": return Color(red: 0.2, green: 0.07, blue: 0.3)
+        case "rose": return Color(red: 0.08, green: 0.1, blue: 0.4)
+        default: return Color(red: 0.45, green: 0.08, blue: 0.02)
         }
     }
     static func glow(_ k: String?) -> Color {
         switch k {
-        case "rouge": return Color(red: 0.36, green: 0.06, blue: 0.08)
-        case "bleu": return Color(red: 0.06, green: 0.15, blue: 0.38)
-        case "rose": return Color(red: 0.34, green: 0.09, blue: 0.3)
-        default: return Color(red: 0.36, green: 0.14, blue: 0.07)
+        case "rouge": return Color(red: 0.38, green: 0.03, blue: 0.12)
+        case "bleu": return Color(red: 0.04, green: 0.28, blue: 0.27)
+        case "rose": return Color(red: 0.36, green: 0.07, blue: 0.3)
+        default: return Color(red: 0.4, green: 0.09, blue: 0.03)
         }
     }
 }
@@ -35,6 +44,7 @@ private struct BG: View {
     var body: some View {
         ZStack {
             Color(red: 0.05, green: 0.045, blue: 0.06)
+            LinearGradient(colors: [.clear, WColor.low(palette).opacity(0.7)], startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [WColor.glow(palette), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
         }
     }
