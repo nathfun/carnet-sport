@@ -6,7 +6,7 @@ import WidgetKit
 enum WColor {
     static func accent(_ k: String?) -> Color {
         switch k {
-        case "rouge": return Color(red: 0.88, green: 0.13, blue: 0.28)
+        case "rouge": return Color(red: 0.84, green: 0.07, blue: 0.1)
         case "bleu": return Color(red: 0.08, green: 0.58, blue: 0.55)
         case "rose": return Color(red: 0.84, green: 0.28, blue: 0.7)
         default: return Color(red: 0.94, green: 0.29, blue: 0.07)
@@ -14,7 +14,7 @@ enum WColor {
     }
     static func gradient(_ k: String?) -> [Color] {
         switch k {
-        case "rouge": return [Color(red: 1, green: 0.47, blue: 0.5), Color(red: 0.84, green: 0.09, blue: 0.25)]
+        case "rouge": return [Color(red: 0.95, green: 0.25, blue: 0.22), Color(red: 0.78, green: 0.05, blue: 0.08)]
         case "bleu": return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9)]
         case "rose": return [Color(red: 1, green: 0.52, blue: 0.74), Color(red: 0.68, green: 0.27, blue: 0.88)]
         default: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07)]
@@ -23,7 +23,7 @@ enum WColor {
     /// Deuxième couleur du fond, en bas.
     static func low(_ k: String?) -> Color {
         switch k {
-        case "rouge": return Color(red: 0.36, green: 0.02, blue: 0.2)
+        case "rouge": return Color(red: 0.26, green: 0.01, blue: 0.03)
         case "bleu": return Color(red: 0.2, green: 0.07, blue: 0.3)
         case "rose": return Color(red: 0.08, green: 0.1, blue: 0.4)
         default: return Color(red: 0.45, green: 0.08, blue: 0.02)
@@ -31,7 +31,7 @@ enum WColor {
     }
     static func glow(_ k: String?) -> Color {
         switch k {
-        case "rouge": return Color(red: 0.38, green: 0.03, blue: 0.12)
+        case "rouge": return Color(red: 0.34, green: 0.025, blue: 0.04)
         case "bleu": return Color(red: 0.04, green: 0.28, blue: 0.27)
         case "rose": return Color(red: 0.36, green: 0.07, blue: 0.3)
         default: return Color(red: 0.4, green: 0.09, blue: 0.03)

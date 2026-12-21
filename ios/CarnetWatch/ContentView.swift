@@ -8,7 +8,7 @@ enum WTheme {
     static var key: String { UserDefaults.standard.string(forKey: "palette") ?? "orange" }
     static var accent: Color {
         switch key {
-        case "rouge": return Color(red: 0.88, green: 0.13, blue: 0.28)
+        case "rouge": return Color(red: 0.84, green: 0.07, blue: 0.1)
         case "bleu": return Color(red: 0.08, green: 0.58, blue: 0.55)
         case "rose": return Color(red: 0.84, green: 0.28, blue: 0.7)
         default: return Color(red: 0.94, green: 0.29, blue: 0.07)
@@ -16,7 +16,7 @@ enum WTheme {
     }
     static var gradient: [Color] {
         switch key {
-        case "rouge": return [Color(red: 1, green: 0.47, blue: 0.5), Color(red: 0.84, green: 0.09, blue: 0.25), Color(red: 0.34, green: 0.01, blue: 0.2)]
+        case "rouge": return [Color(red: 0.95, green: 0.25, blue: 0.22), Color(red: 0.78, green: 0.05, blue: 0.08), Color(red: 0.27, green: 0.01, blue: 0.03)]
         case "bleu": return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9), Color(red: 0.36, green: 0.2, blue: 0.72)]
         case "rose": return [Color(red: 1, green: 0.52, blue: 0.74), Color(red: 0.68, green: 0.27, blue: 0.88), Color(red: 0.22, green: 0.2, blue: 0.72)]
         default: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07), Color(red: 0.5, green: 0.04, blue: 0.03)]
@@ -24,7 +24,7 @@ enum WTheme {
     }
     static var glow: Color {
         switch key {
-        case "rouge": return Color(red: 0.323, green: 0.025, blue: 0.102)
+        case "rouge": return Color(red: 0.29, green: 0.02, blue: 0.034)
         case "bleu": return Color(red: 0.034, green: 0.238, blue: 0.23)
         case "rose": return Color(red: 0.306, green: 0.06, blue: 0.255)
         default: return Color(red: 0.34, green: 0.076, blue: 0.025)
@@ -33,7 +33,7 @@ enum WTheme {
     /// Plus foncé que le dégradé, pour que le texte blanc reste lisible.
     static var buttonColors: [Color] {
         switch key {
-        case "rouge": return [Color(red: 0.9, green: 0.16, blue: 0.28), Color(red: 0.58, green: 0.04, blue: 0.26)]
+        case "rouge": return [Color(red: 0.86, green: 0.1, blue: 0.11), Color(red: 0.56, green: 0.02, blue: 0.05)]
         case "bleu": return [Color(red: 0.05, green: 0.54, blue: 0.51), Color(red: 0.2, green: 0.36, blue: 0.85)]
         case "rose": return [Color(red: 0.86, green: 0.26, blue: 0.6), Color(red: 0.42, green: 0.26, blue: 0.86)]
         default: return [Color(red: 0.95, green: 0.36, blue: 0.06), Color(red: 0.78, green: 0.12, blue: 0.05)]
