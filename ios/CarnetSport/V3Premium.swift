@@ -271,36 +271,34 @@ struct V3PremiumThemes: View {
     }
     func tile(_ p: V3Palette) -> some View {
         let on = current == p.rawValue
-        return VStack(spacing: 8) {
-            ZStack {
-                Color(red: 0.024, green: 0.02, blue: 0.027)
-                V3ThemeTexture(p: p)
-                RadialGradient(colors: [p.glow, .clear], center: UnitPoint(x: 0.5, y: 0), startRadius: 0, endRadius: 190)
-                VStack(spacing: 10) {
+        return ZStack {
+            Color(red: 0.024, green: 0.02, blue: 0.027)
+            V3ThemeTexture(p: p)
+            RadialGradient(colors: [p.glow, .clear], center: UnitPoint(x: 0.5, y: 0), startRadius: 0, endRadius: 190)
+            VStack(spacing: 10) {
+                HStack {
+                    Text(p.name).font(.system(size: 19, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.white, p.accent) }
+                    else if !pro.unlocked { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(.white.opacity(0.7)) }
+                }.frame(height: 24)
+                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    Image(systemName: "dumbbell.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
+                        .background(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Pecs A").font(.system(size: 14, weight: .bold))
+                        Text("8 exercices").font(.system(size: 11)).foregroundStyle(p.soft)
+                    }.lineLimit(1)
                     Spacer(minLength: 0)
-                    HStack(spacing: 8) {
-                        Image(systemName: "dumbbell.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
-                            .background(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Pecs A").font(.system(size: 14, weight: .bold))
-                            Text("8 exercices").font(.system(size: 11)).foregroundStyle(p.soft)
-                        }.lineLimit(1)
-                        Spacer(minLength: 0)
-                    }.padding(10).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    Label("Commencer", systemImage: "play.fill").font(.system(size: 12, weight: .bold)).lineLimit(1)
-                        .frame(maxWidth: .infinity).frame(height: 32)
-                        .background(LinearGradient(colors: [p.gradient[0], p.gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
-                }.padding(14).foregroundStyle(.white)
-            }
-            .frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(on ? p.accent : V3C.ink.opacity(0.1), lineWidth: on ? 2.5 : 1))
-            HStack {
-                Text(p.name).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
-                Spacer()
-                if on { Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(p.accent) }
-                else if !pro.unlocked { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(.secondary) }
-            }.padding(.horizontal, 6)
+                }.padding(10).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                Label("Commencer", systemImage: "play.fill").font(.system(size: 12, weight: .bold)).lineLimit(1)
+                    .frame(maxWidth: .infinity).frame(height: 32)
+                    .background(LinearGradient(colors: [p.gradient[0], p.gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
+            }.padding(14).foregroundStyle(.white)
         }
+        .frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(on ? p.accent : V3C.ink.opacity(0.1), lineWidth: on ? 2.5 : 1))
     }
 }
 
