@@ -123,7 +123,7 @@ struct V3DataSection: View {
         }
         if !err.isEmpty { Text(err).font(.footnote).foregroundStyle(.red).padding(.horizontal, 16) }
         NavigationLink(value: V3Route.legal) {
-            HStack { Image(systemName: "hand.raised").foregroundStyle(V3C.accentSoft).frame(width: 28); Text("Confidentialité et mentions légales").foregroundStyle(V3C.ink); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            HStack { Image(systemName: "hand.raised").foregroundStyle(V3C.accentSoft).frame(width: 28); Text("Confidentialité et conditions").foregroundStyle(V3C.ink); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
                 .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
         }.buttonStyle(V3PressStyle()).v3Card()
         Text("La suppression efface définitivement ton compte, tes séances, tes photos, tes amis et tes commentaires du serveur.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)

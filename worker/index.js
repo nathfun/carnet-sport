@@ -2,6 +2,7 @@
 // Clés KV : u:<pseudo> (compte), s:<jeton> (session), st:<pseudo> (données), m:<pseudo>:<uid> (photos/GIF),
 // strava:<pseudo> + sa:<athlète> (Strava), inv:<code> (invitations). Anciennes clés (state, m:<uid>, strava)
 // conservées telles quelles : c'est la copie de secours d'avant les comptes.
+import { LEGAL } from './legal.js';
 const ORIGINS = ['https://nathfun.github.io', 'http://localhost:8765'];
 const APP_URL = 'https://nathfun.github.io/carnet-sport/';
 const RUN = ['Run', 'TrailRun', 'VirtualRun'], BIKE = ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'];
@@ -16,7 +17,7 @@ const cors = req => {
     'Access-Control-Max-Age': '86400', 'Vary': 'Origin',
   };
 };
-const json = (req, body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+const json = (req, body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 /* ---------- Strava ---------- */
 const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -75,7 +76,7 @@ async function ensureWebhook(env, origin) {
   return r.ok;
 }
 async function actDetail(env, u, id) {
-  const ck = 'act2:' + id, hit = await env.KV.get(ck, 'json'); if (hit) return hit;
+  const ck = 'act2:' + u + ':' + id, hit = await env.KV.get(ck, 'json'); if (hit) return hit;
   const tok = await stravaToken(env, u); if (!tok) return null;
   const H = { headers: { Authorization: 'Bearer ' + tok } };
   const [ar, sr] = await Promise.all([fetch('https://www.strava.com/api/v3/activities/' + id, H), fetch(`https://www.strava.com/api/v3/activities/${id}/streams?keys=time,distance,latlng,altitude,heartrate,velocity_smooth,moving,cadence,watts&key_by_type=true`, H)]);
@@ -108,7 +109,7 @@ async function actDetail(env, u, id) {
   await env.KV.put(ck, JSON.stringify(out), { expirationTtl: 60 * 86400 });
   return out;
 }
-const resetForm = (t, err) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nouveau mot de passe</title><body style="font:17px -apple-system,system-ui,sans-serif;background:#0e0c12;color:#f2f0f5;max-width:420px;margin:0 auto;padding:40px 22px"><h1 style="font-size:26px">Nouveau mot de passe</h1>${err ? `<p style="color:#ff6b6b">${err}</p>` : ''}<form method="post" action="/auth/reset"><input type="hidden" name="t" value="${t}"><p><input name="pass" type="password" minlength="6" required placeholder="Nouveau mot de passe (6 caractères min.)" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:0"></p><p><input name="pass2" type="password" minlength="6" required placeholder="Confirme le mot de passe" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:0"></p><button style="width:100%;font-size:17px;font-weight:600;padding:15px;border:0;border-radius:26px;background:#ff6b35;color:#fff">Enregistrer</button></form></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+const resetForm = (t, err) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nouveau mot de passe</title><body style="font:17px -apple-system,system-ui,sans-serif;background:#0e0c12;color:#f2f0f5;max-width:420px;margin:0 auto;padding:40px 22px"><h1 style="font-size:26px">Nouveau mot de passe</h1>${err ? `<p style="color:#ff6b6b">${err}</p>` : ''}<form method="post" action="/auth/reset"><input type="hidden" name="t" value="${t}"><p><input name="pass" type="password" minlength="8" required placeholder="Nouveau mot de passe (8 caractères min.)" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:0"></p><p><input name="pass2" type="password" minlength="8" required placeholder="Confirme le mot de passe" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:0"></p><button style="width:100%;font-size:17px;font-weight:600;padding:15px;border:0;border-radius:26px;background:#ff6b35;color:#fff">Enregistrer</button></form></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 const page = (title, msg) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:17px system-ui;padding:40px 24px;text-align:center;background:#111;color:#fff"><h1 style="font-size:26px">${title}</h1><p>${msg}</p><p><a style="display:inline-block;margin-top:16px;padding:14px 22px;background:#fc4c02;color:#fff;border-radius:12px;text-decoration:none;font-weight:700" href="${APP_URL}">Retour à l'app</a></p></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 
 const same = (a, b) => {
@@ -116,6 +117,13 @@ const same = (a, b) => {
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 };
+
+/* Compteur anti-abus : vrai si la limite est dépassée. */
+async function limited(env, key, max, ttl) { const k = 'lim:' + key, n = +(await env.KV.get(k)) || 0; if (n >= max) return true; await env.KV.put(k, String(n + 1), { expirationTtl: ttl }); return false; }
+/* Filtre de base des propos haineux (demandé par Apple pour les apps avec du contenu publié). */
+const BAD = /(^|[^a-z])(putes?|salopes?|encules?|fdp|fils de pute|nique ta mere|ntm|pedes?|tapettes?|negres?|negros?|bougnoules?|bicots?|youpins?|gouines?|nazis?|heil hitler|suicide[ -]toi|niggers?|niggas?|faggots?|kys|kill yourself|whores?)(?![a-z])/;
+const bad = t => BAD.test(String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+const MINPW = 8;
 
 /* ---------- comptes ---------- */
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -137,17 +145,30 @@ async function newSession(env, u) {
 async function delPrefix(env, prefix) { let cursor; do { const r = await env.KV.list({ prefix, cursor }); await Promise.all(r.keys.map(k => env.KV.delete(k.name))); cursor = r.list_complete ? null : r.cursor; } while (cursor); }
 /* Suppression complète d'un compte (RGPD, et exigé par Apple). */
 async function deleteAccount(env, u) {
-  const F = await getF(env, u);
-  for (const o of new Set([...F.friends, ...F.in, ...F.out, ...F.following, ...F.followers])) {
-    const G = await getF(env, o); for (const k of ['friends', 'in', 'out', 'following', 'followers']) G[k] = without(G[k], u); await putF(env, o, G);
+  const F = await getF(env, u), rx = new Set((await env.KV.get('rx:' + u, 'json')) || []);
+  const near = new Set([...F.friends, ...F.in, ...F.out, ...F.following, ...F.followers, ...F.blocked, ...F.blockedBy]);
+  for (const o of near) {
+    const G = await getF(env, o); for (const k of LINKS) G[k] = without(G[k], u); await putF(env, o, G);
   }
+  /* Mes réactions et commentaires chez les autres (index rx:, plus un passage sur les amis pour les plus anciens). */
+  for (const o of [...F.friends, ...F.following]) { const r = await env.KV.list({ prefix: 'r:' + o + ':' }); for (const k of r.keys) rx.add(k.name); }
+  for (const k of rx) {
+    near.add(k.split(':')[1]);
+    const r = await env.KV.get(k, 'json'); if (!r) continue;
+    const l = without(r.likes, u), c = (r.comments || []).filter(x => x.u !== u);
+    if (l.length !== r.likes.length || c.length !== r.comments.length) await env.KV.put(k, JSON.stringify({ ...r, likes: l, comments: c }));
+  }
+  for (const o of near) { const L = await env.KV.get('n:' + o, 'json'); if (L && L.some(x => x.from === u)) await env.KV.put('n:' + o, JSON.stringify(L.filter(x => x.from !== u))); }
+  for (const k of (await env.KV.list({ prefix: 'rep:' })).keys) { const r = await env.KV.get(k.name, 'json'); if (r && (r.u === u || r.by === u)) await env.KV.delete(k.name); }
   const pv = await getPriv(env, u); await gymIndex(env, u, pv.gym, null);
-  const sv = await env.KV.get(svKey(u), 'json'); if (sv && sv.athlete_id) await env.KV.delete('sa:' + sv.athlete_id);
+  const sv = await env.KV.get(svKey(u), 'json');
+  if (sv) { const tk = await stravaToken(env, u).catch(() => null); if (tk) await fetch('https://www.strava.com/oauth/deauthorize', { method: 'POST', headers: { Authorization: 'Bearer ' + tk } }).catch(() => { }); }
+  if (sv && sv.athlete_id) await env.KV.delete('sa:' + sv.athlete_id);
   for (const t of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + t);
-  let cursor; do { const r = await env.KV.list({ prefix: 's:', cursor }); for (const k of r.keys) { const s = await env.KV.get(k.name, 'json'); if (s && s.u === u) await env.KV.delete(k.name); } cursor = r.list_complete ? null : r.cursor; } while (cursor);
-  await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':');
+  await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':');
   const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub); if (ux && ux.email) await env.KV.delete('em:' + ux.email);
-  await Promise.all(['u:', 'st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'stravastate:', 'go:'].map(k => env.KV.delete(k + u)));
+  await Promise.all(['u:', 'st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'rx:'].map(k => env.KV.delete(k + u)));
+  names.delete(u);
 }
 async function createUser(env, { u, name, pass, admin = false, email = '', needEmail = false }) {
   email = normEmail(email);
@@ -155,7 +176,8 @@ async function createUser(env, { u, name, pass, admin = false, email = '', needE
   if (email && await env.KV.get('em:' + email)) return { error: 'Un compte existe déjà avec cette adresse e-mail.' };
   u = String(u || '').trim().toLowerCase(); name = String(name || '').trim().slice(0, 40) || u;
   if (!UNAME.test(u)) return { error: 'Pseudo : 3 à 20 caractères (lettres, chiffres, point, tiret).' };
-  if (String(pass || '').length < 6) return { error: 'Mot de passe : 6 caractères minimum.' };
+  if (bad(u.replace(/[._-]/g, ' ')) || bad(name)) return { error: 'Ce nom n\'est pas autorisé.' };
+  if (String(pass || '').length < MINPW) return { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' };
   if (await getUser(env, u)) return { error: 'Ce pseudo est déjà pris.' };
   const salt = rnd(16), user = { u, name, salt, hash: await hashPw(pass, salt), admin, created: Date.now(), ...(email ? { email } : {}) };
   await env.KV.put('u:' + u, JSON.stringify(user));
@@ -165,9 +187,9 @@ async function createUser(env, { u, name, pass, admin = false, email = '', needE
 async function whoAmI(env, req) {
   const key = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (!key) return null;
-  if (env.SYNC_KEY && env.SYNC_KEY.length >= 16 && same(key, env.SYNC_KEY)) { const a = await env.KV.get('meta:admin'); return a || LEG; }
+  if (env.SYNC_KEY && env.SYNC_KEY.length >= 16 && same(key, env.SYNC_KEY)) { const a = await env.KV.get('meta:admin'); return { u: a || LEG, t: Infinity }; }
   if (!/^[0-9a-f]{64}$/.test(key)) return null;
-  const s = await env.KV.get('s:' + key, 'json'); return s ? s.u : null;
+  const s = await env.KV.get('s:' + key, 'json'); return s ? { u: s.u, t: s.t || 0, key } : null;
 }
 async function copyLegacy(env, u) {
   const st = await env.KV.get('state'); if (st) await env.KV.put(stKey(u), st);
@@ -185,13 +207,17 @@ async function listMedia(env, u) {
 /* ---------- amis, profil public, fil ---------- */
 const PRIV0 = { vis: 'friends', share: { gym: true, run: true, bike: true, loads: true, prs: true, rank: true }, bio: '' };
 const getPriv = async (env, u) => { const p = await env.KV.get('p:' + u, 'json'); return { ...PRIV0, ...(p || {}), share: { ...PRIV0.share, ...((p || {}).share || {}) } }; };
-const getF = async (env, u) => ({ friends: [], in: [], out: [], following: [], followers: [], ...((await env.KV.get('f:' + u, 'json')) || {}) });
+const LINKS = ['friends', 'in', 'out', 'following', 'followers', 'blocked', 'blockedBy'];
+const getF = async (env, u) => ({ friends: [], in: [], out: [], following: [], followers: [], blocked: [], blockedBy: [], ...((await env.KV.get('f:' + u, 'json')) || {}) });
 const putF = (env, u, f) => env.KV.put('f:' + u, JSON.stringify(f));
 const without = (a, x) => (a || []).filter(y => y !== x);
+/* Blocage dans un sens ou dans l'autre : les deux personnes ne se voient plus. */
+const cut = (F, o) => F.blocked.includes(o) || F.blockedBy.includes(o);
 async function canSee(env, viewer, owner, priv) {
   if (viewer === owner) return true; priv = priv || await getPriv(env, owner);
-  if (priv.vis === 'public') return true; if (priv.vis !== 'friends') return false;
-  return (await getF(env, owner)).friends.includes(viewer);
+  if (priv.banned || priv.vis === 'private') return false;
+  const F = await getF(env, owner); if (cut(F, viewer)) return false;
+  return priv.vis === 'public' || F.friends.includes(viewer);
 }
 /* Salle : chaîne + club, et index « g:<clé> » des membres de chaque club. */
 const slug = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
@@ -201,7 +227,7 @@ async function gymIndex(env, u, oldG, newG) {
   if (a) { const L = without((await env.KV.get(a, 'json')) || [], u); if (L.length) await env.KV.put(a, JSON.stringify(L)); else await env.KV.delete(a); }
   if (b) { const L = (await env.KV.get(b, 'json')) || []; if (!L.includes(u)) { L.push(u); await env.KV.put(b, JSON.stringify(L.slice(-2000))); } }
 }
-const relOf = (F, o) => F.friends.includes(o) ? 'friend' : F.out.includes(o) ? 'out' : F.in.includes(o) ? 'in' : F.following.includes(o) ? 'following' : 'none';
+const relOf = (F, o) => F.blocked.includes(o) ? 'blocked' : F.friends.includes(o) ? 'friend' : F.out.includes(o) ? 'out' : F.in.includes(o) ? 'in' : F.following.includes(o) ? 'following' : 'none';
 const kindOf = l => l.kind === 'run' ? 'run' : l.kind === 'bike' ? 'bike' : 'gym';
 function summary(l, sh) {
   const k = kindOf(l); if (l.hide || !sh[k]) return null;
@@ -219,6 +245,8 @@ async function actsOf(env, owner, n = 30) {
   const out = []; for (const l of log) { const s = summary(l, priv.share); if (s) out.push(s); if (out.length >= n) break; }
   return out;
 }
+/* Retient où j'ai réagi, pour pouvoir tout effacer avec le compte. */
+async function mark(env, u, k) { const L = (await env.KV.get('rx:' + u, 'json')) || []; if (!L.includes(k)) { L.push(k); await env.KV.put('rx:' + u, JSON.stringify(L.slice(-3000))); } }
 const names = new Map();
 async function nameOf(env, u) { if (names.has(u)) return names.get(u); const x = await getUser(env, u); const n = x ? x.name : u; names.set(u, n); return n; }
 async function notify(env, to, n) { if (!to || to === n.from) return; const L = (await env.KV.get('n:' + to, 'json')) || []; L.unshift({ ...n, t: Date.now() }); await env.KV.put('n:' + to, JSON.stringify(L.slice(0, 60))); }
@@ -264,6 +292,8 @@ export default {
     const url = new URL(req.url), p = url.pathname.replace(/\/+$/, '') || '/';
     if (p === '/') return json(req, { ok: true, app: 'carnet-sport-sync', strava: !!env.STRAVA_CLIENT_ID });
 
+    if ((p === '/confidentialite' || p === '/conditions') && req.method === 'GET') return new Response(LEGAL[p.slice(1)], { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
+
     // ---- Strava : routes publiques (appelées par Strava, pas par l'app) ----
     if (p === '/strava/webhook' && req.method === 'GET') {
       if (url.searchParams.get('hub.verify_token') !== await verifyToken(env)) return new Response('refusé', { status: 403 });
@@ -275,10 +305,17 @@ export default {
       if (ev && !wu) { const t = await env.KV.get('strava', 'json'); if (t && String(t.athlete_id) === String(ev.owner_id) && !(await env.KV.get('meta:admin'))) wu = LEG; }
       if (ev && wu) {
         if (ev.object_type === 'activity') ctx.waitUntil((async () => {
-          if (ev.aspect_type === 'delete') return addToState(env, wu, [], ['strava_' + ev.object_id]);
+          if (ev.aspect_type === 'delete') { /* n'importe qui peut appeler cette adresse : on ne supprime que si Strava confirme */
+            const tk = await stravaToken(env, wu); if (!tk) return;
+            const c = await fetch('https://www.strava.com/api/v3/activities/' + encodeURIComponent(String(ev.object_id)), { headers: { Authorization: 'Bearer ' + tk } });
+            return c.status === 404 ? addToState(env, wu, [], ['strava_' + ev.object_id]) : 0;
+          }
           const a = await fetchActivity(env, wu, ev.object_id); if (a) await addToState(env, wu, [toEntry(a)]);
         })());
-        if (ev.object_type === 'athlete' && ev.updates && String(ev.updates.authorized) === 'false') ctx.waitUntil(Promise.all([env.KV.delete(svKey(wu)), env.KV.delete('sa:' + ev.owner_id)]));
+        if (ev.object_type === 'athlete' && ev.updates && String(ev.updates.authorized) === 'false') ctx.waitUntil((async () => {
+          const tk = await stravaToken(env, wu); if (tk && (await fetch('https://www.strava.com/api/v3/athlete', { headers: { Authorization: 'Bearer ' + tk } })).status !== 401) return;
+          await Promise.all([env.KV.delete(svKey(wu)), env.KV.delete('sa:' + ev.owner_id)]);
+        })());
       }
       return new Response('ok');
     }
@@ -345,19 +382,21 @@ export default {
       if (!u || !(await getUser(env, u))) {
         const baseU = (String(info.email || '').split('@')[0] || 'athlete').toLowerCase().replace(/[^a-z0-9_.-]/g, '').replace(/^[^a-z0-9]+/, '').slice(0, 14).padEnd(3, '0');
         let cand = baseU, k = 1; while (await getUser(env, cand)) cand = (baseU.slice(0, 14) + (++k)).slice(0, 20);
-        const r = await createUser(env, { u: cand, name: String(info.given_name || info.name || cand).slice(0, 40), pass: rnd(24) });
+        const r = await createUser(env, { u: cand, name: bad(info.given_name || info.name) ? cand : String(info.given_name || info.name || cand).slice(0, 40), pass: rnd(24) });
         if (r.error) return back({ error: r.error });
         const usr = { ...r.user, google: { sub: info.sub, email: info.email || '' } };
         if (!(await env.KV.get('meta:admin')) && env.DEV === '1') { usr.admin = true; await env.KV.put('meta:admin', usr.u); }
-        const ge = normEmail(info.email); if (ge && !(await env.KV.get('em:' + ge))) { usr.email = ge; await env.KV.put('em:' + ge, usr.u); }
+        const ge = info.email_verified ? normEmail(info.email) : ''; if (ge && !(await env.KV.get('em:' + ge))) { usr.email = ge; await env.KV.put('em:' + ge, usr.u); }
         await env.KV.put('u:' + usr.u, JSON.stringify(usr)); await env.KV.put('gg:' + info.sub, usr.u); u = usr.u; isNew = true;
       }
       return back({ token: await newSession(env, u), u, new: isNew ? '1' : '0' });
     }
     if (p === '/auth/login' && req.method === 'POST') {
-      const u = String(body.u || '').trim().toLowerCase(), rk = 'rl:' + u.slice(0, 30), tries = +(await env.KV.get(rk)) || 0;
-      if (tries >= 8) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
+      const u = String(body.u || '').trim().toLowerCase().slice(0, 260), ip = req.headers.get('CF-Connecting-IP') || 'x';
       const uid = u.includes('@') ? await env.KV.get('em:' + u) : u;
+      /* par compte ET réseau (on ne bloque pas facilement le compte d'un autre), plus un plafond par réseau et par compte */
+      const rk = 'rl:' + String(uid || u).slice(0, 30) + ':' + ip, tries = +(await env.KV.get(rk)) || 0;
+      if (tries >= 8 || await limited(env, 'ip:' + ip, 60, 900) || await limited(env, 'acc:' + String(uid || u).slice(0, 30), 100, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
       const user = uid && UNAME.test(uid) ? await getUser(env, uid) : null;
       if (!user || !same(await hashPw(String(body.pass || ''), user.salt), user.hash)) { await env.KV.put(rk, String(tries + 1), { expirationTtl: 900 }); return json(req, { error: 'Identifiants incorrects.' }, 401); }
       return json(req, { token: await newSession(env, user.u), user: pub(user) });
@@ -365,6 +404,7 @@ export default {
     /* Mot de passe oublié : lien par e-mail, valable 1 heure. La réponse est la même que le compte existe ou non. */
     if (p === '/auth/forgot' && req.method === 'POST') {
       const email = normEmail(body.email); if (!EMAIL.test(email)) return json(req, { error: 'Adresse e-mail invalide.' }, 400);
+      if (await limited(env, 'fg:' + (req.headers.get('CF-Connecting-IP') || 'x'), 10, 3600)) return json(req, { ok: true });
       const rk = 'rf:' + email, n = +(await env.KV.get(rk)) || 0; if (n >= 3) return json(req, { ok: true });
       await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
       const u = await env.KV.get('em:' + email), user = u ? await getUser(env, u) : null;
@@ -383,9 +423,9 @@ export default {
       if (!u) return page('Lien expiré', 'Ce lien n\'est plus valable. Redemande un e-mail depuis l\'app : « Mot de passe oublié ? ».');
       if (form) {
         const pw = String(form.get('pass') || ''), pw2 = String(form.get('pass2') || '');
-        if (pw.length < 6 || pw !== pw2) return resetForm(t, pw.length < 6 ? '6 caractères minimum.' : 'Les deux mots de passe ne sont pas identiques.');
+        if (pw.length < MINPW || pw !== pw2) return resetForm(t, pw.length < MINPW ? MINPW + ' caractères minimum.' : 'Les deux mots de passe ne sont pas identiques.');
         const user = await getUser(env, u); if (!user) return page('Compte introuvable', 'Ce compte n\'existe plus.');
-        user.salt = rnd(16); user.hash = await hashPw(pw, user.salt); await env.KV.put('u:' + u, JSON.stringify(user)); await env.KV.delete('pr:' + t);
+        user.salt = rnd(16); user.hash = await hashPw(pw, user.salt); user.pwAt = Date.now(); await env.KV.put('u:' + u, JSON.stringify(user)); await env.KV.delete('pr:' + t);
         for (const s of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + s);
         await env.KV.delete('ss:' + u);
         return page('Mot de passe changé ✓', 'Tu peux revenir dans l\'app et te connecter avec ton nouveau mot de passe.');
@@ -395,15 +435,20 @@ export default {
     const im = p.match(/^\/invite\/([a-z0-9]{6,20})$/);
     if (im && req.method === 'GET') { const inv = await env.KV.get('inv:' + im[1], 'json'); return inv && inv.uses > 0 ? json(req, { ok: true, by: inv.byName }) : json(req, { ok: false }, 404); }
 
-    const me = await whoAmI(env, req);
-    if (!me) return json(req, { error: 'connexion requise' }, 401);
+    const who = await whoAmI(env, req);
+    if (!who) return json(req, { error: 'connexion requise' }, 401);
+    const me = who.u;
     const user = me === LEG ? { u: LEG, name: 'Nathan', admin: true } : await getUser(env, me);
     if (!user) return json(req, { error: 'compte introuvable' }, 401);
+    /* Session ouverte avant la création du compte (pseudo réutilisé) ou avant un changement de mot de passe : refusée. */
+    if (who.t < Math.max(user.pwAt || 0, user.created || 0)) return json(req, { error: 'Session expirée, reconnecte-toi.' }, 401);
 
     // ---- mon compte ----
     if (p === '/me' && req.method === 'GET') return json(req, pub(user));
     if (p === '/me' && req.method === 'POST') {
       if (me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);
+      if (body.name && bad(body.name)) return json(req, { error: 'Ce nom n\'est pas autorisé.' }, 400);
+      names.delete(me);
       if (body.name) user.name = String(body.name).trim().slice(0, 40) || user.name;
       if (typeof body.email === 'string') {
         const e = normEmail(body.email); if (!EMAIL.test(e)) return json(req, { error: 'Adresse e-mail invalide.' }, 400);
@@ -411,7 +456,9 @@ export default {
           if (user.email) await env.KV.delete('em:' + user.email); await env.KV.put('em:' + e, me); user.email = e; }
       }
       if (Array.isArray(body.sports)) user.sports = body.sports.filter(x => ['gym', 'run', 'bike'].includes(x));
-      if (body.pass) { if (!same(await hashPw(String(body.old || ''), user.salt), user.hash)) return json(req, { error: 'Ancien mot de passe incorrect.' }, 403); if (String(body.pass).length < 6) return json(req, { error: 'Mot de passe : 6 caractères minimum.' }, 400); user.salt = rnd(16); user.hash = await hashPw(String(body.pass), user.salt); }
+      if (body.pass) { if (!same(await hashPw(String(body.old || ''), user.salt), user.hash)) return json(req, { error: 'Ancien mot de passe incorrect.' }, 403); if (String(body.pass).length < MINPW) return json(req, { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' }, 400); user.salt = rnd(16); user.hash = await hashPw(String(body.pass), user.salt);
+        user.pwAt = Date.now(); /* déconnecte les autres appareils, garde celui-ci */
+        if (who.key) await env.KV.put('s:' + who.key, JSON.stringify({ u: me, t: user.pwAt }), { expirationTtl: 90 * 86400 }); }
       await env.KV.put('u:' + me, JSON.stringify(user)); return json(req, pub(user));
     }
     if (p === '/me/export' && req.method === 'GET') {
@@ -419,6 +466,7 @@ export default {
       return json(req, { format: 'antares-export-1', exported: new Date().toISOString(),
         account: { ...pub(user), created: user.created || null, google: user.google ? { email: user.google.email } : null },
         privacy: await getPriv(env, me), friends: F, notifications: (await env.KV.get('n:' + me, 'json')) || [],
+        comments: (await Promise.all(((await env.KV.get('rx:' + me, 'json')) || []).slice(-400).map(async k => { const r = await env.KV.get(k, 'json'); return r ? r.comments.filter(c => c.u === me).map(c => ({ on: k.slice(2), t: c.t, txt: c.txt })) : []; }))).flat(),
         strava: !!(await env.KV.get(svKey(me))), media: media.map(m => ({ id: m.uid, ...m })), data: st ? (st.data || st) : null });
     }
     if (p === '/me/delete' && req.method === 'POST') {
@@ -427,6 +475,7 @@ export default {
       if (user.admin) return json(req, { error: 'Le compte administrateur ne peut pas être supprimé depuis l\'app.' }, 403);
       await deleteAccount(env, me); return json(req, { ok: true });
     }
+    if (p.startsWith('/social/') && (await getPriv(env, me)).banned) return json(req, { error: 'Ton accès au social a été suspendu pour non-respect des règles. Tes séances restent accessibles.' }, 403);
     if (p === '/social/avatar' && req.method === 'POST') {
       if (body.img === null) { await env.KV.delete('av:' + me); return json(req, { ok: true }); }
       const img = String(body.img || ''); if (!/^[A-Za-z0-9+/=]{100,120000}$/.test(img)) return json(req, { error: 'Image trop lourde.' }, 400);
@@ -434,10 +483,11 @@ export default {
     }
     { const am = p.match(/^\/social\/avatar\/([a-z0-9_.-]{3,20})$/);
       if (am && req.method === 'GET') { const o = am[1], pv = await getPriv(env, o), F = await getF(env, me);
-        if (o !== me && pv.vis === 'private' && !F.friends.includes(o)) return json(req, { img: null });
+        if (o !== me && (pv.banned || cut(F, o) || (pv.vis === 'private' && !F.friends.includes(o)))) return json(req, { img: null });
         const a = await env.KV.get('av:' + o, 'json'); return json(req, { img: a ? a.img : null, v: a ? a.v : 0 }); } }
     if (p === '/auth/logout' && req.method === 'POST') { const k = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''); if (/^[0-9a-f]{64}$/.test(k)) await env.KV.delete('s:' + k); return json(req, { ok: true }); }
     if (p === '/invite' && req.method === 'POST') {
+      if (await limited(env, 'inv:' + me, 20, 3600)) return json(req, { error: 'Trop d\'invitations, réessaie plus tard.' }, 429);
       if (me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);
       const code = rnd(5).replace(/[^a-z0-9]/g, ''), exp = Date.now() + 30 * 86400e3;
       await env.KV.put('inv:' + code, JSON.stringify({ by: me, byName: user.name, uses: 20, exp }), { expirationTtl: 30 * 86400 });
@@ -448,7 +498,7 @@ export default {
     // ---- notifications de fin de repos ----
     if (p === '/push/key' && req.method === 'GET') return json(req, { key: (await getVapid(env)).pub });
     if (p === '/push/sub' && req.method === 'POST') {
-      const sub = body.sub; if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint)) return json(req, { error: 'abonnement invalide' }, 400);
+      const sub = body.sub; if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//.test(sub.endpoint)) return json(req, { error: 'abonnement invalide' }, 400);
       const L = ((await env.KV.get('push:' + me, 'json')) || []).filter(x => x.endpoint !== sub.endpoint); L.push({ endpoint: sub.endpoint }); await env.KV.put('push:' + me, JSON.stringify(L.slice(-5)));
       return json(req, { ok: true });
     }
@@ -465,7 +515,7 @@ export default {
     if (p.startsWith('/social/') && me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);
     if (p === '/social/me' && req.method === 'GET') {
       const f = await getF(env, me), mapN = async L => Promise.all(L.map(async u => ({ u, name: await nameOf(env, u) })));
-      return json(req, { privacy: await getPriv(env, me), friends: await mapN(f.friends), in: await mapN(f.in), out: await mapN(f.out), following: await mapN(f.following), followers: await mapN(f.followers) });
+      return json(req, { privacy: await getPriv(env, me), friends: await mapN(f.friends), in: await mapN(f.in), out: await mapN(f.out), following: await mapN(f.following), followers: await mapN(f.followers), blocked: await mapN(f.blocked), reports: user.admin ? (await env.KV.list({ prefix: 'rep:' })).keys.length : 0 });
     }
     if (p === '/social/privacy' && req.method === 'POST') {
       const cur = await getPriv(env, me), vis = ['public', 'friends', 'private'].includes(body.vis) ? body.vis : cur.vis, share = { ...cur.share };
@@ -473,6 +523,7 @@ export default {
       let gym = cur.gym || null;
       if (body.gym === null) gym = null;
       else if (body.gym && typeof body.gym === 'object') { const chain = String(body.gym.chain || '').trim().slice(0, 40), club = String(body.gym.club || '').trim().slice(0, 60); gym = chain ? { chain, club } : null; }
+      if (bad(body.bio) || (gym && bad(gym.chain + ' ' + gym.club))) return json(req, { error: 'Ce texte contient des mots interdits.' }, 400);
       const nx = { vis, share, bio: typeof body.bio === 'string' ? body.bio.slice(0, 160) : cur.bio, gym };
       await gymIndex(env, me, cur.gym, gym);
       await env.KV.put('p:' + me, JSON.stringify(nx)); return json(req, nx);
@@ -480,7 +531,7 @@ export default {
     if (p === '/social/gym' && req.method === 'GET') {
       const mine = (await getPriv(env, me)).gym, k = gymKey(mine); if (!k) return json(req, { gym: null, people: [] });
       const F = await getF(env, me), L = ((await env.KV.get(k, 'json')) || []).filter(u => u !== me).slice(0, 200), out = [];
-      for (const u of L) { const pv = await getPriv(env, u); if (pv.vis === 'private') continue; out.push({ u, name: await nameOf(env, u), rel: relOf(F, u), vis: pv.vis }); }
+      for (const u of L) { const pv = await getPriv(env, u); if (pv.vis === 'private' || pv.banned || cut(F, u)) continue; out.push({ u, name: await nameOf(env, u), rel: relOf(F, u), vis: pv.vis }); }
       return json(req, { gym: mine, people: out });
     }
     if (p === '/social/gym/rank' && req.method === 'GET') {
@@ -499,7 +550,9 @@ export default {
     if ((p === '/social/follow' || p === '/social/unfollow') && req.method === 'POST') {
       const o = String(body.u || '').toLowerCase().replace(/^@/, ''); if (o === me || !(await getUser(env, o))) return json(req, { error: 'Pseudo introuvable.' }, 404);
       const A = await getF(env, me), B = await getF(env, o);
+      if (cut(A, o)) return json(req, { error: 'Pseudo introuvable.' }, 404);
       if (p === '/social/follow') {
+        if (await limited(env, 'fr:' + me, 60, 3600)) return json(req, { error: 'Trop de demandes, réessaie plus tard.' }, 429);
         if ((await getPriv(env, o)).vis !== 'public') return json(req, { error: 'Ce profil n\'est pas public : envoie plutôt une demande d\'ami.' }, 403);
         if (!A.following.includes(o)) { A.following.push(o); B.followers.push(me); await notify(env, o, { type: 'follow', from: me, fromName: user.name }); }
       } else { A.following = without(A.following, o); B.followers = without(B.followers, me); }
@@ -509,16 +562,20 @@ export default {
     if (p === '/social/search' && req.method === 'GET') {
       const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, ''); if (q.length < 2) return json(req, []);
       const r = await env.KV.list({ prefix: 'u:' + q, limit: 10 }), f = await getF(env, me);
-      return json(req, await Promise.all(r.keys.map(k => k.name.slice(2)).filter(u => u !== me).map(async u => ({ u, name: await nameOf(env, u), rel: relOf(f, u) }))));
+      const out = [];
+      for (const u of r.keys.map(k => k.name.slice(2))) { if (u === me || cut(f, u)) continue; const pv = await getPriv(env, u); if (pv.banned || (pv.vis === 'private' && relOf(f, u) === 'none')) continue; out.push({ u, name: await nameOf(env, u), rel: relOf(f, u), vis: pv.vis }); }
+      return json(req, out);
     }
     const fa = p.match(/^\/social\/(request|accept|decline|remove|cancel)$/);
     if (fa && req.method === 'POST') {
       const o = String(body.u || '').toLowerCase().replace(/^@/, ''); if (o === me || !(await getUser(env, o))) return json(req, { error: 'Pseudo introuvable.' }, 404);
       const A = await getF(env, me), B = await getF(env, o), act = fa[1];
       if (act === 'request') {
+        if (cut(A, o)) return json(req, { error: 'Pseudo introuvable.' }, 404);
+        if (await limited(env, 'fr:' + me, 60, 3600)) return json(req, { error: 'Trop de demandes, réessaie plus tard.' }, 429);
         if (A.friends.includes(o)) return json(req, { ok: true, rel: 'friend' });
         if (A.in.includes(o)) { A.in = without(A.in, o); B.out = without(B.out, me); A.friends.push(o); B.friends.push(me); await notify(env, o, { type: 'accept', from: me, fromName: user.name }); }
-        else { if (!A.out.includes(o)) A.out.push(o); if (!B.in.includes(me)) B.in.push(me); await notify(env, o, { type: 'req', from: me, fromName: user.name }); }
+        else { const again = A.out.includes(o); if (!again) A.out.push(o); if (!B.in.includes(me)) B.in.push(me); if (!again) await notify(env, o, { type: 'req', from: me, fromName: user.name }); }
       } else if (act === 'accept') {
         if (!A.in.includes(o)) return json(req, { error: 'Pas de demande de cette personne.' }, 400);
         A.in = without(A.in, o); B.out = without(B.out, me); if (!A.friends.includes(o)) A.friends.push(o); if (!B.friends.includes(me)) B.friends.push(me);
@@ -540,8 +597,11 @@ export default {
     if (pm && req.method === 'GET') {
       const o = pm[1], x = await getUser(env, o); if (!x) return json(req, { error: 'introuvable' }, 404);
       const priv = await getPriv(env, o), F = await getF(env, me), vis = await canSee(env, me, o, priv);
+      if (o !== me && (priv.banned || F.blockedBy.includes(o))) return json(req, { error: 'introuvable' }, 404);
+      if (F.blocked.includes(o)) return json(req, { u: o, name: x.name, rel: 'blocked', visible: false });
       const rel = o === me ? 'self' : relOf(F, o), G = await getF(env, o);
       const out = { u: o, name: x.name, bio: priv.bio, vis: priv.vis, rel, visible: vis, since: x.created, gym: priv.gym || null, friends: G.friends.length, followers: G.followers.length };
+      if (priv.vis === 'private' && o !== me) { out.bio = ''; out.gym = null; delete out.friends; delete out.followers; delete out.since; }
       if (vis) { const acts = await actsOf(env, o, 60), now = new Date(), mo = acts.filter(a => { const d = new Date(a.start); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
         out.stats = { gym: mo.filter(a => a.kind === 'gym').length, run: mo.filter(a => a.kind === 'run').reduce((s, a) => s + (a.km || 0), 0), bike: mo.filter(a => a.kind === 'bike').reduce((s, a) => s + (a.km || 0), 0), n: acts.length };
         out.acts = (await Promise.all(acts.slice(0, 20).map(async a => { const r = (await env.KV.get('r:' + o + ':' + a.id, 'json')) || { likes: [], comments: [] }; return { ...a, owner: o, ownerName: x.name, likes: r.likes.length, liked: r.likes.includes(me), comments: r.comments.length }; }))); }
@@ -552,20 +612,65 @@ export default {
       const [, o, id] = am2; if (!(await canSee(env, me, o))) return json(req, { error: 'privé' }, 403);
       const a = (await actsOf(env, o, 500)).find(x => x.id === id); if (!a) return json(req, { error: 'introuvable' }, 404);
       const r = (await env.KV.get('r:' + o + ':' + id, 'json')) || { likes: [], comments: [] };
-      return json(req, { act: { ...a, owner: o, ownerName: await nameOf(env, o) }, likes: await Promise.all(r.likes.map(u => nameOf(env, u))), liked: r.likes.includes(me), comments: r.comments });
+      const F = await getF(env, me);
+      return json(req, { act: { ...a, owner: o, ownerName: await nameOf(env, o) }, likes: await Promise.all(r.likes.filter(u => !cut(F, u)).map(u => nameOf(env, u))), liked: r.likes.includes(me), comments: r.comments.filter(c => !cut(F, c.u)) });
     }
     if ((p === '/social/like' || p === '/social/comment' || p === '/social/uncomment' || p === '/social/editcomment') && req.method === 'POST') {
       const o = String(body.owner || ''), id = String(body.id || '');
       if (!UNAME.test(o) || !id || !(await canSee(env, me, o))) return json(req, { error: 'Activité non visible.' }, 403);
       const a = (await actsOf(env, o, 500)).find(x => x.id === id); if (!a) return json(req, { error: 'Activité introuvable.' }, 404);
       const k = 'r:' + o + ':' + id, r = (await env.KV.get(k, 'json')) || { likes: [], comments: [] };
-      if (p === '/social/like') { if (r.likes.includes(me)) r.likes = without(r.likes, me); else { r.likes.push(me); await notify(env, o, { type: 'like', from: me, fromName: user.name, act: id, actName: a.name }); } }
-      else if (p === '/social/comment') { const txt = String(body.txt || '').trim().slice(0, 500); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); r.comments.push({ id: rnd(6), u: me, name: user.name, t: Date.now(), txt }); await notify(env, o, { type: 'comment', from: me, fromName: user.name, act: id, actName: a.name, txt: txt.slice(0, 80) }); }
+      if (p === '/social/like') { if (r.likes.includes(me)) r.likes = without(r.likes, me); else { r.likes.push(me); await mark(env, me, k); await notify(env, o, { type: 'like', from: me, fromName: user.name, act: id, actName: a.name }); } }
+      else if (p === '/social/comment') { const txt = String(body.txt || '').trim().slice(0, 500); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); if (bad(txt)) return json(req, { error: 'Ce commentaire contient des mots interdits.' }, 400); if (await limited(env, 'com:' + me, 30, 600)) return json(req, { error: 'Doucement ! Réessaie dans quelques minutes.' }, 429); await mark(env, me, k); r.comments.push({ id: rnd(6), u: me, name: user.name, t: Date.now(), txt }); await notify(env, o, { type: 'comment', from: me, fromName: user.name, act: id, actName: a.name, txt: txt.slice(0, 80) }); }
       else if (p === '/social/editcomment') { const c = r.comments.find(x => x.id === body.cid); const txt = String(body.txt || '').trim().slice(0, 500);
-        if (!c || c.u !== me) return json(req, { error: 'Tu ne peux modifier que tes commentaires.' }, 403); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); c.txt = txt; c.edited = Date.now(); }
+        if (!c || c.u !== me) return json(req, { error: 'Tu ne peux modifier que tes commentaires.' }, 403); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); if (bad(txt)) return json(req, { error: 'Ce commentaire contient des mots interdits.' }, 400); c.txt = txt; c.edited = Date.now(); }
       else { const c = r.comments.find(x => x.id === body.cid); if (!c || (c.u !== me && o !== me)) return json(req, { error: 'Impossible.' }, 403); r.comments = r.comments.filter(x => x.id !== body.cid); }
       await env.KV.put(k, JSON.stringify(r));
-      return json(req, { likes: r.likes.length, liked: r.likes.includes(me), comments: r.comments });
+      const F = await getF(env, me);
+      return json(req, { likes: r.likes.length, liked: r.likes.includes(me), comments: r.comments.filter(c => !cut(F, c.u)) });
+    }
+    // ---- bloquer, signaler, modérer ----
+    if ((p === '/social/block' || p === '/social/unblock') && req.method === 'POST') {
+      const o = String(body.u || '').toLowerCase().replace(/^@/, ''); if (o === me || !UNAME.test(o) || !(await getUser(env, o))) return json(req, { error: 'Pseudo introuvable.' }, 404);
+      const A = await getF(env, me), B = await getF(env, o);
+      if (p === '/social/block') {
+        for (const k of ['friends', 'in', 'out', 'following', 'followers']) { A[k] = without(A[k], o); B[k] = without(B[k], me); }
+        if (!A.blocked.includes(o)) A.blocked.push(o); if (!B.blockedBy.includes(me)) B.blockedBy.push(me);
+        const L = (await env.KV.get('n:' + me, 'json')) || []; await env.KV.put('n:' + me, JSON.stringify(L.filter(x => x.from !== o)));
+      } else { A.blocked = without(A.blocked, o); B.blockedBy = without(B.blockedBy, me); }
+      await Promise.all([putF(env, me, A), putF(env, o, B)]);
+      return json(req, { ok: true, rel: relOf(A, o) });
+    }
+    if (p === '/social/report' && req.method === 'POST') {
+      const o = String(body.u || '').toLowerCase(), type = ['user', 'act', 'comment'].includes(body.type) ? body.type : 'user';
+      const reason = String(body.reason || '').trim().slice(0, 60), x = UNAME.test(o) ? await getUser(env, o) : null;
+      if (!x || o === me) return json(req, { error: 'Pseudo introuvable.' }, 404); if (!reason) return json(req, { error: 'Choisis une raison.' }, 400);
+      if (await limited(env, 'rep:' + me, 20, 86400)) return json(req, { error: 'Tu as déjà envoyé beaucoup de signalements aujourd\'hui.' }, 429);
+      const R = { by: me, byName: user.name, u: o, name: x.name, type, reason, t: Date.now() };
+      if (type === 'comment') {
+        const own = String(body.owner || ''), id = String(body.id || ''); if (!UNAME.test(own) || !(await canSee(env, me, own))) return json(req, { error: 'Commentaire introuvable.' }, 404);
+        const r = await env.KV.get('r:' + own + ':' + id, 'json'), c = r && r.comments.find(y => y.id === body.cid && y.u === o); if (!c) return json(req, { error: 'Commentaire introuvable.' }, 404);
+        Object.assign(R, { owner: own, id, cid: c.id, txt: c.txt });
+      } else if (type === 'act') { if (!(await canSee(env, me, o))) return json(req, { error: 'Séance introuvable.' }, 404); const a = (await actsOf(env, o, 500)).find(y => y.id === String(body.id || '')); if (!a) return json(req, { error: 'Séance introuvable.' }, 404); Object.assign(R, { owner: o, id: a.id, txt: a.name }); }
+      await env.KV.put('rep:' + R.t + ':' + rnd(4), JSON.stringify(R));
+      const adm = await env.KV.get('meta:admin'); if (adm) await notify(env, adm, { type: 'report', from: me, fromName: user.name, txt: reason });
+      return json(req, { ok: true });
+    }
+    if (p === '/social/reports' && req.method === 'GET') {
+      if (!user.admin) return json(req, { error: 'réservé à l\'administrateur' }, 403);
+      const out = []; for (const k of (await env.KV.list({ prefix: 'rep:', limit: 100 })).keys) { const r = await env.KV.get(k.name, 'json'); if (r) out.push({ ...r, rid: k.name, banned: !!(await getPriv(env, r.u)).banned }); }
+      return json(req, out.sort((a, b) => b.t - a.t));
+    }
+    if (p === '/social/moderate' && req.method === 'POST') {
+      if (!user.admin) return json(req, { error: 'réservé à l\'administrateur' }, 403);
+      const rid = String(body.rid || ''), r = /^rep:/.test(rid) ? await env.KV.get(rid, 'json') : null; if (!r) return json(req, { error: 'Signalement introuvable.' }, 404);
+      if (body.act === 'delete' && r.type === 'comment') { const k = 'r:' + r.owner + ':' + r.id, x = await env.KV.get(k, 'json'); if (x) { x.comments = x.comments.filter(c => c.id !== r.cid); await env.KV.put(k, JSON.stringify(x)); } }
+      if (body.act === 'ban' || body.act === 'unban') {
+        const x = await getUser(env, r.u); if (x && x.admin) return json(req, { error: 'Impossible de suspendre l\'administrateur.' }, 400);
+        if (x) await env.KV.put('p:' + r.u, JSON.stringify({ ...(await getPriv(env, r.u)), banned: body.act === 'ban' }));
+        if (body.act === 'unban') return json(req, { ok: true });
+      }
+      await env.KV.delete(rid); return json(req, { ok: true });
     }
     if (p === '/notifs' && req.method === 'GET') { const L = (await env.KV.get('n:' + me, 'json')) || []; const seen = +(await env.KV.get('ns:' + me)) || 0; return json(req, L.map(n => ({ ...n, fresh: n.t > seen }))); }
     if (p === '/notifs/seen' && req.method === 'POST') { await env.KV.put('ns:' + me, String(Date.now())); return json(req, { ok: true }); }
@@ -574,7 +679,7 @@ export default {
       if (!user.admin || me === LEG) return json(req, { error: 'réservé à l\'administrateur' }, 403);
       if (p === '/admin/users' && req.method === 'GET') { const out = []; let cursor; do { const r = await env.KV.list({ prefix: 'u:', cursor }); for (const k of r.keys) { const x = await env.KV.get(k.name, 'json'); if (x) out.push({ ...pub(x), created: x.created }); } cursor = r.list_complete ? null : r.cursor; } while (cursor); return json(req, out); }
       if (p === '/admin/users' && req.method === 'POST') { const r = await createUser(env, body); if (r.error) return json(req, r, 400); await env.KV.put('u:' + r.user.u, JSON.stringify({ ...r.user, by: me })); return json(req, pub(r.user)); }
-      if (p === '/admin/reset' && req.method === 'POST') { const x = await getUser(env, String(body.u || '').toLowerCase()); if (!x) return json(req, { error: 'Pseudo inconnu.' }, 404); if (String(body.pass || '').length < 6) return json(req, { error: 'Mot de passe : 6 caractères minimum.' }, 400); x.salt = rnd(16); x.hash = await hashPw(String(body.pass), x.salt); await env.KV.put('u:' + x.u, JSON.stringify(x)); return json(req, { ok: true }); }
+      if (p === '/admin/reset' && req.method === 'POST') { const x = await getUser(env, String(body.u || '').toLowerCase()); if (!x) return json(req, { error: 'Pseudo inconnu.' }, 404); if (String(body.pass || '').length < MINPW) return json(req, { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' }, 400); x.salt = rnd(16); x.hash = await hashPw(String(body.pass), x.salt); x.pwAt = Date.now(); await env.KV.put('u:' + x.u, JSON.stringify(x)); return json(req, { ok: true }); }
       return json(req, { error: 'introuvable' }, 404);
     }
 
@@ -588,7 +693,8 @@ export default {
       const cur = await env.KV.get(stKey(me), 'json'), rev = cur ? cur.rev : 0;
       if (+body.base !== rev) return json(req, { error: 'conflit', rev }, 409);
       const next = { rev: rev + 1, at: Date.now(), data: body.data };
-      await env.KV.put(stKey(me), JSON.stringify(next));
+      const txt = JSON.stringify(next); if (txt.length > 15e6) return json(req, { error: 'Données trop volumineuses.' }, 413);
+      await env.KV.put(stKey(me), txt);
       return json(req, { rev: next.rev, at: next.at });
     }
 
@@ -598,6 +704,7 @@ export default {
       return json(req, { configured: !!(env.STRAVA_CLIENT_ID && env.STRAVA_CLIENT_SECRET), connected: !!t, name: t ? t.name : '', last: t ? t.last || 0 : 0 });
     }
     if (p === '/strava/link' && req.method === 'POST') {
+      if (!user.admin) return json(req, { error: 'Tes sorties arrivent par Apple Santé.' }, 403);
       if (!env.STRAVA_CLIENT_ID) return json(req, { error: 'Strava pas configuré sur le serveur' }, 400);
       const st = crypto.randomUUID(); await env.KV.put('stravastate:' + st, me, { expirationTtl: 900 });
       const q = new URLSearchParams({ client_id: env.STRAVA_CLIENT_ID, redirect_uri: url.origin + '/strava/callback', response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:read_all', state: st });
@@ -634,11 +741,14 @@ export default {
         let r = await env.KV.getWithMetadata(k, 'arrayBuffer');
         if (!r.value && admin && admin !== me) { const r2 = await env.KV.getWithMetadata(mKey(admin, m[1]), 'arrayBuffer'); if (r2.value && r2.metadata && r2.metadata.ex !== 'body' && !String(r2.metadata.ex).startsWith('act:')) r = r2; }
         if (!r.value) return json(req, { error: 'introuvable' }, 404);
-        return new Response(r.value, { headers: { ...cors(req), 'Content-Type': (r.metadata && r.metadata.type) || 'application/octet-stream', 'Cache-Control': 'no-store' } });
+        return new Response(r.value, { headers: { ...cors(req), 'Content-Type': (r.metadata && r.metadata.type) || 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
       }
       if (req.method === 'PUT') {
         const buf = await req.arrayBuffer();
         if (!buf.byteLength || buf.byteLength > MAX_MEDIA) return json(req, { error: 'fichier trop lourd' }, 413);
+        const ct = (req.headers.get('Content-Type') || '').toLowerCase();
+        if (!/^(image\/(jpeg|png|gif|webp|heic|heif|avif)|video\/(mp4|quicktime|webm)|application\/octet-stream)/.test(ct)) return json(req, { error: 'Format non pris en charge.' }, 415);
+        if (!user.admin) { const L = (await listMedia(env, me)).filter(x => x.uid !== m[1]); if (L.length >= 400 || L.reduce((a, x) => a + (x.size || 0), buf.byteLength) > 600e6) return json(req, { error: 'Espace photos plein.' }, 413); }
         const meta = { ex: decodeURIComponent(req.headers.get('X-Ex') || '').slice(0, 80), type: (req.headers.get('Content-Type') || '').slice(0, 60), t: +req.headers.get('X-T') || Date.now(), size: buf.byteLength };
         await env.KV.put(k, buf, { metadata: meta });
         return json(req, { ok: true });

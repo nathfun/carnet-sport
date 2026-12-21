@@ -10,13 +10,15 @@ struct SPriv: Decodable { var vis: String?; var share: SShare?; var bio: String?
 struct SPerson: Decodable, Identifiable, Hashable { let u: String; let name: String; var rel: String?; var vis: String?; var id: String { u } }
 struct SMe: Decodable {
     var privacy: SPriv
-    var friends: [SPerson] = [], incoming: [SPerson] = [], out: [SPerson] = [], following: [SPerson] = [], followers: [SPerson] = []
-    enum K: String, CodingKey { case privacy, friends, incoming = "in", out, following, followers }
+    var friends: [SPerson] = [], incoming: [SPerson] = [], out: [SPerson] = [], following: [SPerson] = [], followers: [SPerson] = [], blocked: [SPerson] = []
+    var reports = 0
+    enum K: String, CodingKey { case privacy, friends, incoming = "in", out, following, followers, blocked, reports }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         privacy = (try? c.decode(SPriv.self, forKey: .privacy)) ?? SPriv()
         func l(_ k: K) -> [SPerson] { ((try? c.decodeIfPresent([SPerson].self, forKey: k)) ?? nil) ?? [] }
-        friends = l(.friends); incoming = l(.incoming); out = l(.out); following = l(.following); followers = l(.followers)
+        friends = l(.friends); incoming = l(.incoming); out = l(.out); following = l(.following); followers = l(.followers); blocked = l(.blocked)
+        reports = ((try? c.decodeIfPresent(Int.self, forKey: .reports)) ?? nil) ?? 0
     }
 }
 struct SSet: Decodable, Hashable { var kg: Double?; var r: Double?; var t: String? }
@@ -444,6 +446,8 @@ struct SActPage: View {
     @State private var sending = false
     @State private var editing: SComment?
     @State private var editTxt = ""
+    @State private var report: SReportTarget?
+    @State private var sendErr = ""
     @FocusState private var focus: Bool
     private var me: String { store.data?.user.handle ?? "" }
     var body: some View {
@@ -517,10 +521,11 @@ struct SActPage: View {
                                     Text(SFmt.ago(c.t) + (c.edited != nil ? " · modifié" : "")).font(.caption).foregroundStyle(.tertiary)
                                 }
                                 Spacer(minLength: 0)
-                                if c.u == me || a.owner == me {
+                                Group {
                                     Menu {
                                         if c.u == me { Button { editing = c; editTxt = c.txt } label: { Label("Modifier", systemImage: "pencil") } }
-                                        Button(role: .destructive) { del(c) } label: { Label("Supprimer", systemImage: "trash") }
+                                        if c.u != me { Button { report = SReportTarget(u: c.u, name: c.name, type: "comment", owner: owner, id: id, cid: c.id) } label: { Label("Signaler", systemImage: "flag") } }
+                                        if c.u == me || a.owner == me { Button(role: .destructive) { del(c) } label: { Label("Supprimer", systemImage: "trash") } }
                                     } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(Rectangle()) }
                                     .accessibilityLabel("Options du commentaire")
                                 }
@@ -548,6 +553,15 @@ struct SActPage: View {
             } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
         }
         .task { await load() }
+        .toolbar {
+            if owner != me, let a = det?.act {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { report = SReportTarget(u: a.owner, name: a.ownerName ?? a.owner, type: "act", owner: a.owner, id: a.id, cid: "") } label: { Image(systemName: "flag") }.accessibilityLabel("Signaler cette séance")
+                }
+            }
+        }
+        .sheet(item: $report) { SReportSheet(t: $0) }
+        .alert("Commentaire refusé", isPresented: Binding(get: { !sendErr.isEmpty }, set: { if !$0 { sendErr = "" } })) { Button("OK", role: .cancel) {} } message: { Text(sendErr) }
         .alert("Modifier le commentaire", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             TextField("Commentaire", text: $editTxt)
             Button("Annuler", role: .cancel) { editing = nil }
@@ -556,7 +570,10 @@ struct SActPage: View {
     }
     func saveEdit(_ c: SComment) {
         let t = editTxt.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty, t != c.txt else { return }
-        Task { if let r = try? await Social.shared.get(SReact.self, "/social/editcomment", "POST", ["owner": owner, "id": id, "cid": c.id, "txt": t]) { det?.comments = r.comments } }
+        Task {
+            do { let r = try await Social.shared.get(SReact.self, "/social/editcomment", "POST", ["owner": owner, "id": id, "cid": c.id, "txt": t]); det?.comments = r.comments }
+            catch { sendErr = error.localizedDescription }
+        }
     }
     func load() async {
         do { det = try await Social.shared.get(SActDetail.self, "/social/act/\(owner)/\(id)") } catch { err = error.localizedDescription }
@@ -572,10 +589,11 @@ struct SActPage: View {
         let t = txt.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }
         sending = true
         Task {
-            if let r = try? await Social.shared.get(SReact.self, "/social/comment", "POST", ["owner": owner, "id": id, "txt": t]) {
+            do {
+                let r = try await Social.shared.get(SReact.self, "/social/comment", "POST", ["owner": owner, "id": id, "txt": t])
                 det?.comments = r.comments; txt = ""; focus = false
                 if let i = Social.shared.feed.firstIndex(where: { $0.owner == owner && $0.id == id }) { Social.shared.feed[i].comments = r.comments.count }
-            }
+            } catch { sendErr = error.localizedDescription }
             sending = false
         }
     }
@@ -859,9 +877,18 @@ struct SPersonPage: View {
     @ObservedObject private var store = V3Store.shared
     @State private var p: SProfile?
     @State private var err: String?
+    @State private var report: SReportTarget?
+    @State private var askBlock = false
     var body: some View {
         V3Page(title: "") {
-            if let p {
+            if let p, p.rel == "blocked" {
+                VStack(spacing: 12) {
+                    Image(systemName: "hand.raised.fill").font(.system(size: 34)).foregroundStyle(.secondary)
+                    Text("Tu as bloqué \(p.name)").font(.title3.weight(.bold))
+                    Text("Vous ne voyez plus vos profils, vos séances ni vos commentaires.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button("Débloquer") { go("unblock") }.buttonStyle(V3PrimaryStyle(height: 46))
+                }.frame(maxWidth: .infinity).padding(24).v3Card()
+            } else if let p {
                 VStack(spacing: 8) {
                     if p.rel == "self" { V3Avatar(name: p.name, size: 88) } else { SAvatar(name: p.name, size: 88, u: p.u) }
                     Text(p.name).font(.system(size: 26, weight: .bold))
@@ -899,6 +926,21 @@ struct SPersonPage: View {
             } else if let err { Text(err).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40) }
             else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
         }
+        .toolbar {
+            if let p, p.rel != "self", p.rel != "blocked" {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { report = SReportTarget(u: p.u, name: p.name, type: "user", owner: "", id: "", cid: "") } label: { Label("Signaler", systemImage: "flag") }
+                        Button(role: .destructive) { askBlock = true } label: { Label("Bloquer", systemImage: "hand.raised") }
+                    } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Options du profil")
+                }
+            }
+        }
+        .sheet(item: $report) { SReportSheet(t: $0) }
+        .confirmationDialog("Bloquer \(p?.name ?? "")", isPresented: $askBlock, titleVisibility: .visible) {
+            Button("Bloquer", role: .destructive) { go("block") }
+            Button("Annuler", role: .cancel) {}
+        } message: { Text("Vous ne serez plus amis et vous ne verrez plus vos profils, séances et commentaires. Cette personne n'est pas prévenue.") }
         .task { await load() }
         .refreshable { await load() }
     }
@@ -923,7 +965,127 @@ struct SPersonPage: View {
             .foregroundStyle(filled ? .white : V3C.ink)
             .background(filled ? AnyShapeStyle(V3C.accent) : AnyShapeStyle(V3C.fill), in: Capsule())
     }
-    func go(_ a: String) { Task { _ = await Social.shared.act(a, u); await load() } }
+    func go(_ a: String) { Task { _ = await Social.shared.act(a, u); if a == "block" || a == "unblock" { await Social.shared.refresh() }; await load() } }
+}
+
+// MARK: - Signaler, bloquer, modérer
+
+struct SReportTarget: Identifiable {
+    let u: String, name: String, type: String, owner: String, id: String, cid: String
+}
+
+struct SReportSheet: View {
+    let t: SReportTarget
+    @Environment(\.dismiss) private var dismiss
+    @State private var busy = ""
+    @State private var done = false
+    @State private var err = ""
+    private let reasons = ["Insultes ou harcèlement", "Propos haineux ou discriminatoires", "Contenu sexuel ou choquant", "Encourage un comportement dangereux", "Faux profil ou usurpation", "Spam ou publicité", "Autre"]
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if done {
+                        VStack(spacing: 12) {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(V3C.green)
+                            Text("Merci, c'est envoyé").font(.title3.weight(.bold))
+                            Text("On regarde sous 24 heures. \(t.name) ne saura pas que tu as signalé.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Button("Bloquer aussi \(t.name)") { Task { _ = await Social.shared.act("block", t.u); await Social.shared.refresh(); dismiss() } }.buttonStyle(V3PrimaryStyle(height: 48))
+                            Button("Terminé") { dismiss() }.foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity).padding(20).v3Card()
+                    } else {
+                        Text(t.type == "comment" ? "Pourquoi signales-tu ce commentaire ?" : t.type == "act" ? "Pourquoi signales-tu cette séance ?" : "Pourquoi signales-tu \(t.name) ?").foregroundStyle(.secondary)
+                        V3Group {
+                            ForEach(Array(reasons.enumerated()), id: \.offset) { i, r in
+                                if i > 0 { V3Divider() }
+                                Button { send(r) } label: {
+                                    HStack { Text(r).foregroundStyle(V3C.ink); Spacer(); if busy == r { ProgressView() } else { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) } }
+                                        .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+                                }.buttonStyle(.plain).disabled(!busy.isEmpty)
+                            }
+                        }
+                        if !err.isEmpty { Text(err).font(.footnote).foregroundStyle(.red) }
+                    }
+                }.padding(16)
+            }
+            .background(V3Background())
+            .navigationTitle("Signaler").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+        }.presentationDragIndicator(.visible)
+    }
+    func send(_ r: String) {
+        busy = r; err = ""
+        Task { @MainActor in
+            do { _ = try await Social.shared.call("/social/report", "POST", ["u": t.u, "type": t.type, "owner": t.owner, "id": t.id, "cid": t.cid, "reason": r]); done = true }
+            catch { err = error.localizedDescription }
+            busy = ""
+        }
+    }
+}
+
+struct SBlockedPage: View {
+    @ObservedObject private var s = Social.shared
+    var body: some View {
+        V3Page(title: "Personnes bloquées") {
+            let list = s.me?.blocked ?? []
+            if list.isEmpty { Text("Tu n'as bloqué personne.").foregroundStyle(.secondary) }
+            else {
+                V3Group {
+                    ForEach(Array(list.enumerated()), id: \.element.u) { i, p in
+                        if i > 0 { V3Divider() }
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("@\(p.u)").font(.footnote).foregroundStyle(.secondary) }
+                            Spacer()
+                            Button("Débloquer") { Task { _ = await s.act("unblock", p.u); await s.refresh() } }.foregroundStyle(V3C.accentSoft)
+                        }.padding(.horizontal, 16).frame(minHeight: 58)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SReport: Decodable, Identifiable {
+    var rid: String, by: String, byName: String, u: String, name: String, type: String, reason: String
+    var txt: String?
+    var t: Double
+    var banned: Bool?
+    var id: String { rid }
+}
+
+/// Modération : visible seulement pour l'administrateur (le serveur vérifie aussi).
+struct SReportsPage: View {
+    @State private var list: [SReport]?
+    @State private var err = ""
+    var body: some View {
+        V3Page(title: "Signalements") {
+            if !err.isEmpty { Text(err).font(.footnote).foregroundStyle(.red) }
+            if let list {
+                if list.isEmpty { Text("Aucun signalement à traiter.").foregroundStyle(.secondary) }
+                ForEach(list) { r in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(r.reason).font(.headline)
+                        Text("\(r.type == "comment" ? "Commentaire" : r.type == "act" ? "Séance" : "Profil") de \(r.name) (@\(r.u)) · signalé par @\(r.by) · \(SFmt.ago(r.t))").font(.footnote).foregroundStyle(.secondary)
+                        if let x = r.txt, !x.isEmpty { Text("« \(x) »").font(.subheadline) }
+                        HStack(spacing: 18) {
+                            if r.type == "comment" { Button("Supprimer") { run(r, "delete") }.foregroundStyle(.red) }
+                            Button(r.banned == true ? "Réactiver" : "Suspendre", role: .destructive) { run(r, r.banned == true ? "unban" : "ban") }.foregroundStyle(.red)
+                            Spacer()
+                            Button("Ignorer") { run(r, "dismiss") }.foregroundStyle(.secondary)
+                        }.font(.subheadline.weight(.semibold))
+                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+                }
+                Text("Suspendre retire à la personne l'accès au social et la cache aux autres. Elle garde ses propres séances.").font(.footnote).foregroundStyle(.secondary)
+            } else if err.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
+        }.task { await load() }
+    }
+    func load() async { do { list = try await Social.shared.get([SReport].self, "/social/reports"); err = "" } catch { err = error.localizedDescription } }
+    func run(_ r: SReport, _ a: String) {
+        Task { @MainActor in
+            do { _ = try await Social.shared.call("/social/moderate", "POST", ["rid": r.rid, "act": a]) } catch { err = error.localizedDescription }
+            await load(); await Social.shared.reloadMe()
+        }
+    }
 }
 
 // MARK: - Confidentialité
@@ -964,7 +1126,14 @@ struct SPrivacyPage: View {
                 Button { pick = true } label: { V3Row(leading: Image(systemName: "mappin.circle.fill").font(.system(size: 26)).foregroundStyle(V3C.accent), title: s.me?.privacy.gym.map { SFmt.gym($0) } ?? "Choisir ma salle") }.buttonStyle(V3PressStyle())
             }
             Text("Ce que tu partages n'est visible que par les personnes autorisées ci-dessus. Tes mesures, tes photos de progrès et ta carte GPS restent toujours privées. Ta photo de profil est visible par les membres d'Antares.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
-            NavigationLink(value: V3Route.legal) { Text("Lire la politique de confidentialité").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft) }.padding(.horizontal, 16)
+            V3Group {
+                NavigationLink(value: V3Route.socBlocked) { V3Row(leading: Image(systemName: "hand.raised.fill").foregroundStyle(.secondary).frame(width: 26), title: "Personnes bloquées", trailing: "\(s.me?.blocked.count ?? 0)") }.buttonStyle(V3PressStyle())
+                if V3Store.shared.data?.user.admin == true {
+                    V3Divider()
+                    NavigationLink(value: V3Route.socReports) { V3Row(leading: Image(systemName: "flag.fill").foregroundStyle(.red).frame(width: 26), title: "Signalements", trailing: "\(s.me?.reports ?? 0)") }.buttonStyle(V3PressStyle())
+                }
+            }
+            NavigationLink(value: V3Route.legal) { Text("Lire la politique de confidentialité et les conditions").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft) }.padding(.horizontal, 16)
         }
         .onAppear(perform: fill)
         .onChange(of: s.me?.privacy.vis) { _, _ in fill() }
@@ -1063,6 +1232,7 @@ struct SNotifsPage: View {
         case "like": s = "**\(who)** a réagi à ta séance \(n.actName ?? "")"
         case "comment": s = "**\(who)** a commenté \(n.actName ?? "ta séance") : « \(n.txt ?? "") »"
         case "follow": s = "**\(who)** s'est abonné à toi"
+        case "report": s = "**\(who)** a envoyé un signalement : \(n.txt ?? "")"
         default: s = "**\(who)**"
         }
         return (try? AttributedString(markdown: s)) ?? AttributedString(s)

@@ -18,6 +18,7 @@ struct V3Auth: View {
     @State private var prog = "beg"
     @State private var sex = "h"
     @State private var freq = 3
+    @State private var healthOK = false
     @State private var aims: Set<String> = []
     static let aimList: [(String, String, String)] = [("muscle", "💪", "Prendre du muscle"), ("force", "🏋️", "Gagner en force"), ("perte", "🔥", "Perdre du poids"), ("forme", "🌱", "Me remettre en forme"), ("endurance", "🫀", "Endurance"), ("course", "🏁", "Préparer une course")]
     @State private var sending = false
@@ -92,7 +93,7 @@ struct V3Auth: View {
                     if m == "register" { input("E-mail", $email, .email, content: .emailAddress).keyboardType(.emailAddress); Divider() }
                     input(m == "login" ? "Pseudo ou e-mail" : "Pseudo (visible par tes amis)", $user, .user, content: .username)
                     Divider()
-                    secure(m == "login" ? "Mot de passe" : "Mot de passe (6 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
+                    secure(m == "login" ? "Mot de passe" : "Mot de passe (8 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
                     if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }
                 }
             }
@@ -113,8 +114,8 @@ struct V3Auth: View {
         switch m {
         case "login": return !user.isEmpty && !pass.isEmpty
         case "forgot": return email.contains("@") && email.contains(".")
-        case "register": return !name.isEmpty && email.contains("@") && !user.isEmpty && pass.count >= 6 && pass == pass2
-        default: return !user.isEmpty && pass.count >= 6
+        case "register": return !name.isEmpty && email.contains("@") && !user.isEmpty && pass.count >= 8 && pass == pass2
+        default: return !user.isEmpty && pass.count >= 8
         }
     }
     func input(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
@@ -172,10 +173,18 @@ struct V3Auth: View {
                 }
             }
             V3Header("Toi")
+            Toggle(isOn: $healthOK) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("J'accepte qu'Antares enregistre mes données de santé").font(.subheadline.weight(.semibold))
+                    Text("Taille, poids, mesures et fréquence cardiaque : seulement pour tes calculs, jamais partagées. Facultatif, et tu peux tout effacer quand tu veux.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }.tint(V3C.accent).padding(16).v3Card(18)
             HStack(spacing: 10) {
                 small("Naissance", "AAAA", $by, .numberPad)
-                small("Taille (cm)", "cm", $h, .numberPad)
-                small("Poids (kg)", "kg", $w, .decimalPad)
+                if healthOK {
+                    small("Taille (cm)", "cm", $h, .numberPad)
+                    small("Poids (kg)", "kg", $w, .decimalPad)
+                }
             }
             V3Pills2(options: [("h", "Homme"), ("f", "Femme"), ("x", "Autre")], selected: $sex)
             VStack(alignment: .leading, spacing: 8) {
@@ -226,7 +235,7 @@ struct V3Auth: View {
             TextField(ph, text: b).keyboardType(k).font(.system(size: 20, weight: .semibold, design: .rounded))
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(18)
     }
-    func fields() -> [String: String] { ["au-by": by, "au-h": h, "au-w": w, "au-goal": goal, "au-obj": obj, "au-sex": sex, "au-freq": "\(freq)", "au-aims": aims.sorted().joined(separator: ",")] }
+    func fields() -> [String: String] { ["au-by": by, "au-h": healthOK ? h : "", "au-w": healthOK ? w : "", "au-goal": goal, "au-obj": obj, "au-sex": sex, "au-freq": "\(freq)", "au-aims": aims.sorted().joined(separator: ",")] }
 
     // MARK: envoi à la page web
 

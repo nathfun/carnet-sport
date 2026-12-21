@@ -510,14 +510,14 @@ struct V3SecurityPage: View {
             VStack(spacing: 0) {
                 SecureField("Mot de passe actuel", text: $old).textContentType(.password).frame(minHeight: 50)
                 Divider()
-                SecureField("Nouveau (6 caractères min.)", text: $new1).textContentType(.newPassword).frame(minHeight: 50)
+                SecureField("Nouveau (8 caractères min.)", text: $new1).textContentType(.newPassword).frame(minHeight: 50)
                 Divider()
                 SecureField("Confirme le nouveau", text: $new2).textContentType(.newPassword).frame(minHeight: 50)
             }.padding(.horizontal, 16).v3Card()
             if !new2.isEmpty && new1 != new2 { Text("Les deux mots de passe ne correspondent pas.").font(.footnote).foregroundStyle(.red) }
             Button { run("pw", ["old": old, "pass": new1]) } label: { HStack { if busy == "pw" { ProgressView().tint(.white) }; Text("Changer le mot de passe") } }
-                .buttonStyle(V3PrimaryStyle(height: 50)).disabled(old.isEmpty || new1.count < 6 || new1 != new2 || !busy.isEmpty)
-                .opacity(old.isEmpty || new1.count < 6 || new1 != new2 ? 0.55 : 1)
+                .buttonStyle(V3PrimaryStyle(height: 50)).disabled(old.isEmpty || new1.count < 8 || new1 != new2 || !busy.isEmpty)
+                .opacity(old.isEmpty || new1.count < 8 || new1 != new2 ? 0.55 : 1)
             if admin {
                 V3Header("Profils sur ton serveur")
                 VStack(alignment: .leading, spacing: 8) {

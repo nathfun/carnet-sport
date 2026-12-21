@@ -42,7 +42,7 @@ function authHtml() {
     <p class="small">L'app passe en comptes personnels pour que ta famille et tes amis aient chacun le leur. Crée le tien : <b>toutes tes données actuelles y seront rangées</b>, et tu seras l'administrateur.</p>${msg}
     <label>Prénom<input id="au-name" autocomplete="given-name"></label>
     <label>Pseudo (pour te connecter)<input id="au-u" autocapitalize="off" autocomplete="username"></label>
-    <label>Mot de passe (6 caractères minimum)<input id="au-p" type="password" autocomplete="new-password"></label>
+    <label>Mot de passe (8 caractères minimum)<input id="au-p" type="password" autocomplete="new-password"></label>
     <button class="p wide" data-au="claim" ${busy ? 'disabled' : ''}>${busy ? 'Création…' : 'Créer mon compte'}</button>
     <p class="tiny">Une copie de tes données d'avant reste sur le serveur, au cas où.</p>
     <button class="link" data-au="mode" data-v="login">J'ai déjà créé mon compte sur un autre appareil</button></div></div>`;
@@ -51,7 +51,7 @@ function authHtml() {
     ${true ? `<label>Prénom<input id="au-name" autocomplete="given-name"></label>
     <label>E-mail<input id="au-email" type="email" autocapitalize="off" autocomplete="email" placeholder="toi@exemple.fr"></label>
     <label>Pseudo (visible par tes amis, sans espace)<input id="au-u" autocapitalize="off" autocomplete="username" placeholder="ex. sophie.b"></label>
-    <label>Mot de passe (6 caractères minimum)<input id="au-p" type="password" autocomplete="new-password"></label>
+    <label>Mot de passe (8 caractères minimum)<input id="au-p" type="password" autocomplete="new-password"></label>
     <label>Confirme le mot de passe<input id="au-p2" type="password" autocomplete="new-password"></label>
     <button class="p wide" data-au="register" ${busy ? 'disabled' : ''}>${busy ? 'Création…' : 'Créer mon compte'}</button>` : ''}
     <button class="link" data-au="mode" data-v="login">J'ai déjà un compte</button></div></div>`;
