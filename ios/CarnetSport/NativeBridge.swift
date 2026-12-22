@@ -126,8 +126,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         case "importResult":
             PhoneUI.shared.notice = body["message"] as? String ?? ""
         case "feedback":
-            if body["record"] as? Bool == true { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-            else { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
+            // La validation vibre déjà sous le doigt : ici, seulement le record.
+            if body["record"] as? Bool == true { Haptic.record() }
         case "ready":
             pageReady = true
             PhoneUI.shared.command("palette",String(UserDefaults.standard.integer(forKey:"finishStyle")))

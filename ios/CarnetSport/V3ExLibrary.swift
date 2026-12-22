@@ -196,7 +196,7 @@ struct V3ExerciseSheet: View {
             await MainActor.run {
                 store.media[e.id] = nil; store.videos[e.id] = nil
                 ui.command("addmedia", e.id, extra: ["data": url, "type": mime])
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptic.note(.success)
             }
         }
     }

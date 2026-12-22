@@ -128,7 +128,7 @@ struct V3GoalNew: View {
                     Button {
                         var g: [String: Any] = ["type": type]
                         switch type { case "lift": g["ex"] = ex; g["target"] = kg; case "run": g["dist"] = dist; g["target"] = min * 60 + sec; default: g["target"] = weight }
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        Haptic.note(.success)
                         ui.command("goaladd", "", extra: ["g": g]); dismiss()
                     } label: { Label("Créer l'objectif", systemImage: "target") }
                     .buttonStyle(V3PrimaryStyle(height: 52)).disabled(type == "lift" && ex.isEmpty).opacity(type == "lift" && ex.isEmpty ? 0.5 : 1)
@@ -145,8 +145,8 @@ struct V3GoalNew: View {
         HStack {
             VStack(alignment: .leading, spacing: 0) { Text(t).font(.caption).foregroundStyle(.secondary); Text(v).v3Rounded(24, .bold) }
             Spacer()
-            V3RoundButton(symbol: "minus", size: 40) { UISelectionFeedbackGenerator().selectionChanged(); minus() }
-            V3RoundButton(symbol: "plus", size: 40) { UISelectionFeedbackGenerator().selectionChanged(); plus() }
+            V3RoundButton(symbol: "minus", size: 40) { Haptic.select(); minus() }
+            V3RoundButton(symbol: "plus", size: 40) { Haptic.select(); plus() }
         }.padding(16).v3Card()
     }
 }
@@ -163,7 +163,7 @@ struct V3RecapsRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(d.recaps) { r in
-                            Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); open = r } label: {
+                            Button { Haptic.hit(.light); open = r } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(r.kind == "year" ? "🎁" : "📅").font(.system(size: 26))
                                     Text(r.label.prefix(1).uppercased() + r.label.dropFirst()).font(.subheadline.weight(.bold)).foregroundStyle(r.kind == "year" ? Color.white : V3C.ink).lineLimit(2)
@@ -188,7 +188,7 @@ struct V3RecapBanner: View {
     @AppStorage("recapSeen") private var seen = ""
     var body: some View {
         if let r = d.recaps.first(where: { $0.hot }), seen != r.id {
-            Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); open = r } label: {
+            Button { Haptic.hit(.medium); open = r } label: {
                 HStack(spacing: 12) {
                     Text(r.kind == "year" ? "🎁" : "📅").font(.system(size: 32))
                     VStack(alignment: .leading, spacing: 2) {
@@ -293,7 +293,7 @@ struct V3Story: View {
         let n = page + step
         if n < 0 { progress = 0; return }
         if n >= count { dismiss(); return }
-        UISelectionFeedbackGenerator().selectionChanged()
+        Haptic.select()
         withAnimation(.easeInOut(duration: 0.35)) { page = n }
         progress = 0
     }

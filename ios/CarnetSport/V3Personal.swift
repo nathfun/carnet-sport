@@ -23,7 +23,7 @@ struct V3ForYouSection: View {
                 V3Group {
                     ForEach(Array(d.list.enumerated()), id: \.element.id) { i, x in
                         if i > 0 { V3Divider(inset: 66) }
-                        Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); open(x.go) } label: { row(x) }.buttonStyle(V3PressStyle())
+                        Button { Haptic.hit(.light); open(x.go) } label: { row(x) }.buttonStyle(V3PressStyle())
                     }
                 }
             }
@@ -65,7 +65,7 @@ struct V3NutPrefsPage: View {
     static let diets: [(String, String, String)] = [("vege", "🥦", "Végétarien"), ("porc", "🐷", "Sans porc"), ("poisson", "🐟", "Sans poisson"), ("oeuf", "🥚", "Sans œuf"), ("lait", "🥛", "Sans lait"), ("gluten", "🌾", "Sans gluten"), ("coque", "🥜", "Sans fruits à coque")]
     static let times: [(String, String)] = [("0", "Peu importe"), ("10", "10 min"), ("15", "15 min"), ("20", "20 min"), ("30", "30 min")]
     func set(_ a: [String: Any]) {
-        UISelectionFeedbackGenerator().selectionChanged()
+        Haptic.select()
         Task { if let v = await nut.get(NutPrefs.self, "setprefs", a) { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { d = v }; nut.rev += 1 } }
     }
     func flip(_ L: [String], _ x: String) -> [String] { L.contains(x) ? L.filter { $0 != x } : L + [x] }

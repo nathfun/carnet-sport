@@ -164,7 +164,7 @@ struct V3CalendarBody: View {
         let isToday = cal.isDateInToday(day), isSel = cal.isDate(day, inSameDayAs: selected)
         let kinds = Array(Set(info?.k ?? [])).sorted()
         let planned = !(info?.p.isEmpty ?? true)
-        return Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.3)) { selected = day } } label: {
+        return Button { Haptic.select(); withAnimation(.spring(response: 0.3)) { selected = day } } label: {
             VStack(spacing: 3) {
                 Text("\(cal.component(.day, from: day))").font(.system(size: 16, weight: isToday || isSel ? .bold : .medium))
                 HStack(spacing: 2) {
@@ -187,13 +187,13 @@ struct V3CalendarBody: View {
                     if i > 0 { V3Divider(inset: 62) }
                     let id = (info?.i ?? []).count > i ? info!.i![i] : ""
                     let sub = (info?.s ?? []).count > i ? info!.s![i] : ""
-                    Button { if !id.isEmpty { UISelectionFeedbackGenerator().selectionChanged(); detailID = IDBox(id: id) } } label: {
+                    Button { if !id.isEmpty { Haptic.select(); detailID = IDBox(id: id) } } label: {
                         V3Row(leading: Text(Fmt.emoji(info?.k[i] ?? "gym")).font(.system(size: 24)).frame(width: 34), title: n, subtitle: sub.isEmpty ? "Faite" : "Faite · " + sub, chevron: !id.isEmpty)
                     }.buttonStyle(V3PressStyle()).disabled(id.isEmpty)
                 }
                 ForEach(Array((info?.pp ?? []).enumerated()), id: \.offset) { i, p in
                     if i > 0 || !(info?.n.isEmpty ?? true) { V3Divider(inset: 62) }
-                    Button { UISelectionFeedbackGenerator().selectionChanged(); planSel = p } label: {
+                    Button { Haptic.select(); planSel = p } label: {
                         V3Row(leading: Text(Fmt.emoji(p.kind)).font(.system(size: 24)).frame(width: 34), title: p.name, subtitle: (p.done ? "Faite" : "Prévue") + (p.moment.isEmpty ? "" : " · " + p.moment.lowercased()))
                     }.buttonStyle(V3PressStyle())
                 }
@@ -396,7 +396,7 @@ struct V3SettingsPage: View {
     @State private var exRest = 90
     @State private var sports: Set<String> = ["gym", "run", "bike"]
     @State private var loaded = false
-    func set(_ k: String, _ v: Int) { UISelectionFeedbackGenerator().selectionChanged(); ui.command("setpref", String(v), extra: ["key": k]) }
+    func set(_ k: String, _ v: Int) { Haptic.select(); ui.command("setpref", String(v), extra: ["key": k]) }
     func paceText(_ s: Int) -> String { s <= 0 ? "—" : "\(s / 60):\(String(format: "%02d", s % 60)) /km" }
     func restText(_ s: Int) -> String { s >= 60 ? "\(s / 60) min\(s % 60 > 0 ? " \(s % 60)" : "")" : "\(s) s" }
     func stepRow(_ symbol: String, _ title: String, _ value: String, _ minus: @escaping () -> Void, _ plus: @escaping () -> Void) -> some View {
@@ -469,6 +469,7 @@ struct V3SettingsPage: View {
             }
             V3Header("iPhone et montre")
             V3Group {
+                V3HapticToggle(); V3Divider(inset: 58)
                 row("heart.fill", "Apple Santé et rappels") { ui.openSettings = true }; V3Divider(inset: 58)
                 row("bell", "Notifications") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(u) } }; V3Divider(inset: 58)
                 NavigationLink(value: V3Route.appearance) {
@@ -539,14 +540,14 @@ struct V3ChargeMaxPage: View {
             VStack(spacing: 10) {
                 Text("Charge soulevée").font(.footnote).foregroundStyle(.secondary)
                 HStack(spacing: 18) {
-                    V3RoundButton(symbol: "minus") { kg = max(0, kg - 2.5); UISelectionFeedbackGenerator().selectionChanged() }
+                    V3RoundButton(symbol: "minus") { kg = max(0, kg - 2.5); Haptic.select() }
                     (Text(Fmt.num(kg)).font(.system(size: 52, weight: .bold, design: .rounded)) + Text(" kg").font(.title3).foregroundColor(.secondary)).monospacedDigit()
-                    V3RoundButton(symbol: "plus") { kg += 2.5; UISelectionFeedbackGenerator().selectionChanged() }
+                    V3RoundButton(symbol: "plus") { kg += 2.5; Haptic.select() }
                 }
                 Text("Répétitions faites").font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 7), count: 6), spacing: 7) {
                     ForEach(1...12, id: \.self) { r in
-                        Button { withAnimation(.spring(response: 0.25)) { reps = r }; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                        Button { withAnimation(.spring(response: 0.25)) { reps = r }; Haptic.select() } label: {
                             Text("\(r)").v3Rounded(15).frame(width: 40, height: 40).background(Circle().fill(r == reps ? V3C.accent : V3C.fill)).foregroundStyle(r == reps ? Color.white : V3C.ink)
                         }.buttonStyle(.plain)
                     }
@@ -607,6 +608,7 @@ final class ChronoEngine: ObservableObject {
 
 struct V3ChronosPage: View {
     @StateObject private var e = ChronoEngine()
+    @Namespace private var glass
     @State private var mode = 0
     @State private var reps = 6
     @State private var work = 268
@@ -630,7 +632,7 @@ struct V3ChronosPage: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(modes.indices, id: \.self) { i in
-                        Button { withAnimation(.spring(response: 0.3)) { mode = i; e.start = nil; e.pausedAt = nil } } label: {
+                        Button { Haptic.select(); withAnimation(.spring(response: 0.3)) { mode = i; e.start = nil; e.pausedAt = nil } } label: {
                             Text(modes[i]).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
                                 .background(Capsule().fill(i == mode ? V3C.accent : V3C.fill)).foregroundStyle(i == mode ? Color.white : V3C.ink)
                         }.buttonStyle(.plain)
@@ -651,14 +653,14 @@ struct V3ChronosPage: View {
                         Text(mmss(shown)).v3Rounded(60)
                     }
                 }.frame(width: 230, height: 230).frame(maxWidth: .infinity)
-                .onChange(of: c.index) { _, i in if running && i != lastIndex { lastIndex = i; UINotificationFeedbackGenerator().notificationOccurred(.warning) } }
+                .onChange(of: c.index) { _, i in if running && i != lastIndex { lastIndex = i; Haptic.note(.warning) } }
             }
             if mode == 0 {
                 V3Header("Modèles rapides")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach([("6 × 1000 m", 6, 268, 120), ("3 × 2 km", 3, 540, 180), ("10 × 400 m", 10, 100, 60), ("10 × 30/30", 10, 30, 30)], id: \.0) { p in
-                            Button { reps = p.1; work = p.2; rest = p.3 } label: { Text(p.0).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34).background(Capsule().fill(V3C.fill)).foregroundStyle(V3C.ink) }.buttonStyle(.plain)
+                            Button { Haptic.select(); reps = p.1; work = p.2; rest = p.3 } label: { Text(p.0).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34).background(Capsule().fill(V3C.fill)).foregroundStyle(V3C.ink) }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -670,18 +672,18 @@ struct V3ChronosPage: View {
             } else if mode == 2 || mode == 3 {
                 V3Group { stepper("Durée", "\(minutes) min", { minutes = max(1, minutes - 1) }, { minutes += 1 }) }
             }
-            HStack(spacing: 10) {
+            V3GlassGroup(spacing: 10) { HStack(spacing: 10) {
                 if e.start != nil {
-                    Button { if e.pausedAt == nil { e.pausedAt = e.elapsed(Date()) } else { e.start = Date().addingTimeInterval(-(e.pausedAt ?? 0)); e.pausedAt = nil } } label: {
+                    Button { Haptic.hit(.medium); if e.pausedAt == nil { e.pausedAt = e.elapsed(Date()) } else { e.start = Date().addingTimeInterval(-(e.pausedAt ?? 0)); e.pausedAt = nil } } label: {
                         Text(e.pausedAt == nil ? "Pause" : "Reprendre").font(.headline).frame(maxWidth: .infinity).frame(height: 56)
-                    }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                    Button { e.start = nil; e.pausedAt = nil; lastIndex = -1 } label: { Text("Arrêter").font(.headline).frame(maxWidth: .infinity).frame(height: 56) }
-                        .buttonStyle(.plain).v3Glass(Capsule(), tint: .red.opacity(0.4), interactive: true)
+                    }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true).v3GlassID("a", glass)
+                    Button { Haptic.hit(.medium); withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { e.start = nil; e.pausedAt = nil; lastIndex = -1 } } label: { Text("Arrêter").font(.headline).frame(maxWidth: .infinity).frame(height: 56) }
+                        .buttonStyle(.plain).v3Glass(Capsule(), tint: .red.opacity(0.4), interactive: true).v3GlassID("b", glass)
                 } else {
-                    Button { build(); lastIndex = 0; e.start = Date(); UIImpactFeedbackGenerator(style: .heavy).impactOccurred() } label: { Label("Démarrer", systemImage: "play.fill") }
-                        .buttonStyle(V3PrimaryStyle())
+                    Button { Haptic.hit(.heavy); build(); lastIndex = 0; withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { e.start = Date() } } label: { Label("Démarrer", systemImage: "play.fill") }
+                        .buttonStyle(V3PrimaryStyle()).v3GlassID("a", glass)
                 }
-            }
+            } }
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -690,9 +692,9 @@ struct V3ChronosPage: View {
         HStack {
             Text(t).font(.system(size: 17))
             Spacer()
-            V3RoundButton(symbol: "minus", size: 36) { minus(); UISelectionFeedbackGenerator().selectionChanged() }
+            V3RoundButton(symbol: "minus", size: 36) { minus(); Haptic.select() }
             Text(v).v3Rounded(20).frame(width: 74)
-            V3RoundButton(symbol: "plus", size: 36) { plus(); UISelectionFeedbackGenerator().selectionChanged() }
+            V3RoundButton(symbol: "plus", size: 36) { plus(); Haptic.select() }
         }.padding(.horizontal, 16).frame(minHeight: 58)
     }
 }
@@ -810,13 +812,13 @@ struct V3ModelPage: View {
                     }.padding(.horizontal, 14).frame(minHeight: 64)
                 }
             }
-            HStack(spacing: 10) {
-                Button { planning = true } label: {
+            V3GlassGroup { HStack(spacing: 10) {
+                Button { Haptic.select(); planning = true } label: {
                     Label("Planifier", systemImage: "calendar").font(.headline).frame(maxWidth: .infinity).frame(height: 52)
                 }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); ui.command("start", id) } label: { Label("Commencer", systemImage: "play.fill") }
+                Button { Haptic.hit(.medium); ui.command("start", id) } label: { Label("Commencer", systemImage: "play.fill") }
                     .buttonStyle(V3PrimaryStyle(height: 52))
-            }
+            } }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -855,7 +857,7 @@ struct V3AppearancePage: View {
         }
     }
     func choose(_ p: V3Palette) {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptic.hit(.medium)
         withAnimation(.easeInOut(duration: 0.3)) { accent = p.rawValue }
         DispatchQueue.main.async { PhoneWatchLink.shared.resend() }
     }
@@ -872,7 +874,7 @@ struct V3AppearancePage: View {
     }
     func mode(_ v: Bool, _ t: String, _ icon: String) -> some View {
         let on = light == v
-        return Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.easeInOut(duration: 0.3)) { light = v } } label: {
+        return Button { Haptic.select(); withAnimation(.easeInOut(duration: 0.3)) { light = v } } label: {
             VStack(spacing: 8) {
                 RoundedRectangle(cornerRadius: 12).fill(v ? Color(red: 0.965, green: 0.957, blue: 0.95) : Color(red: 0.05, green: 0.045, blue: 0.06))
                     .overlay(alignment: .topLeading) { Capsule().fill(V3C.accent).frame(width: 34, height: 8).padding(10) }

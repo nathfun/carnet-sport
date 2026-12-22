@@ -120,7 +120,7 @@ struct CoachBriefCard: View {
             HStack(spacing: 10) {
                 Button {
                     guard !busy else { return }
-                    busy = true; UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    busy = true; Haptic.hit(.medium)
                     Task { await Nut.shared.act("coachtake", ["sid": b.sid]); PhoneUI.shared.command("start", b.sid); busy = false }
                 } label: { Label("Commencer", systemImage: "play.fill") }.buttonStyle(V3PrimaryStyle(height: 50))
                 if !b.all.isEmpty { Button("Pourquoi ?", action: why).buttonStyle(CoachSoftButton()).frame(maxWidth: 130) }
@@ -143,7 +143,7 @@ struct CoachBriefSheet: View {
                     Text("La charge monte quand tu as fait toutes tes séries au maximum des répétitions prévues. Elle baisse quand tu es loin du minimum. Tu peux tout changer pendant la séance.")
                         .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.padding(16)
-            }.background(V3Background()).navigationTitle(b.name).navigationBarTitleDisplayMode(.inline)
+            }.background(V3SheetBackground()).navigationTitle(b.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
         }.preferredColorScheme(V3C.scheme)
     }
@@ -172,7 +172,7 @@ struct CoachHomeRows: View {
         }
     }
     func row(_ icon: String, _ t: String, _ s: String, _ go: @escaping () -> Void) -> some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); go() } label: {
+        Button { Haptic.select(); go() } label: {
             V3Row(leading: Image(systemName: icon).font(.system(size: 19, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 30), title: t, subtitle: s, pro: true)
         }.buttonStyle(V3PressStyle())
     }
@@ -293,7 +293,7 @@ struct CoachDayBody: View {
     func apply() {
         busy = true; error = ""
         Task {
-            do { let v = try await nut.call(CoachDay.self, "coachapply", ["id": id]); withAnimation { d = v }; UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            do { let v = try await nut.call(CoachDay.self, "coachapply", ["id": id]); withAnimation { d = v }; Haptic.note(.success) }
             catch { self.error = error.localizedDescription }
             busy = false
         }
@@ -364,7 +364,7 @@ struct V3EndSheet: View {
         }
         .scrollIndicators(.hidden).background(V3Background()).foregroundStyle(V3C.ink).preferredColorScheme(V3C.scheme)
         .task {
-            do { let v = try await nut.call(CoachEnd.self, "coachend", ["id": id]); feel = v.feel; d = v; UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            do { let v = try await nut.call(CoachEnd.self, "coachend", ["id": id]); feel = v.feel; d = v; Haptic.note(.success) }
             catch { self.error = "Ta séance est bien enregistrée. Tu la retrouves dans ton historique." }
             me = await nut.get(CoachMe.self, "coachme")
         }
@@ -391,7 +391,7 @@ struct V3EndSheet: View {
                 HStack(spacing: 8) {
                     ForEach(d.feels, id: \.self) { f in
                         Button {
-                            UISelectionFeedbackGenerator().selectionChanged(); let before = feel; feel = f
+                            Haptic.select(); let before = feel; feel = f
                             Task { if !(await nut.act("coachfeel", ["id": id, "feel": f])) { feel = before; error = "Ton ressenti n'a pas été enregistré. Réessaie." } }
                         } label: {
                             Text(f).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 40)
@@ -419,7 +419,7 @@ struct V3EndSheet: View {
                 Text(m.items).font(.footnote).foregroundStyle(.secondary)
                 Text(nut.line("", m.kcal, m.p)).font(.footnote).foregroundStyle(.secondary)
                 Button {
-                    Task { if await nut.act("coachmeal", ["i": m.i]) { ate = true; UINotificationFeedbackGenerator().notificationOccurred(.success) } else { error = "Le repas n'a pas été noté. Réessaie." } }
+                    Task { if await nut.act("coachmeal", ["i": m.i]) { ate = true; Haptic.note(.success) } else { error = "Le repas n'a pas été noté. Réessaie." } }
                 } label: { Label(ate ? "Noté dans ta journée" : "J'ai mangé ça", systemImage: ate ? "checkmark" : "plus") }.buttonStyle(CoachSoftButton()).disabled(ate).padding(.top, 8)
             }.fixedSize(horizontal: false, vertical: true).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
         }
@@ -600,7 +600,7 @@ struct V3CoachWeekPage: View {
             V3Group {
                 ForEach(Array(d.props.enumerated()), id: \.offset) { i, p in
                     if i > 0 { V3Divider(inset: 18) }
-                    Button { UISelectionFeedbackGenerator().selectionChanged(); if on.contains(i) { on.remove(i) } else { on.insert(i) } } label: {
+                    Button { Haptic.select(); if on.contains(i) { on.remove(i) } else { on.insert(i) } } label: {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) { Text(p.t).font(.system(size: 16, weight: .semibold)); Text(p.s).font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 6)
@@ -611,7 +611,7 @@ struct V3CoachWeekPage: View {
                 Button(on.count > 1 ? "Appliquer \(on.count) changements" : "Appliquer") {
                     let list = on.sorted().map { i -> [String: Any] in let p = d.props[i]; return ["k": p.k, "sid": p.sid, "d": p.d] }
                     error = ""
-                    Task { if await nut.act("coachdo", ["list": list]) { withAnimation { done = true }; UINotificationFeedbackGenerator().notificationOccurred(.success) } else { error = "Rien n'a été changé. Réessaie." } }
+                    Task { if await nut.act("coachdo", ["list": list]) { withAnimation { done = true }; Haptic.note(.success) } else { error = "Rien n'a été changé. Réessaie." } }
                 }.buttonStyle(V3PrimaryStyle(height: 50)).disabled(on.isEmpty).opacity(on.isEmpty ? 0.5 : 1).padding(16)
             }
         }

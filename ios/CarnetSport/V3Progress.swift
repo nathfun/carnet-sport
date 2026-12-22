@@ -12,7 +12,7 @@ struct V3ProgressTab: View {
     @State private var detailID: IDBox?
 
     func detail(_ id: String) { detailID = IDBox(id: id) }
-    func goPerf(_ c: Int) { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { cat = c; seg = 1 }; UISelectionFeedbackGenerator().selectionChanged() }
+    func goPerf(_ c: Int) { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { cat = c; seg = 1 }; Haptic.select() }
 
     var body: some View {
         ScrollView {
@@ -139,7 +139,7 @@ struct V3ProgressTab: View {
         let shown = sports.indices.filter { $0 == 0 || ($0 == 1 && d.hasRun) || ($0 == 2 && d.hasBike) }
         if shown.count > 1 { HStack(spacing: 8) {
             ForEach(shown, id: \.self) { i in
-                Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { cat = i }; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { cat = i }; Haptic.select() } label: {
                     VStack(spacing: 2) {
                         Text(sports[i].0).font(.system(size: 22))
                         Text(sports[i].1).font(.subheadline.weight(.semibold))
@@ -318,7 +318,7 @@ struct V3ExerciseLibrary: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(muscles, id: \.self) { m in
-                        Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { muscle = m } } label: {
+                        Button { Haptic.select(); withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { muscle = m } } label: {
                             Text(m).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(m == muscle ? Color.white : V3C.ink)
                                 .background {
                                     if m == muscle { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "chip", in: chipNS) }
@@ -370,7 +370,7 @@ struct V3ExerciseLibrary: View {
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 ForEach(list) { e in
-                    Button { UISelectionFeedbackGenerator().selectionChanged(); picked = e } label: { V3ExCard(e: e) }
+                    Button { Haptic.select(); picked = e } label: { V3ExCard(e: e) }
                         .buttonStyle(V3PressStyle())
                         .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity), removal: .scale(scale: 0.85).combined(with: .opacity)))
                 }

@@ -104,7 +104,7 @@ struct V3SallePage: View {
         }
         if !todo.isEmpty {
             Button(todo.count == 1 ? "Remplacer cet exercice" : "Remplacer ces \(todo.count) exercices") {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptic.note(.success)
                 run("salleswap", ["list": todo.map { ["sid": $0.sid, "i": $0.i, "id": $0.id, "to": target($0)] as [String: Any] }])
             }.buttonStyle(V3PrimaryStyle(height: 52))
             Text("Tes séries, répétitions et temps de repos sont gardés. Ton historique ne change pas.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -118,7 +118,7 @@ struct V3SallePage: View {
             V3Group {
                 ForEach(Array(g.items.enumerated()), id: \.element.k) { n, x in
                     if n > 0 { V3Divider(inset: 66) }
-                    Toggle(isOn: Binding(get: { x.on }, set: { on in UISelectionFeedbackGenerator().selectionChanged(); run("sallekit", ["k": x.k, "on": on]) })) {
+                    Toggle(isOn: Binding(get: { x.on }, set: { on in Haptic.select(); run("sallekit", ["k": x.k, "on": on]) })) {
                         HStack(spacing: 12) {
                             NEmoji(e: x.e, size: 38)
                             VStack(alignment: .leading, spacing: 1) {
@@ -183,7 +183,7 @@ struct V3SalleAlts: View {
 struct V3SalleChip: View {
     @Binding var on: Bool
     var body: some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { on.toggle() } } label: {
+        Button { Haptic.select(); withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { on.toggle() } } label: {
             HStack(spacing: 6) { Image(systemName: on ? "checkmark.circle.fill" : "circle"); Text("Faisable dans ma salle") }
                 .font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 34)
                 .foregroundStyle(on ? V3C.accentSoft : V3C.ink).background(on ? AnyShapeStyle(V3C.accent.opacity(0.16)) : AnyShapeStyle(V3C.fill), in: Capsule())

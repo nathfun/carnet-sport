@@ -63,7 +63,7 @@ struct NutOK: Decodable { var ok: Bool? }
     }
     func add(_ items: [[String: Any]], meal: String, t: Double) async {
         await act("add", ["t": t, "meal": meal, "items": items])
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptic.note(.success)
     }
     /// « 200 g · 260 kcal · 12 g de protéines », sans les calories si la personne les a masquées.
     func line(_ first: String, _ kcal: Double, _ p: Double) -> String {
@@ -165,7 +165,7 @@ struct V3NutritionPage: View {
     }
     func move(_ n: Int) {
         let x = Calendar.current.date(byAdding: .day, value: n, to: Date(timeIntervalSince1970: t / 1000)) ?? Date()
-        t = min(NutC.now, x.timeIntervalSince1970 * 1000); UISelectionFeedbackGenerator().selectionChanged()
+        t = min(NutC.now, x.timeIntervalSince1970 * 1000); Haptic.select()
     }
     var start: some View {
         NavigationLink(value: V3Route.nutGoal) {
@@ -235,7 +235,7 @@ struct V3NutritionPage: View {
         }
     }
     func tile(_ i: String, _ n: String, _ a: @escaping () -> Void) -> some View {
-        Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); a() } label: { tileBody(i, n) }.buttonStyle(V3PressStyle())
+        Button { Haptic.hit(.light); a() } label: { tileBody(i, n) }.buttonStyle(V3PressStyle())
     }
     func tileBody(_ i: String, _ n: String) -> some View {
         VStack(spacing: 7) {
@@ -289,7 +289,7 @@ struct V3NutritionPage: View {
             VStack(alignment: .leading) { Text("Eau").font(.headline); Text("\(Fmt.num(Double(d.water) * 0.25, 2)) L").v3Rounded(13, .medium).foregroundStyle(.secondary) }
             Spacer()
             V3RoundButton(symbol: "minus", size: 36, tint: V3C.ink) { Task { await nut.act("water", ["t": t, "d": -1]) } }.accessibilityLabel("Retirer un verre")
-            Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); Task { await nut.act("water", ["t": t, "d": 1]) } } label: { Text("+ 25 cl").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36) }
+            Button { Haptic.hit(.light); Task { await nut.act("water", ["t": t, "d": 1]) } } label: { Text("+ 25 cl").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36) }
                 .buttonStyle(.plain).foregroundStyle(V3C.accentSoft).v3Glass(Capsule(), interactive: true)
         }.padding(16).v3Card()
     }
@@ -321,7 +321,7 @@ struct NQty: View {
         }
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("OK") { focus = false } } }
     }
-    func tick() { UISelectionFeedbackGenerator().selectionChanged(); focus = false }
+    func tick() { Haptic.select(); focus = false }
     func chip(_ t: String, _ v: Double) -> some View {
         let on = abs(g - v) < 0.6
         return Button { g = v.rounded(); tick() } label: {
@@ -476,7 +476,7 @@ struct NAddSheet: View {
         }
     }
     func toggle(_ f: NutFood) {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Haptic.hit(.light)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { if picked[f.id] != nil { picked[f.id] = nil } else { picked[f.id] = f.usual; kc[f.id] = f } }
     }
     func row(_ e: String, _ n: String, _ s: String, on: Bool?) -> some View {

@@ -31,11 +31,17 @@ struct V3Workout: View {
         if let row { extra["row"] = row }
         if let kg { extra["kg"] = kg.replacingOccurrences(of: ",", with: ".") }
         if let reps { extra["reps"] = reps }
+        switch op {
+        case "gnext", "gprev": Haptic.select()
+        case "undo", "delset", "stoprest": Haptic.hit(.light)
+        case "abort": Haptic.note(.warning)
+        default: break
+        }
         ui.command(op, value, extra: extra)
     }
     func validate(_ i: Int) {
         let s = w.sets[i]
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptic.note(.success)
         act("validate", row: i, kg: s.kg.isEmpty ? "0" : s.kg, reps: s.r.isEmpty ? (w.ex.reps.split(separator: "-").first.map(String.init) ?? "10") : s.r)
     }
 
@@ -80,7 +86,6 @@ struct V3Workout: View {
             .scrollIndicators(.hidden)
             .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { g in
                 guard abs(g.translation.width) > abs(g.translation.height) * 1.6 else { return }
-                UISelectionFeedbackGenerator().selectionChanged()
                 act(g.translation.width < 0 ? "gnext" : "gprev")
             })
             VStack { topBar; Spacer(); bottomBar }
@@ -93,7 +98,7 @@ struct V3Workout: View {
                 .presentationDetents([.medium]).presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $fiche) { V3Fiche(w: w, saveGuide: { act("guide", value: $0) }, full: { fiche = false; full() }).presentationDetents([.large]).presentationDragIndicator(.visible) }
-        .sheet(isPresented: $plan) { V3Plan(w: w, go: { i in plan = false; ui.command("goex", String(i)) }, full: { plan = false; full() },
+        .sheet(isPresented: $plan) { V3Plan(w: w, go: { i in Haptic.select(); plan = false; ui.command("goex", String(i)) }, full: { plan = false; full() },
                    act: { act($0) }, tech: { ui.command("tech2", $0) }, addEx: { ui.command("addex2", $0) }) .presentationDetents([.medium, .large]) }
         .sheet(isPresented: $chat) { V3CoachChat(on: "workout") }
         .task { if pro.unlocked { await ai.load() } }
@@ -123,7 +128,7 @@ struct V3Workout: View {
     }
 
     var topBar: some View {
-        HStack {
+        V3GlassGroup { HStack {
             V3RoundButton(symbol: "chevron.down") { ui.command("view", "home") }
             Spacer()
             VStack(spacing: 0) {
@@ -138,7 +143,7 @@ struct V3Workout: View {
             V3RoundButton(symbol: "list.bullet") { plan = true }
             Button { ending = true } label: { Text("Terminer").font(.system(size: 16, weight: .semibold)).padding(.horizontal, 16).frame(height: 44) }
                 .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-        }.padding(.horizontal, 16).padding(.top, 4)
+        } }.padding(.horizontal, 16).padding(.top, 4)
     }
 
     var media: some View {
@@ -209,7 +214,7 @@ struct V3Workout: View {
                 }
             }
             V3Divider()
-            Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); act("addset") } label: {
+            Button { Haptic.hit(.light); act("addset") } label: {
                 Label("Ajouter une série", systemImage: "plus").font(.system(size: 17)).foregroundStyle(V3C.accentSoft)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 50)
             }.buttonStyle(.plain)
@@ -249,7 +254,7 @@ struct V3Workout: View {
     }
 
     var bottomBar: some View {
-        VStack(spacing: 8) {
+        V3GlassGroup { VStack(spacing: 8) {
             if !w.next.isEmpty {
                 Button { act("gnext") } label: {
                     HStack(spacing: 8) {
@@ -269,7 +274,7 @@ struct V3Workout: View {
             } else {
                 Button { ending = true } label: { Label("Terminer la séance", systemImage: "flag.checkered") }.buttonStyle(V3PrimaryStyle(height: 58))
             }
-        }.padding(.horizontal, 14).padding(.bottom, 8)
+        } }.padding(.horizontal, 14).padding(.bottom, 8)
     }
 }
 
@@ -298,12 +303,12 @@ struct V3Rest: View {
                         }
                     }.frame(width: 270, height: 270)
                 }
-                HStack(spacing: 14) {
-                    Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); act("plus15") } label: { Text("+15 s").v3Rounded(17).frame(width: 88, height: 64) }
+                V3GlassGroup(spacing: 10) { HStack(spacing: 14) {
+                    Button { Haptic.hit(.light); act("plus15") } label: { Text("+15 s").v3Rounded(17).frame(width: 88, height: 64) }
                         .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
                     Button { act("stoprest") } label: { Text("Passer").font(.system(size: 18, weight: .semibold)).frame(width: 140, height: 64) }
                         .buttonStyle(.plain).v3Glass(Capsule(), tint: V3C.accent.opacity(0.5), interactive: true)
-                }
+                } }
                 if let t = tip { CoachTipCard(tip: t).padding(.horizontal, 16) }
                 Spacer(minLength: 0)
                 if let i = w.sets.firstIndex(where: { !$0.ok }) {
@@ -321,6 +326,17 @@ struct V3Rest: View {
                 }
             }
         }.foregroundStyle(V3C.ink)
+        // 3, 2, 1, puis c'est reparti. Tout s'annule si on passe le repos ou si on ajoute 15 s.
+        .task(id: ui.session.restEnd) {
+            guard let end = ui.session.restEndDate else { return }
+            for (left, last) in [(3.0, false), (2.0, false), (1.0, false), (0.06, true)] {
+                let wait = end.timeIntervalSinceNow - left
+                if wait < -0.4 { continue }
+                if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+                if Task.isCancelled { return }
+                if last { Haptic.note(.success) } else { Haptic.hit(.light) }
+            }
+        }
     }
 }
 
@@ -352,12 +368,12 @@ struct V3SetEditor: View {
                 }
                 Spacer()
                 Button {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    Haptic.note(.success)
                     act(set.ok ? "edit" : "validate", Fmt.num(kg, 2).replacingOccurrences(of: ",", with: "."), String(reps)); dismiss()
                 } label: { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 40, height: 40).background(V3C.accent, in: Circle()) }
                 .buttonStyle(V3PressStyle())
             }
-            Button { typeTap() } label: {
+            Button { Haptic.select(); typeTap() } label: {
                 HStack {
                     Text("Type").foregroundStyle(.secondary)
                     Spacer()
@@ -373,7 +389,7 @@ struct V3SetEditor: View {
                     ForEach(1...60, id: \.self) { v in Text("\(v) rép.").v3Rounded(22).tag(v) }
                 }.pickerStyle(.wheel)
             }.frame(height: 170)
-            Button { step = step == 2.5 ? 5 : (step == 5 ? 1 : 2.5) } label: {
+            Button { Haptic.select(); step = step == 2.5 ? 5 : (step == 5 ? 1 : 2.5) } label: {
                 Text("Pas de la charge : \(Fmt.num(step)) kg").font(.footnote).foregroundStyle(.secondary)
             }.buttonStyle(.plain)
         }
@@ -383,8 +399,8 @@ struct V3SetEditor: View {
             reps = Int(set.r) ?? (Int(w.ex.reps.split(separator: "-").first ?? "10") ?? 10)
             UISelectionFeedbackGenerator().prepare()
         }
-        .onChange(of: kg) { _, _ in UISelectionFeedbackGenerator().selectionChanged() }
-        .onChange(of: reps) { _, _ in UISelectionFeedbackGenerator().selectionChanged() }
+        .onChange(of: kg) { _, _ in Haptic.select() }
+        .onChange(of: reps) { _, _ in Haptic.select() }
         .preferredColorScheme(V3C.scheme)
     }
 }
@@ -422,7 +438,7 @@ struct V3Plan: View {
                 }
                 Section("Techniques") {
                     ForEach(["Dégressive", "Partielles", "Tempo", "Unilatéral", "Forcées", "Négatives", "Explosives", "Pause", "Rest-pause", "Isométrie"], id: \.self) { t in
-                        Button { UISelectionFeedbackGenerator().selectionChanged(); tech(t) } label: {
+                        Button { Haptic.select(); tech(t) } label: {
                             HStack { Text(t).foregroundStyle(V3C.ink); Spacer(); if w.ex.tech.contains(t) { Image(systemName: "checkmark").foregroundStyle(V3C.accent) } }
                         }
                     }

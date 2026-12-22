@@ -109,7 +109,7 @@ struct V3NutReviewPage: View {
             }
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
     }
-    func go(_ keep: Bool) { busy = true; Task { await nut.act("apply", ["keep": keep]); UINotificationFeedbackGenerator().notificationOccurred(.success); busy = false } }
+    func go(_ keep: Bool) { busy = true; Task { await nut.act("apply", ["keep": keep]); Haptic.note(.success); busy = false } }
 }
 
 // MARK: - Autour de la séance
@@ -284,7 +284,7 @@ struct V3RecipesPage: View {
         }.buttonStyle(V3PressStyle())
     }
     func sourceChip(_ k: String, _ t: String) -> some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.snappy) { src = k; d = nil } } label: {
+        Button { Haptic.select(); withAnimation(.snappy) { src = k; d = nil } } label: {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(src == k ? Color.white : V3C.ink).background(Capsule().fill(src == k ? V3C.accent : V3C.fill))
         }.buttonStyle(.plain).accessibilityAddTraits(src == k ? .isSelected : [])
     }
@@ -363,7 +363,7 @@ struct NRecipeSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { fav.toggle() }; UIImpactFeedbackGenerator(style: .medium).impactOccurred(); Task { await nut.act("setprefs", ["fav": r.n]) } } label: { Image(systemName: fav ? "heart.fill" : "heart").foregroundStyle(V3C.accentSoft) }.accessibilityLabel(fav ? "Retirer des préférées" : "Ajouter aux préférées")
+                    Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { fav.toggle() }; Haptic.hit(.medium); Task { await nut.act("setprefs", ["fav": r.n]) } } label: { Image(systemName: fav ? "heart.fill" : "heart").foregroundStyle(V3C.accentSoft) }.accessibilityLabel(fav ? "Retirer des préférées" : "Ajouter aux préférées")
                 }
             }
         }.preferredColorScheme(V3C.scheme).onAppear { fav = r.fav }
@@ -396,7 +396,7 @@ struct NShoppingSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var L: [Item]?
     func line(_ x: Item) -> some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); run("coursesok", ["i": x.i]) } label: {
+        Button { Haptic.select(); run("coursesok", ["i": x.i]) } label: {
             HStack(spacing: 12) {
                 Image(systemName: x.ok ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(x.ok ? V3C.accent : Color.secondary)
                 Text(x.n).strikethrough(x.ok).foregroundStyle(x.ok ? Color.secondary : V3C.ink)

@@ -512,7 +512,7 @@ struct V3MeasureEditor: View {
                         var v: [String: Any] = ["t": date.timeIntervalSince1970 * 1000, "kg": kg]
                         if let o = day?.t { v["orig"] = o }
                         for f in fields { if let x = Double((vals[f.0] ?? "").replacingOccurrences(of: ",", with: ".")), x > 0 { v[f.0] = x } }
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        Haptic.note(.success)
                         save(v); dismiss()
                     }.fontWeight(.semibold)
                 }

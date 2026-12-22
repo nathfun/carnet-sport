@@ -27,7 +27,7 @@ struct V3Hint: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title).font(.system(size: 16, weight: .bold))
                     Text(text).font(.subheadline).opacity(0.92)
-                    Button("Compris") { UISelectionFeedbackGenerator().selectionChanged(); hints.done(key) }
+                    Button("Compris") { Haptic.select(); hints.done(key) }
                         .font(.subheadline.weight(.bold)).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 34, alignment: .trailing)
                 }.fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
                     .frame(maxWidth: .infinity, alignment: .leading).background(V3C.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -81,7 +81,7 @@ struct V3PremiumIntro: View {
         busy = true
         Task { @MainActor in
             _ = await nut.get(CoachMe.self, "coachset", ["obj": obj, "sens": sens, "tone": tones[tone]]); nut.rev += 1; busy = false
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptic.note(.success)
             if ai.open && ai.st?.ok != true { consent = true } else { dismiss() }
         }
     }

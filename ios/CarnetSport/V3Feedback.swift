@@ -39,7 +39,7 @@ struct V3FeedbackPage: View {
     func send() {
         focus = false; busy = true; error = ""
         Task { @MainActor in
-            do { _ = try await soc.call("/social/feedback", "POST", ["txt": clean, "info": info]); UINotificationFeedbackGenerator().notificationOccurred(.success); withAnimation { sent = true } }
+            do { _ = try await soc.call("/social/feedback", "POST", ["txt": clean, "info": info]); Haptic.note(.success); withAnimation { sent = true } }
             catch { self.error = error.localizedDescription }
             busy = false
         }

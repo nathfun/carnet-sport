@@ -122,7 +122,7 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
     @discardableResult func act(_ a: String, _ u: String) async -> String? {
         do {
             let r = try await get(SRel.self, "/social/\(a)", "POST", ["u": u])
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Haptic.note(.success)
             await reloadMe(); return r.rel
         } catch { self.error = error.localizedDescription; return nil }
     }
@@ -130,7 +130,7 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
         guard let i = feed.firstIndex(where: { $0.key == a.key }) else { _ = try? await get(SReact.self, "/social/like", "POST", ["owner": a.owner, "id": a.id]); return }
         let was = feed[i].liked == true
         feed[i].liked = !was; feed[i].likes = (feed[i].likes ?? 0) + (was ? -1 : 1)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptic.hit(.medium)
         if let r = try? await get(SReact.self, "/social/like", "POST", ["owner": a.owner, "id": a.id]), let j = feed.firstIndex(where: { $0.key == a.key }) {
             feed[j].liked = r.liked; feed[j].likes = r.likes
         }
@@ -596,7 +596,7 @@ struct SActPage: View {
         do { det = try await Social.shared.get(SActDetail.self, "/social/act/\(owner)/\(id)") } catch { err = error.localizedDescription }
     }
     func toggleLike() async {
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptic.hit(.medium)
         if let r = try? await Social.shared.get(SReact.self, "/social/like", "POST", ["owner": owner, "id": id]) {
             det?.liked = r.liked; await load()
             if let i = Social.shared.feed.firstIndex(where: { $0.owner == owner && $0.id == id }) { Social.shared.feed[i].liked = r.liked; Social.shared.feed[i].likes = r.likes }
@@ -774,7 +774,7 @@ struct SGymPicker: View {
                         let list = Self.chains.filter { q.isEmpty || $0.localizedCaseInsensitiveContains(q) }
                         ForEach(Array(list.enumerated()), id: \.element) { i, c in
                             if i > 0 { V3Divider() }
-                            Button { chain = c; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                            Button { chain = c; Haptic.select() } label: {
                                 HStack { Text(c).foregroundStyle(V3C.ink); Spacer(); if chain == c { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(V3C.accent) } }
                                     .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
                             }.buttonStyle(.plain)
@@ -1180,7 +1180,7 @@ struct SPrivacyPage: View {
         ready = true
     }
     func radio(_ v: String, _ icon: String, _ c: Color, _ t: String, _ sub: String) -> some View {
-        Button { vis = v; UISelectionFeedbackGenerator().selectionChanged(); save() } label: {
+        Button { vis = v; Haptic.select(); save() } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 30, height: 30).background(c, in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 2) { Text(t).foregroundStyle(V3C.ink); Text(sub).font(.footnote).foregroundStyle(.secondary) }
@@ -1284,7 +1284,7 @@ struct SScanSheet: View {
                 if let u = found {
                     SPersonPage(u: u)
                 } else if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                    SScanner { text in if let h = Social.handle(from: text) { UINotificationFeedbackGenerator().notificationOccurred(.success); found = h } }
+                    SScanner { text in if let h = Social.handle(from: text) { Haptic.note(.success); found = h } }
                         .ignoresSafeArea()
                         .overlay(alignment: .bottom) {
                             Text("Vise le QR code au dos de la carte d'un ami").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 10)

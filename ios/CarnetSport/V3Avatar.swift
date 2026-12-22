@@ -70,7 +70,7 @@ struct V3AvatarEditor: View {
         .photosPicker(isPresented: $picker, selection: $item, matching: .images)
         .onChange(of: item) { _, it in
             guard let it else { return }
-            Task { if let d = try? await it.loadTransferable(type: Data.self) { await MainActor.run { photo.set(d); UINotificationFeedbackGenerator().notificationOccurred(.success) } }; await MainActor.run { item = nil } }
+            Task { if let d = try? await it.loadTransferable(type: Data.self) { await MainActor.run { photo.set(d); Haptic.note(.success) } }; await MainActor.run { item = nil } }
         }
         .fullScreenCover(isPresented: $camera) { CameraView { img in camera = false; if let d = img?.jpegData(compressionQuality: 0.9) { photo.set(d) } }.ignoresSafeArea() }
         .accessibilityLabel("Modifier ma photo de profil")

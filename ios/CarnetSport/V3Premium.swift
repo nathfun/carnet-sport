@@ -73,7 +73,7 @@ import StoreKit
         do {
             switch try await p.purchase() {
             case .success(let r):
-                if case .verified(let t) = r { await t.finish(); asFree = false; await refresh(); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                if case .verified(let t) = r { await t.finish(); asFree = false; await refresh(); Haptic.note(.success) }
                 else { error = "L'App Store n'a pas pu confirmer l'achat." }
             case .pending: error = "Achat en attente d'une validation (par exemple un parent)."
             case .userCancelled: break
@@ -258,7 +258,7 @@ struct V3Paywall: View {
     }
     func plan(_ y: Bool, _ t: String, _ sub: String, _ price: String, _ note: String) -> some View {
         let on = year == y
-        return Button { UISelectionFeedbackGenerator().selectionChanged(); year = y } label: {
+        return Button { Haptic.select(); year = y } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 24)).foregroundStyle(on ? V3Gold.text : Color.secondary)
                 VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 17, weight: .semibold)); if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(.secondary) } }

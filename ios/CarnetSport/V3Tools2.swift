@@ -11,8 +11,8 @@ private struct V3StepRow: View {
             Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
             VStack(alignment: .leading, spacing: 0) { Text(title).font(.system(size: 16)); Text(value).v3Rounded(15).foregroundStyle(.secondary) }
             Spacer()
-            V3RoundButton(symbol: "minus", size: 34, action: { UISelectionFeedbackGenerator().selectionChanged(); minus() })
-            V3RoundButton(symbol: "plus", size: 34, action: { UISelectionFeedbackGenerator().selectionChanged(); plus() })
+            V3RoundButton(symbol: "minus", size: 34, action: { Haptic.select(); minus() })
+            V3RoundButton(symbol: "plus", size: 34, action: { Haptic.select(); plus() })
         }.padding(.horizontal, 16).frame(minHeight: 58)
     }
 }
@@ -24,7 +24,7 @@ struct V3Pills: View {
     var body: some View {
         V3Flow(spacing: 8) {
             ForEach(options, id: \.0) { o in
-                Button { UISelectionFeedbackGenerator().selectionChanged(); pick(o.0) } label: {
+                Button { Haptic.select(); pick(o.0) } label: {
                     Text(o.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
                         .foregroundStyle(o.0 == selected ? Color.white : V3C.ink)
                         .background(Capsule().fill(o.0 == selected ? V3C.accent : V3C.fill))
@@ -100,7 +100,7 @@ struct V3AccountPage: View {
         } message: { Text("Tes nouvelles sorties n'arriveront plus toutes seules.") }
     }
 
-    func act(_ k: String) { busy = k; UIImpactFeedbackGenerator(style: .light).impactOccurred(); ui.command("acctdo", k) }
+    func act(_ k: String) { busy = k; Haptic.hit(.light); ui.command("acctdo", k) }
 
     @ViewBuilder func content(_ a: V3Store.Acct) -> some View {
         // compte
@@ -202,7 +202,7 @@ struct V3AccountPage: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
             TextField(ph, text: b).font(.body).submitLabel(.done)
                 .keyboardType(url ? .URL : .default).textInputAutocapitalization(url ? .never : .sentences).autocorrectionDisabled(url)
-                .onSubmit { ui.command("setpref", b.wrappedValue, extra: ["key": key]); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                .onSubmit { ui.command("setpref", b.wrappedValue, extra: ["key": key]); Haptic.note(.success) }
         }
     }
 }
@@ -254,7 +254,7 @@ struct V3CaloriesPage: View {
     }
     func n(_ v: Double) -> String { Fmt.num(v, 0) }
     func goal(_ a: [String: Any]) {
-        UISelectionFeedbackGenerator().selectionChanged()
+        Haptic.select()
         Task { if let v = await nut.get(NutGoal.self, "setgoal", a) { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { d = v }; nut.hide = v.hide; nut.rev += 1 } }
     }
 
@@ -515,7 +515,7 @@ struct V3SecurityPage: View {
     @State private var msg: (String, Bool)?
     @State private var users: [V3Store.AdUser]?
     var admin: Bool { store.acct?.admin ?? false }
-    func run(_ a: String, _ extra: [String: Any] = [:]) { busy = a; msg = nil; UIImpactFeedbackGenerator(style: .light).impactOccurred(); ui.command("acctx", a, extra: extra) }
+    func run(_ a: String, _ extra: [String: Any] = [:]) { busy = a; msg = nil; Haptic.hit(.light); ui.command("acctx", a, extra: extra) }
     var body: some View {
         V3Page(title: admin ? "Sécurité" : "Mot de passe") {
             if let m = msg {
@@ -569,7 +569,7 @@ struct V3SecurityPage: View {
             if r.a == "adlist" && r.ok { users = r.users ?? []; return }
             busy = ""
             msg = (r.msg.isEmpty ? (r.ok ? "C'est fait" : "Erreur") : r.msg, r.ok)
-            UINotificationFeedbackGenerator().notificationOccurred(r.ok ? .success : .error)
+            Haptic.note(r.ok ? .success : .error)
             if r.ok {
                 switch r.a {
                 case "pw": old = ""; new1 = ""; new2 = ""

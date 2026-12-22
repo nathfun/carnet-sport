@@ -136,7 +136,7 @@ struct V3Auth: View {
     @ViewBuilder var links: some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(status.links ?? [], id: \.self) { l in
-                Button { UISelectionFeedbackGenerator().selectionChanged(); click("[data-au=mode][data-v=\"\(l.v)\"]") } label: { Text(l.t).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+                Button { Haptic.select(); click("[data-au=mode][data-v=\"\(l.v)\"]") } label: { Text(l.t).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
             }
         }.padding(.top, 6)
     }
@@ -151,7 +151,7 @@ struct V3Auth: View {
             HStack(spacing: 10) {
                 ForEach([("gym", "🏋️", "Muscu"), ("run", "🏃", "Course"), ("bike", "🚴", "Vélo")], id: \.0) { k in
                     let on = sp.contains(k.0)
-                    Button { UISelectionFeedbackGenerator().selectionChanged(); click("[data-au=sport][data-v=\"\(k.0)\"]") } label: {
+                    Button { Haptic.select(); click("[data-au=sport][data-v=\"\(k.0)\"]") } label: {
                         VStack(spacing: 6) { Text(k.1).font(.system(size: 30)); Text(k.2).font(.subheadline.weight(.semibold)) }
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .foregroundStyle(on ? Color.white : V3C.ink)
@@ -193,7 +193,7 @@ struct V3Auth: View {
                 Text("Séances par semaine").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     ForEach(1...6, id: \.self) { n in
-                        Button { freq = n; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                        Button { freq = n; Haptic.select() } label: {
                             Text("\(n)").v3Rounded(18, .bold).frame(maxWidth: .infinity).frame(height: 44)
                                 .foregroundStyle(freq == n ? Color.white : V3C.ink)
                                 .background(freq == n ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -205,7 +205,7 @@ struct V3Auth: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(Self.aimList, id: \.0) { a in
                     let on = aims.contains(a.0)
-                    Button { if on { aims.remove(a.0) } else { aims.insert(a.0) }; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                    Button { if on { aims.remove(a.0) } else { aims.insert(a.0) }; Haptic.select() } label: {
                         HStack(spacing: 8) { Text(a.1).font(.system(size: 22)); Text(a.2).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).lineLimit(2); Spacer(minLength: 0) }
                             .padding(.horizontal, 12).frame(height: 56)
                             .foregroundStyle(on ? Color.white : V3C.ink)
@@ -224,7 +224,7 @@ struct V3Auth: View {
                 TextField("ex. 100 kg au développé couché", text: $obj)
             }.padding(14).v3Card(18)
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                Haptic.hit(.medium)
                 UserDefaults.standard.set(true, forKey: "welcomePending")
                 run(fields: fields(), radio: prog, click: "[data-au=setup]")
             } label: { Label("C'est parti", systemImage: "flame.fill") }
@@ -244,7 +244,7 @@ struct V3Auth: View {
     func submit() {
         guard !busy, ready else { return }
         focus = nil
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptic.hit(.medium)
         if m == "forgot" { run(fields: ["au-email": email], click: "[data-au=forgot]"); return }
         var f = ["au-u": user, "au-p": pass]
         if m != "login" { f["au-name"] = name }
@@ -280,7 +280,7 @@ struct V3Pills2: View {
     var body: some View {
         HStack(spacing: 8) {
             ForEach(options, id: \.0) { o in
-                Button { selected = o.0; UISelectionFeedbackGenerator().selectionChanged() } label: {
+                Button { selected = o.0; Haptic.select() } label: {
                     Text(o.1).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
                         .foregroundStyle(selected == o.0 ? Color.white : V3C.ink)
                         .background(selected == o.0 ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: Capsule())

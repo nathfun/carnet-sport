@@ -59,9 +59,9 @@ final class GoogleSignIn: NSObject, ObservableObject, ASWebAuthenticationPresent
     func receive(_ body: [String: Any]) {
         busy = false
         if body["ok"] as? Bool != true { error = body["err"] as? String ?? "Connexion impossible." }
-        else { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        else { Haptic.note(.success) }
     }
-    private func fail(_ m: String) { busy = false; error = m; UINotificationFeedbackGenerator().notificationOccurred(.error) }
+    private func fail(_ m: String) { busy = false; error = m; Haptic.note(.error) }
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
     }
@@ -71,7 +71,7 @@ struct GoogleButton: View {
     @ObservedObject private var g = GoogleSignIn.shared
     var body: some View {
         VStack(spacing: 8) {
-            Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); g.start() } label: {
+            Button { Haptic.hit(.medium); g.start() } label: {
                 HStack(spacing: 10) {
                     if g.busy { ProgressView().tint(.black) } else {
                         Text("G").font(.system(size: 20, weight: .bold, design: .rounded))
@@ -161,7 +161,7 @@ struct V3DataSection: View {
     func saveMail() {
         let e = mailNew.trimmingCharacters(in: .whitespaces).lowercased(); guard e != mail else { return }
         Task { @MainActor in
-            do { _ = try await Social.shared.call("/me", "POST", ["email": e]); mail = e; err = ""; UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            do { _ = try await Social.shared.call("/me", "POST", ["email": e]); mail = e; err = ""; Haptic.note(.success) }
             catch { err = error.localizedDescription }
         }
     }
@@ -189,7 +189,7 @@ struct V3DataSection: View {
                 for k in ["socGymAsked", "tourDone", "welcomePending", "googleNew", "avatarSent"] { UserDefaults.standard.removeObject(forKey: k) }
                 Social.shared.reset()
                 PhoneUI.shared.command("wipeall")
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptic.note(.success)
             } catch { err = error.localizedDescription }
             deleting = false
         }

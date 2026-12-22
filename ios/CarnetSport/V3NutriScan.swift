@@ -197,7 +197,7 @@ struct NProductView: View {
                 guard let x = r?.food else { msg = r?.err ?? "Impossible d'enregistrer ce produit."; busy = false; return }
                 id = x.id; nut.rev += 1
             }
-            if add { await nut.add([["id": id, "g": g]], meal: meal, t: t); done() } else { withAnimation { kept = true }; UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            if add { await nut.add([["id": id, "g": g]], meal: meal, t: t); done() } else { withAnimation { kept = true }; Haptic.note(.success) }
             busy = false
         }
     }
@@ -329,7 +329,7 @@ struct NScanView: View {
     }
     func look(_ code: String) {
         guard state != .loading else { return }
-        state = .loading; UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        state = .loading; Haptic.hit(.medium)
         Task {
             // d'abord ta base (marche sans réseau), ensuite Open Food Facts
             if let f = await nut.get(NutOne.self, "code", ["code": code])?.food { item = .known(f); return }
@@ -408,7 +408,7 @@ struct NFoodForm: View {
         d["from"] = "moi"; d["ns"] = ""
         Task {
             let r = await nut.get(NutOne.self, "save", ["food": d])
-            if let f = r?.food { nut.rev += 1; UINotificationFeedbackGenerator().notificationOccurred(.success); dismiss(); done(f) } else { err = r?.err ?? "Impossible d'enregistrer."; busy = false }
+            if let f = r?.food { nut.rev += 1; Haptic.note(.success); dismiss(); done(f) } else { err = r?.err ?? "Impossible d'enregistrer."; busy = false }
         }
     }
 }

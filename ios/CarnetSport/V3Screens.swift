@@ -39,11 +39,11 @@ struct V3Layer: View {
     /// Transition de lancement : un cercle orange part du centre, le logo et le nom s'affichent, puis on dézoome sur la séance.
     func runLaunch(_ name: String, sub: String = "C'est parti 💪", hold: Double = 0.6) {
         launchName = name; launchSub = sub
-        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        Haptic.hit(.heavy)
         launch = 1
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             launch = 2
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptic.hit(.light)
             DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.9)) { launch = 3 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { launch = 0 }
@@ -131,7 +131,7 @@ struct V3Layer: View {
     }
 
     @ViewBuilder func tabs(_ d: V3) -> some View {
-        TabView(selection: Binding(get: { tab }, set: { t in tab = t; ui.command("view", t); UISelectionFeedbackGenerator().selectionChanged() })) {
+        TabView(selection: Binding(get: { tab }, set: { t in tab = t; ui.command("view", t); Haptic.select() })) {
             V3Nav(path: path("home"), open: open) { V3Home(d: d, open: open, goTab: { tab = $0 }, push: push, goPerf: goPerf, goCal: goCal) }
                 .tabItem { Label("Accueil", systemImage: "house.fill") }.tag("home")
             V3Nav(path: path("program"), open: open) { V3Program(d: d, open: open, push: push, seg: $programSeg, goPerf: goPerf) }
@@ -143,22 +143,23 @@ struct V3Layer: View {
             V3Nav(path: path("me"), open: open) { V3Me(d: d, open: open, push: push) }
                 .tabItem { Label("Moi", systemImage: "person.fill") }.tag("me")
         }
-        .overlay(alignment: .bottom) {
-            if ui.session.active && view != "workout" {
-                Button { ui.command("view", "workout") } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "figure.strengthtraining.traditional").foregroundStyle(V3C.accent)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(ui.session.session ?? "Séance en cours").font(.subheadline.weight(.semibold))
-                            Text(ui.session.detail).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text("Reprendre").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accent)
-                    }.padding(.horizontal, 16).frame(height: 54)
-                }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                .padding(.horizontal, 16).padding(.bottom, 92)
-            }
-        }
+        .v3Tabs(session: ui.session.active && view != "workout", old: sessionBar) { ui.command("view", "workout") }
+    }
+
+    /// Avant iOS 26.1 : la séance en cours, posée au-dessus des onglets.
+    var sessionBar: some View {
+        Button { ui.command("view", "workout") } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "figure.strengthtraining.traditional").foregroundStyle(V3C.accent)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(ui.session.session ?? "Séance en cours").font(.subheadline.weight(.semibold))
+                    Text(ui.session.detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text("Reprendre").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accent)
+            }.padding(.horizontal, 16).frame(height: 54)
+        }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
+        .padding(.horizontal, 16).padding(.bottom, 92)
     }
 }
 
@@ -317,7 +318,7 @@ struct V3Home: View {
 
     /// Dernière activité du jour : ses chiffres, et le détail au toucher.
     func doneCard(_ a: V3.Done, count: Int) -> some View {
-        Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); detail = IDBox(id: a.id) } label: {
+        Button { Haptic.hit(.light); detail = IDBox(id: a.id) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(count > 1 ? "Fait aujourd'hui · \(count) activités" : "Fait aujourd'hui ✅").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
@@ -373,11 +374,11 @@ struct V3Home: View {
                     Spacer()
                     BodyPair(muscles: p.muscles, height: 74)
                 }
-                Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); ui.command("start", p.id) } label: {
+                Button { Haptic.hit(.medium); ui.command("start", p.id) } label: {
                     Label("Commencer", systemImage: "play.fill")
                 }.buttonStyle(V3PrimaryStyle(height: 50)).padding(.top, 12)
             } else if let p = d.home.todayPlans?.first(where: { !$0.done && $0.kind != "gym" }) {
-                Button { UISelectionFeedbackGenerator().selectionChanged(); planSel = p } label: {
+                Button { Haptic.select(); planSel = p } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Prévu aujourd'hui" + (p.moment.isEmpty ? "" : " · " + p.moment.lowercased())).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                         HStack(alignment: .top, spacing: 10) {
@@ -404,7 +405,7 @@ struct V3Home: View {
     }
 
     var week: some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); goCal() } label: { weekBody }.buttonStyle(V3PressStyle())
+        Button { Haptic.select(); goCal() } label: { weekBody }.buttonStyle(V3PressStyle())
     }
     var weekBody: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -452,9 +453,19 @@ struct V3Segment: View {
     let options: [String]
     @Binding var selected: Int
     var body: some View {
+        Group {
+            if #available(iOS 26.0, *) {
+                // Le sélecteur d'Apple : la bulle devient du verre et glisse sous le doigt.
+                Picker("", selection: Binding(get: { selected }, set: { v in Haptic.select(); withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { selected = v } })) {
+                    ForEach(options.indices, id: \.self) { i in Text(options[i]).tag(i) }
+                }.pickerStyle(.segmented).controlSize(.large).labelsHidden()
+            } else { classic }
+        }
+    }
+    private var classic: some View {
         HStack(spacing: 0) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
-                Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selected = i } } label: {
+                Button { Haptic.select(); withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selected = i } } label: {
                     Text(o).font(.subheadline.weight(.semibold)).foregroundStyle(i == selected ? .white : .secondary)
                         .frame(maxWidth: .infinity).frame(height: 34)
                         .background { if i == selected { Capsule().fill(V3C.ink.opacity(0.16)) } }
@@ -522,7 +533,7 @@ struct V3Program: View {
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(V3PressStyle())
                                 V3RoundButton(symbol: "play.fill", size: 38, tint: V3C.accent) {
-                                    UIImpactFeedbackGenerator(style: .medium).impactOccurred(); ui.command("start", t.id)
+                                    Haptic.hit(.medium); ui.command("start", t.id)
                                 }
                             }.padding(.horizontal, 14).frame(minHeight: 70)
                         }
@@ -663,7 +674,7 @@ struct V3AthleteCard: View {
                 }
         )
         .simultaneousGesture(TapGesture().onEnded {
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+            Haptic.hit(.soft)
             withAnimation(.spring(response: 0.6, dampingFraction: 0.75)) { flipped.toggle() }
         })
         .onAppear { motion.start() }.onDisappear { motion.stop() }

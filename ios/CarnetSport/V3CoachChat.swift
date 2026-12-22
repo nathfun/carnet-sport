@@ -104,7 +104,7 @@ struct V3CoachChat: View {
             .onChange(of: sending) { _, _ in withAnimation { sc.scrollTo("fin", anchor: .bottom) } }
             .onChange(of: loaded) { _, _ in sc.scrollTo("fin", anchor: .bottom) }
         }
-        .safeAreaInset(edge: .bottom) { bar }
+        .v3BottomBar(bar)
     }
     var hello: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -145,30 +145,31 @@ struct V3CoachChat: View {
                 }
             }
             if let s = ai.st, s.tier == 2 { Text(s.usage).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 20) }
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField("Écris à ton coach", text: $text, axis: .vertical).lineLimit(1...5).focused($focus).padding(.horizontal, 18).padding(.vertical, 13).background(V3C.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            V3GlassGroup { HStack(alignment: .bottom, spacing: 10) {
+                TextField("Écris à ton coach", text: $text, axis: .vertical).lineLimit(1...5).focused($focus).padding(.horizontal, 18).padding(.vertical, 13)
                     .onChange(of: text) { _, t in if t.count > 1000 { text = String(t.prefix(1000)) } }
-                Button { send() } label: { Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold)).foregroundStyle(.white).frame(width: 48, height: 48).background(V3C.accent, in: Circle()) }
-                    .buttonStyle(V3PressStyle()).disabled(!can).opacity(can ? 1 : 0.4).accessibilityLabel("Envoyer")
-            }.padding(.horizontal, 14)
+                    .v3Glass(RoundedRectangle(cornerRadius: 24, style: .continuous), interactive: true)
+                Button { send() } label: { Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold)).foregroundStyle(.white).frame(width: 48, height: 48).v3Glass(Circle(), tint: V3C.accent, interactive: true) }
+                    .buttonStyle(.plain).disabled(!can).opacity(can ? 1 : 0.4).accessibilityLabel("Envoyer")
+            } }.padding(.horizontal, 14)
             Text("Réponses écrites par une IA. Elle peut se tromper et ne remplace pas un médecin.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 20)
-        }.padding(.vertical, 10).foregroundStyle(V3C.ink).background(.ultraThinMaterial)
+        }.padding(.vertical, 10).foregroundStyle(V3C.ink)
     }
     private var can: Bool { sending.isEmpty && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (ai.st == nil || ai.open) }
     func send() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines); guard sending.isEmpty, !t.isEmpty else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred(); sending = t; text = ""; error = ""
+        Haptic.hit(.light); sending = t; text = ""; error = ""
         Task { @MainActor in
-            do { let v = try await nut.call(CoachLog.self, "coachiachat", ["txt": t, "on": on], wait: 60); list = v.list; ai.st = v.st }
-            catch { self.error = error.localizedDescription; text = t } // le message revient dans le champ : rien n'est perdu
+            do { let v = try await nut.call(CoachLog.self, "coachiachat", ["txt": t, "on": on], wait: 60); list = v.list; ai.st = v.st; Haptic.hit(.soft) }
+            catch { self.error = error.localizedDescription; text = t; Haptic.note(.error) } // le message revient dans le champ : rien n'est perdu
             sending = ""
         }
     }
     func apply(_ i: Int) {
         applying = i; error = ""
         Task { @MainActor in
-            do { let v = try await nut.call(CoachLog.self, "coachiado", ["i": i]); withAnimation { list = v.list }; nut.rev += 1; UINotificationFeedbackGenerator().notificationOccurred(.success) }
-            catch { self.error = error.localizedDescription }
+            do { let v = try await nut.call(CoachLog.self, "coachiado", ["i": i]); withAnimation { list = v.list }; nut.rev += 1; Haptic.note(.success) }
+            catch { self.error = error.localizedDescription; Haptic.note(.error) }
             applying = nil
         }
     }
@@ -242,7 +243,7 @@ struct V3CoachConsentBody: View {
     func go(_ on: Bool) {
         busy = true; error = ""
         Task { @MainActor in
-            do { try await ai.consent(on, health: on && health, food: on && food); UINotificationFeedbackGenerator().notificationOccurred(.success); done() } catch { self.error = error.localizedDescription }
+            do { try await ai.consent(on, health: on && health, food: on && food); Haptic.note(.success); done() } catch { self.error = error.localizedDescription }
             busy = false
         }
     }

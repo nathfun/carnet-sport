@@ -182,7 +182,7 @@ struct SActEditor: View {
     func save() {
         PhoneUI.shared.command("actpub", id, extra: ["txt": txt, "ph": ph, "name": title, "hide": hidden])
         drop(pub.ph.filter { !ph.contains($0) })
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptic.note(.success)
         // le temps que la synchro parte, puis le fil se recharge
         Task { try? await Task.sleep(nanoseconds: 3_000_000_000); await Social.shared.refresh() }
         dismiss()

@@ -143,13 +143,13 @@ struct PlatSheet: View {
     }
     struct WarnBox: Decodable { let list: [String]; var art: Int? }
     func like() {
-        guard let x = d else { return }; UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        guard let x = d else { return }; Haptic.hit(.medium)
         struct L: Decodable { let likes: Int; let liked: Bool }
         Task { do { let r = try await Social.shared.get(L.self, "/social/dishlike", "POST", ["id": x.remote]); d?.likes = r.likes; d?.liked = r.liked; changed() } catch { err = error.localizedDescription } }
     }
-    func save() { guard var x = d else { return }; if x.srv == nil { x.srv = x.id }; Task { if let r = await nut.get(PlatRes.self, "platsave", ["d": x.dict]), r.err == nil { withAnimation { saved = true }; nut.rev += 1; UINotificationFeedbackGenerator().notificationOccurred(.success) } } }
+    func save() { guard var x = d else { return }; if x.srv == nil { x.srv = x.id }; Task { if let r = await nut.get(PlatRes.self, "platsave", ["d": x.dict]), r.err == nil { withAnimation { saved = true }; nut.rev += 1; Haptic.note(.success) } } }
     func unsave() { guard let x = d else { return }; Task { await nut.act("platdel", ["srv": x.remote]); changed(); dismiss() } }
-    func eat() { guard let x = d else { return }; busy = true; Task { await nut.act("plateat", ["d": x.dict, "meal": meal, "q": q]); UINotificationFeedbackGenerator().notificationOccurred(.success); dismiss() } }
+    func eat() { guard let x = d else { return }; busy = true; Task { await nut.act("plateat", ["d": x.dict, "meal": meal, "q": q]); Haptic.note(.success); dismiss() } }
     func remove() {
         guard let x = d else { return }
         Task {
@@ -266,12 +266,12 @@ struct PlatEditor: View {
         }
     }
     func opt(_ k: String, _ e: String, _ t: String, _ s: String) -> some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation { vis = k } } label: {
+        Button { Haptic.select(); withAnimation { vis = k } } label: {
             HStack(spacing: 12) { Text(e).font(.system(size: 22)).frame(width: 30); VStack(alignment: .leading, spacing: 1) { Text(t).foregroundStyle(V3C.ink); if !s.isEmpty { Text(s).font(.footnote).foregroundStyle(.secondary) } }; Spacer(); Image(systemName: vis == k ? "checkmark.circle.fill" : "circle").foregroundStyle(vis == k ? V3C.accent : Color.secondary) }.padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(vis == k ? .isSelected : [])
     }
     func chip(_ t: String, _ on: Bool, _ f: @escaping () -> Void) -> some View {
-        Button { UISelectionFeedbackGenerator().selectionChanged(); f() } label: { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(on ? Color.white : V3C.ink).background(Capsule().fill(on ? V3C.accent : V3C.fill)) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        Button { Haptic.select(); f() } label: { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(on ? Color.white : V3C.ink).background(Capsule().fill(on ? V3C.accent : V3C.fill)) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     func fill() {
         guard !ready else { return }; ready = true
@@ -322,7 +322,7 @@ struct PlatEditor: View {
         }
         b["srv"] = srv; if let i = plat?.id, i != old { b["id"] = i }
         if let r = await nut.get(PlatRes.self, "platsave", ["d": b]), let e = r.err { throw Social.Err(msg: e) }
-        nut.rev += 1; UINotificationFeedbackGenerator().notificationOccurred(.success); done(); dismiss()
+        nut.rev += 1; Haptic.note(.success); done(); dismiss()
     }
 }
 

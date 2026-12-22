@@ -140,13 +140,19 @@ struct V3RoundButton: View {
 /// Bouton principal orange (Commencer, Valider…), avec un petit ressort à l'appui.
 struct V3PrimaryStyle: ButtonStyle {
     var height: CGFloat = 56
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-            .frame(maxWidth: .infinity).frame(height: height)
-            .background(V3C.palette == .rose || V3C.palette.premium ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.accent), in: Capsule())
-            .shadow(color: V3C.accent.opacity(0.35), radius: 16, y: 8)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label.font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+            .frame(maxWidth: .infinity).frame(height: height).contentShape(Capsule())
+        // Les thèmes à dégradé gardent leur dégradé : le verre teinté n'a qu'une couleur.
+        let shaded = V3C.palette == .rose || V3C.palette.premium
+        if #available(iOS 26.0, *), !shaded {
+            label.glassEffect(Glass.regular.tint(V3C.accent).interactive(), in: Capsule())
+        } else {
+            label.background(shaded ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.accent), in: Capsule())
+                .shadow(color: V3C.accent.opacity(0.35), radius: 16, y: 8)
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+        }
     }
 }
 struct V3PressStyle: ButtonStyle {

@@ -29,7 +29,7 @@ final class V3Tour: ObservableObject {
     var step: Step? { index.map { Self.steps[$0] } }
     func start() { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { index = 0 } }
     func next() {
-        UISelectionFeedbackGenerator().selectionChanged()
+        Haptic.select()
         guard let i = index else { return }
         withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { index = i + 1 < Self.steps.count ? i + 1 : nil }
         if index == nil { finish() }

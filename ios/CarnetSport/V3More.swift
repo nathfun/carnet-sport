@@ -155,7 +155,7 @@ struct V3ExercisePicker: View {
                     if d.lib.contains(where: { $0.ok == false }) { V3SalleChip(on: $mine) }
                     LazyVStack(spacing: 0) {
                         ForEach(list) { e in
-                            Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); pick(e); dismiss() } label: {
+                            Button { Haptic.hit(.light); pick(e); dismiss() } label: {
                                 HStack(spacing: 12) {
                                     BodyPair(muscles: [e.zone], height: 34).frame(width: 42, height: 42).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                                     VStack(alignment: .leading, spacing: 2) {
@@ -333,7 +333,7 @@ struct V3PhotosPage: View {
         let r = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
         guard let data = r.jpegData(compressionQuality: 0.85) else { return }
         ui.command("addphoto", "data:image/jpeg;base64," + data.base64EncodedString())
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptic.note(.success)
     }
     var body: some View {
         V3Page(title: "Mes photos") {

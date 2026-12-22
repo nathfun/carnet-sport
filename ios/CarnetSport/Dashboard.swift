@@ -132,7 +132,7 @@ struct V3Offline: View {
                 Text("Pas de réseau").font(.system(size: 28, weight: .heavy))
                 Text("Au tout premier lancement, l'app a besoin d'internet une fois pour se copier sur ton iPhone. Ensuite, elle marche partout, même sans réseau.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); NativeBridge.shared.retry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
+                Button { Haptic.hit(.light); NativeBridge.shared.retry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
                     .buttonStyle(V3PrimaryStyle(height: 50)).frame(maxWidth: 260)
                 Text("Je réessaie tout seul dès que le réseau revient.").font(.caption).foregroundStyle(.secondary)
             }.padding(32).foregroundStyle(V3C.ink)
