@@ -152,9 +152,9 @@ struct V3ProgressTab: View {
         if let v = sports[shown.contains(cat) ? cat : 0].3 {
             if v.empty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(cat == 0 ? "Tes chiffres de muscu apparaîtront après ta première séance en mode salle." : "Tes sorties apparaîtront ici. Elles arrivent toutes seules depuis Apple Santé : Apple Watch, Garmin, Strava, Polar, Coros…")
+                    Text(cat == 0 ? "Tes chiffres de muscu apparaîtront après ta première séance en mode salle." : "Tes sorties apparaîtront ici. Elles arrivent toutes seules depuis Apple Santé : Apple Watch, Garmin, Polar, Coros…")
                         .foregroundStyle(.secondary)
-                    if cat != 0 && d.user.admin != true {
+                    if cat != 0 && HealthImport.shared.importCardio {
                         Button { Task { await HealthImport.shared.sync(request: true) } } label: { Label("Importer depuis Apple Santé", systemImage: "heart.fill") }
                             .buttonStyle(V3PrimaryStyle(height: 46))
                     }

@@ -124,7 +124,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         case "preferences":
             PhoneUI.shared.openSettings=true
         case "importResult":
-            PhoneUI.shared.notice = body["message"] as? String ?? ""
+            if let m = body["message"] as? String, !m.isEmpty { PhoneUI.shared.notice = m }
+            if let owner = body["owner"] as? String, let ids = body["done"] as? [String] { Task { @MainActor in HealthImport.shared.imported(ids, owner) } }
         case "feedback":
             // La validation vibre déjà sous le doigt : ici, seulement le record.
             if body["record"] as? Bool == true { Haptic.record() }

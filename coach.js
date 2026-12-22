@@ -112,7 +112,7 @@ const BIG = new Set(['Dos', 'Pecs', 'Quadriceps', 'Ischios', 'Épaules', 'Fessie
 /* « le dos », « les pecs » : avec le verbe accordé */
 const THE = { Dos: 'le dos', Triceps: 'les triceps', Biceps: 'les biceps', Trapèzes: 'les trapèzes' }, the = m => THE[m] || 'les ' + low(m), late = m => the(m).startsWith('le ') ? the(m) + ' est en retard' : the(m) + ' sont en retard';
 function week(t) {
-  const a = monday(t), b = addD(a, 7), L = S().log.filter(l => l.start >= a && l.start < b && (!l.hide || l.src === 'indoor')), G = L.filter(l => kindOf(l) === 'gym'), goal = Math.max(1, +S().set.goal || 1), run = L.filter(l => l.kind === 'run').reduce((x, l) => x + (+l.km || 0), 0), bike = L.filter(l => l.kind === 'bike').reduce((x, l) => x + (+l.km || 0), 0);
+  const a = monday(t), b = addD(a, 7), L = S().log.filter(l => l.start >= a && l.start < b), G = L.filter(l => kindOf(l) === 'gym'), goal = Math.max(1, +S().set.goal || 1), run = L.filter(l => l.kind === 'run').reduce((x, l) => x + (+l.km || 0), 0), bike = L.filter(l => l.kind === 'bike').reduce((x, l) => x + (+l.km || 0), 0);
   const cnt = (x, y) => { const m = new Map(); for (const l of S().log) if (l.start >= x && l.start < y && kindOf(l) === 'gym') for (const e of l.ex || []) { const k = C().metaOf(e.id)?.m, n = work(e).length; if (k && n && !['Cardio', 'Mobilité'].includes(k)) m.set(k, (m.get(k) || 0) + n); } return m; };
   // on ne juge que les muscles que la personne travaille : ceux de son programme et des 4 semaines d'avant
   const now = cnt(a, b), old = cnt(addD(a, -28), a), mine = new Set([...now.keys(), ...old.keys(), ...S().program.filter(p => p.kind !== 'pr').flatMap(p => (p.ex || []).map(e => C().metaOf(e.id)?.m))].filter(m => m && !['Cardio', 'Mobilité', 'Avant-bras'].includes(m)));
@@ -134,7 +134,7 @@ function week(t) {
 }
 
 /* ---------- passerelle ---------- */
-const hist = () => { const L = S().log.filter(l => !l.hide || l.src === 'indoor').sort((a, b) => b.start - a.start).slice(0, 60).map(l => { const k = kindOf(l); return { id: String(l.id), k, at: +l.start, t: k === 'gym' ? S().coachIA?.day?.[String(l.id)]?.t || analyse(l).title : cardio(l), s: k === 'gym' ? `${l.name || 'Séance'}${l.prs?.length ? ` · ${pl(l.prs.length, 'record')}` : ''}` : `${l.name || (k === 'run' ? 'Course' : 'Vélo')} · ${fr(+l.km || 0)} km` }; });
+const hist = () => { const L = S().log.slice().sort((a, b) => b.start - a.start).slice(0, 60).map(l => { const k = kindOf(l); return { id: String(l.id), k, at: +l.start, t: k === 'gym' ? S().coachIA?.day?.[String(l.id)]?.t || analyse(l).title : cardio(l), s: k === 'gym' ? `${l.name || 'Séance'}${l.prs?.length ? ` · ${pl(l.prs.length, 'record')}` : ''}` : `${l.name || (k === 'run' ? 'Course' : 'Vélo')} · ${fr(+l.km || 0)} km` }; });
   const now = monday(Date.now()), first = L.at(-1)?.at || Date.now(); for (let i = 1; i <= 10; i++) { const t = addD(now, -7 * i); if (addD(t, 7) < first) break; const w = week(t); if (w.sessions || w.run || w.bike) L.push({ id: 'w' + t, k: 'week', at: addD(t, 7) - 1, t: S().coachIA?.week?.[String(w.at)]?.t || w.title, s: `Bilan · ${pl(w.sessions, 'séance')}${w.run ? `, ${fr(w.run)} km` : ''}` }); } return L.sort((a, b) => b.at - a.at); };
 function follow() {
   const m = new Map(); for (const l of gymLog().filter(l => l.start > Date.now() - 180 * DAY)) for (const e of l.ex || []) { const b = top(work(e)); if (b && num(b.kg) > 0) { const x = m.get(e.id) || { n: e.n, L: [] }; x.L.push({ t: l.start, v: r1(e1(b)) }); m.set(e.id, x); } }

@@ -85,6 +85,9 @@ function build(raw, fileName) {
   const HR = P.map(p => isFinite(p.hr) && p.hr > 30 ? p.hr : null), hasHR = HR.filter(x => x).length > n / 3;
   let hs = 0, hn = 0, hmax = 0; if (hasHR) for (let k = 1; k < n; k++) if (HR[k]) { const dt = Math.min(30, T[k] - T[k - 1]); hs += HR[k] * dt; hn += dt; hmax = Math.max(hmax, HR[k]); }
   const CAD = P.map(p => isFinite(p.cad) ? p.cad : null), hasCad = CAD.filter(x => x).length > n / 3, cadAvg = hasCad ? Math.round(CAD.filter(x => x).reduce((a, b) => a + b, 0) / CAD.filter(x => x).length * (run && CAD.filter(x => x).every(x => x < 120) ? 2 : 1)) : null;
+  // puissance (capteur sur le vélo, ou montre récente en course)
+  const W = P.map(p => isFinite(p.w) && p.w >= 0 ? p.w : null), hasW = W.filter(x => x).length > n / 3; let ws = 0, wn = 0;
+  if (hasW) for (let k = 1; k < n; k++) if (W[k] != null) { const dt = Math.min(30, T[k] - T[k - 1]); ws += W[k] * dt; wn += dt; }
   // temps au km (course) ou par 5 km (vélo)
   const step = run ? 1000 : 5000, splits = []; let i0 = 0, mov = 0, s1 = 0, s2 = 0, next = step;
   for (let k = 1; k < n; k++) { const dt = T[k] - T[k - 1]; if (MV[k]) mov += dt; if (HR[k]) { s1 += HR[k] * Math.min(30, dt); s2 += Math.min(30, dt); }
@@ -100,8 +103,8 @@ function build(raw, fileName) {
   const keep = Math.max(1, Math.ceil(n / 900)), idx = []; for (let k = 0; k < n; k += keep) idx.push(k); if (idx.at(-1) !== n - 1) idx.push(n - 1);
   const hasLL = P.filter(p => isFinite(p.lat)).length > n / 2;
   const start = t0, elapsed = T[n - 1], mv = Math.max(moving, Math.round(elapsed * .5));
-  const detail = { id: '', run, name: '', type: run ? 'Run' : 'Ride', start, dist: Math.round(Dm[n - 1]), moving: mv, elapsed, elev: Math.round(gain), hrAvg: hn ? Math.round(hs / hn) : null, hrMax: hmax || null, cad: cadAvg, cal: raw.sess && raw.sess.cal || null, vMax: Math.max(...V), watts: null, desc: '', splits: splits.filter(x => x.km > 0.05), efforts,
-    s: { t: idx.map(k => T[k]), d: idx.map(k => Math.round(Dm[k])), v: idx.map(k => Math.round(V[k] * 100) / 100), hr: hasHR ? idx.map(k => HR[k] || HR[Math.max(0, k - 1)] || 0) : [], alt: hasE ? idx.map(k => Math.round(Es[k] * 10) / 10) : [], cad: [], ll: hasLL ? idx.map(k => [Math.round(P[k].lat * 1e5) / 1e5, Math.round(P[k].lon * 1e5) / 1e5]) : [] } };
+  const detail = { id: '', run, name: '', type: run ? 'Run' : 'Ride', start, dist: Math.round(Dm[n - 1]), moving: mv, elapsed, elev: Math.round(gain), hrAvg: hn ? Math.round(hs / hn) : null, hrMax: hmax || null, cad: cadAvg, cal: raw.sess && raw.sess.cal || null, vMax: Math.max(...V), watts: wn ? Math.round(ws / wn) : null, desc: '', splits: splits.filter(x => x.km > 0.05), efforts,
+    s: { t: idx.map(k => T[k]), d: idx.map(k => Math.round(Dm[k])), v: idx.map(k => Math.round(V[k] * 100) / 100), hr: hasHR ? idx.map(k => HR[k] || HR[Math.max(0, k - 1)] || 0) : [], alt: hasE ? idx.map(k => Math.round(Es[k] * 10) / 10) : [], cad: [], w: hasW ? idx.map(k => Math.round(W[k] || 0)) : [], ll: hasLL ? idx.map(k => [Math.round(P[k].lat * 1e5) / 1e5, Math.round(P[k].lon * 1e5) / 1e5]) : [] } };
   const hour = new Date(start).getHours(), when = hour < 12 ? 'le matin' : hour < 18 ? "l'après-midi" : 'en soirée';
   const name = (raw.name || '').trim() || (run ? 'Course à pied ' : 'Sortie vélo ') + when;
   return { detail, name };

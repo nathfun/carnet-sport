@@ -77,6 +77,7 @@ struct Connections: View {
     @ObservedObject var model = PhoneUI.shared
     @AppStorage("healthAuto") var automatic=false
     @AppStorage("healthWrite") var write=true
+    @AppStorage("healthShare") var share=false
     @AppStorage("waterRemind") var water=false
     @AppStorage("photoWeeks") var weeks=0
     @State private var playlists:[MPMediaPlaylist]=[]
@@ -94,10 +95,11 @@ struct Connections: View {
                 Section {
                     Button("Autoriser Apple Santé") { Task { await HealthImport.shared.sync(request:true) } }
                     Toggle("Importer automatiquement (sorties et pesées)",isOn:$automatic)
+                    Toggle("Montrer mes nouvelles sorties à mes amis",isOn:$share)
                     Toggle("Enregistrer mes séances de muscu",isOn:$write)
                     if !model.notice.isEmpty { Text(model.notice).font(.footnote) }
                 } header: { Text("Apple Santé") } footer: {
-                    Text("Pas besoin d'Apple Watch : tout marche depuis l'iPhone seul. L'app importe tes courses et sorties vélo (avec la carte et le cardio) enregistrées par ta montre ou ton app de sport : Apple Watch, Garmin, Strava, Polar, Coros… Elle lit aussi ton poids et ta composition (balance Renpho…) et ajoute tes séances de muscu à tes anneaux.")
+                    Text("Pas besoin d'Apple Watch : tout marche depuis l'iPhone seul. L'app importe tes courses et sorties vélo (avec la carte et le cardio) enregistrées par ta montre ou ton app de sport : Apple Watch, Garmin, Polar, Coros… Elle lit aussi ton poids et ta composition (balance Renpho…) et ajoute tes séances de muscu à tes anneaux.")
                 }
                 Section("Calendrier · 14 jours") {
                     Button("Ajouter les séances à venir") { Task { await calendar() } }

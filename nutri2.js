@@ -69,7 +69,7 @@ function needs() {
 const kindOf = l => l.kind === 'run' || l.kind === 'bike' ? l.kind : (l.ex?.length ? 'gym' : l.kind || 'gym');
 /* séance du jour : faite, en cours ou prévue */
 function training(t) {
-  const s = S(), d = day0(t), done = s.log.filter(l => !l.hide && day0(l.start) === d).sort((a, b) => a.start - b.start), gym = done.find(l => kindOf(l) === 'gym') || done[0];
+  const s = S(), d = day0(t), done = s.log.filter(l => day0(l.start) === d).sort((a, b) => a.start - b.start), gym = done.find(l => kindOf(l) === 'gym') || done[0];
   if (gym) return { n: gym.name || 'Séance', at: gym.start, done: true, sets: (gym.ex || []).reduce((n, e) => n + (e.sets || []).filter(x => x.ok !== false).length, 0), min: r0(((gym.end || gym.start) - gym.start) / 6e4), kind: kindOf(gym) };
   if (d < day0(Date.now())) return null;
   let ps = []; try { ps = d === day0(Date.now()) ? window.VIEWS.plannedToday() : window.VIEWS.plansAll(d); } catch (_) {}
@@ -166,7 +166,7 @@ const goalView = () => { const n = needs(), c = cfg(), s = S(), o = s.nset; cons
 const best = l => Math.max(0, ...l.map(s => (+s.kg || 0) * (1 + Math.min(12, parseInt(s.r) || 1) / 30)));
 function stall() {
   const s = S(), now = Date.now(), H7 = new Map();
-  for (const l of s.log) if (!l.hide && l.start > now - 70 * DAY) for (const e of l.ex || []) { const w = (e.sets || []).filter(x => x.ok !== false && x.t !== 'e' && +x.kg > 0); if (w.length) { if (!H7.has(e.id)) H7.set(e.id, []); H7.get(e.id).push({ t: l.start, b: best(w), kg: Math.max(...w.map(x => +x.kg)) }); } }
+  for (const l of s.log) if (l.start > now - 70 * DAY) for (const e of l.ex || []) { const w = (e.sets || []).filter(x => x.ok !== false && x.t !== 'e' && +x.kg > 0); if (w.length) { if (!H7.has(e.id)) H7.set(e.id, []); H7.get(e.id).push({ t: l.start, b: best(w), kg: Math.max(...w.map(x => +x.kg)) }); } }
   const out = []; for (const [id, L] of H7) { L.sort((a, b) => a.t - b.t); const mx = Math.max(...L.map(x => x.b)), top = L.find(x => x.b >= mx * .995), since = L.filter(x => x.t > top.t); if (since.length >= 3 && L.length >= 5 && now - top.t >= 20 * DAY && L[L.length - 1].t > now - 10 * DAY) out.push({ id, L, n: since.length, weeks: Math.floor((now - top.t) / (7 * DAY)) }); }
   return out.sort((a, b) => b.n - a.n)[0] || null;
 }
@@ -448,7 +448,7 @@ function coursesAdd(items) { const s = S(); s.courses ||= []; for (const x of it
 
 /* ---------- « Pour toi » : ce que l'app a remarqué chez cette personne ---------- */
 function forYou() {
-  const s = S(), c = C(), now = Date.now(), t = day0(now), name = String(window.SYNC?.cfg?.().user?.name || '').split(' ')[0], logs = s.log.filter(l => !l.hide || l.src === 'indoor'), gym = logs.filter(l => kindOf(l) === 'gym').sort((a, b) => a.start - b.start), h = new Date().getHours(), out = [], eaten = Array.from({ length: 14 }, (_, i) => total(addDays(t, -i - 1))).filter(x => x.kcal >= 800);
+  const s = S(), c = C(), now = Date.now(), t = day0(now), name = String(window.SYNC?.cfg?.().user?.name || '').split(' ')[0], logs = s.log, gym = logs.filter(l => kindOf(l) === 'gym').sort((a, b) => a.start - b.start), h = new Date().getHours(), out = [], eaten = Array.from({ length: 14 }, (_, i) => total(addDays(t, -i - 1))).filter(x => x.kcal >= 800);
   const push = (w, e, a, b, go) => out.push({ w, e, t: a, s: b, go }), frn = v => String(Math.round(v * 10) / 10).replace('.', ','), tr = training(t);
   // record en vue dans la séance du jour
   let ps = []; try { ps = window.VIEWS.plannedToday(); } catch (_) {}

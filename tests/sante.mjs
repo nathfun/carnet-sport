@@ -1,0 +1,22 @@
+/* Sorties d'Apple Santé : même analyse que Strava, et « masquée aux amis » ne masque rien à soi-même. */
+import fs from 'fs'; import vm from 'vm';
+let bad=0; const ok=(n,c,x)=>{if(!c)bad++;console.log((c?'  ok  ':'  NON ')+n+(c?'':' → '+JSON.stringify(x)));};
+const src=fs.readFileSync('native.js','utf8'), a=src.indexOf('let healthTurn='), b=src.indexOf('/* meilleure série de la dernière fois, rappelée',a);
+const S={_owner:'lea',log:[],body:{weights:[],comp:[]}}, blobs=[], posts=[], w={document:{addEventListener(){}},Blob:class{constructor(p){this.t=p[0]}},console,setTimeout};
+w.window=w; w.C=()=>w.CARNET; w.post=(t,d)=>posts.push({t,...d}); w.CARNET={S:()=>S,save:()=>true,render(){},media:{ready:async()=>{},tx:async f=>{f({add:o=>blobs.push(o)});return true}}};
+vm.createContext(w); vm.runInContext(fs.readFileSync('fileimport.js','utf8'),w); vm.runInContext(src.slice(a,b)+'\nwindow.H=health;',w);
+const t0=Date.now()-3*864e5, N=1800, ser=(f,e=1)=>Array.from({length:N/e},(_,i)=>[t0+(i+1)*1000*e,f(i)]);
+const run=(id,o={})=>({id,kind:'run',start:t0,end:t0+N*1e3,sec:N,dist:6000,cal:400,elev:30,beats:ser(()=>150,5),cad:ser(()=>172,3),watts:ser(()=>250),steps:[],coords:Array.from({length:N},(_,i)=>[t0+i*1000,44.8+i*3.333/111195,-.57,20]),...o});
+await w.H({owner:'lea',entries:[run('imp_hk_1')],share:false}); let e=S.log[0], d=JSON.parse(blobs[0].blob.t);
+ok('sortie ajoutée, masquée aux amis par défaut',e.hide===true&&e.src==='file',e);
+ok('carte, 6 temps au km, meilleurs efforts',d.s.ll.length>100&&d.splits.length>=5&&d.efforts.some(x=>x.name==='5K'),[d.s.ll.length,d.splits.length,d.efforts.length]);
+ok('cardio, cadence et puissance',d.hrAvg===150&&d.cad===172&&d.watts===250&&d.s.w.length===d.s.t.length,[d.hrAvg,d.cad,d.watts]); ok('allure',Math.abs(e.pace-300)<2,e.pace); ok('app prévenue',posts.at(-1).done[0]==='imp_hk_1');
+await w.H({owner:'lea',entries:[run('imp_hk_1')]}); ok('pas de doublon',S.log.length===1&&blobs.length===1);
+S.log.length=0; await w.H({owner:'lea',share:true,entries:[run('imp_hk_2',{coords:[],cad:[],watts:[],steps:Array.from({length:30},(_,i)=>[t0+(i+1)*6e4,200])})]}); e=S.log[0]; d=JSON.parse(blobs.at(-1).blob.t);
+ok('montrée aux amis si accepté',!e.hide); ok('tapis sans GPS : temps au km justes',d.splits.length===6&&d.splits.every(x=>Math.abs(x.sec-300)<8)&&!d.s.ll.length&&d.hrAvg===150,d.splits);
+const now=Date.now(), late={start:now-36e5,end:now-18e5}; S.log.length=0; await w.H({owner:'lea',entries:[run('imp_hk_3',{coords:[],beats:[],cad:[],watts:[],...late})]}); ok('tracé pas encore arrivé : on repassera',S.log[0].src==='health'&&!posts.at(-1).done.length);
+await w.H({owner:'lea',entries:[run('imp_hk_3')]}); ok('tracé arrivé après coup : complétée sans doublon',S.log.length===1&&S.log[0].src==='file'&&posts.at(-1).done.length===1);
+await w.H({owner:'tom',entries:[run('imp_hk_4')]}); ok('autre compte : rien',S.log.length===1);
+ok('« masquée aux amis » ne sert plus à filtrer ses propres chiffres',!['native.js','coach.js','nutri2.js'].some(f=>/!\s*l\.hide\s*(\|\||&&)/.test(fs.readFileSync(f,'utf8'))));
+ok('plus de Strava dans les textes des proches',!/Strava/.test(['Connections','V3Progress','V3Legal'].map(f=>fs.readFileSync('ios/CarnetSport/'+f+'.swift','utf8')).join('')));
+console.log(bad?bad+' échec(s)':'tout passe'); process.exit(bad?1:0);

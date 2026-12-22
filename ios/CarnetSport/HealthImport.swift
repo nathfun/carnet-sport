@@ -2,10 +2,11 @@ import Foundation
 import HealthKit
 import WatchConnectivity
 import CoreLocation
+import UIKit
 
 /// Apple Santé, dans les deux sens :
 /// - on lit le corps (poids, masse grasse, masse maigre, IMC), par exemple envoyés par la balance Renpho ;
-/// - on importe les courses et sorties vélo (Apple Watch, Garmin, Strava, Polar… y copient tous leurs sorties),
+/// - on importe les courses et sorties vélo (Apple Watch, Garmin, Polar… y copient tous leurs sorties),
 ///   avec le cardio et le tracé — sauf pour l'administrateur, dont les sorties arrivent par Strava (pas de doublons) ;
 /// - on écrit les séances de muscu (quand la montre ne l'a pas déjà fait).
 @MainActor
@@ -20,8 +21,8 @@ final class HealthImport {
     private let energy = HKQuantityType(.activeEnergyBurned)
     private let heart = HKQuantityType(.heartRate)
     private let route = HKSeriesType.workoutRoute()
-    /// Les sorties viennent de Santé pour tout le monde, sauf l'admin (Strava).
-    private var importCardio: Bool { V3Store.shared.data?.user.admin != true }
+    /// Les sorties viennent de Santé pour tout le monde, sauf l'admin, relié à Strava. Dans la version Proches, Strava n'existe pas : Santé pour tous.
+    var importCardio: Bool { AppMode.proches || V3Store.shared.data?.user.admin != true }
 
     private func workoutsIn(_ predicate: NSPredicate) async throws -> [HKWorkout] {
         try await withCheckedThrowingContinuation { c in
@@ -48,31 +49,77 @@ final class HealthImport {
             })
         }
     }
-    /// Courses et sorties vélo de Santé, au format attendu par la page (native.js › health).
-    private func cardioEntries(_ period: NSPredicate) async -> [[String: Any]] {
+    /// Mesures détaillées d'une sortie (cardio, cadence, puissance, distance) : fin de la mesure, valeur, durée en secondes.
+    private func series(_ type: HKQuantityType, _ unit: HKUnit, _ w: HKWorkout, own: Bool) async -> [(Date, Double, Double)] {
+        var parts = [HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate, options: .strictStartDate)]
+        // Même appareil que la sortie : l'iPhone et la montre comptent tous les deux les pas, on ne les additionne pas.
+        if own { parts.append(HKQuery.predicateForObjects(from: Set([w.sourceRevision.source]))) }
+        let q = HKQuantitySeriesSampleQueryDescriptor(predicate: .quantitySample(type: type, predicate: NSCompoundPredicate(andPredicateWithSubpredicates: parts)), options: .orderByQuantitySampleStartDate)
+        var out = [(Date, Double, Double)]()
+        do { for try await x in q.results(for: store) { out.append((x.dateInterval.end, x.quantity.doubleValue(for: unit), x.dateInterval.duration)) } } catch { return [] }
+        return out.sorted { $0.0 < $1.0 }
+    }
+    private func rides(_ period: NSPredicate) async -> [HKWorkout] {
         guard importCardio, let list = try? await workoutsIn(period) else { return [] }
+        return list.filter { $0.workoutActivityType == .running || $0.workoutActivityType == .cycling }
+    }
+    private func ident(_ w: HKWorkout) -> String { "imp_hk_" + w.uuid.uuidString }
+    private func doneKey(_ owner: String) -> String { "healthDone-" + owner }
+    /// L'app a bien reçu ces sorties : on ne les relira plus à chaque ouverture.
+    func imported(_ ids: [String], _ owner: String) {
+        guard !ids.isEmpty else { return }
+        let k = doneKey(owner), old = UserDefaults.standard.stringArray(forKey: k) ?? []
+        UserDefaults.standard.set(Array(Set(old).union(ids)), forKey: k)
+    }
+
+    /// Une sortie complète, au format attendu par la page (native.js › healthRun).
+    private func entry(_ w: HKWorkout) async -> [String: Any] {
         let ms: (Date) -> Double = { $0.timeIntervalSince1970 * 1000 }
-        var out = [[String: Any]]()
-        for w in list where w.workoutActivityType == .running || w.workoutActivityType == .cycling {
-            let run = w.workoutActivityType == .running
-            let dist = w.statistics(for: HKQuantityType(run ? .distanceWalkingRunning : .distanceCycling))?.sumQuantity()?.doubleValue(for: .meter()) ?? 0
-            let cal = w.statistics(for: energy)?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
-            let elev = (w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter()) ?? 0
-            let span = HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate, options: .strictStartDate)
-            let hr = (try? await samples(heart, span)) ?? []
-            let beats = hr.reversed().map { [ms($0.startDate), $0.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))] }
-            var coords = [[Double]]()
-            for track in (try? await routes(w)) ?? [] {
-                let pts = (try? await locations(track)) ?? []
-                let step = max(1, pts.count / 3000)
-                for i in stride(from: 0, to: pts.count, by: step) {
-                    let p = pts[i]; coords.append([ms(p.timestamp), p.coordinate.latitude, p.coordinate.longitude, p.altitude])
-                }
-            }
-            out.append(["id": "imp_hk_" + w.uuid.uuidString, "kind": run ? "run" : "bike", "start": ms(w.startDate), "end": ms(w.endDate),
-                        "sec": w.duration, "dist": dist, "cal": cal, "elev": elev, "beats": beats, "coords": coords])
+        let run = w.workoutActivityType == .running, perMin = HKUnit.count().unitDivided(by: .minute())
+        let distType = HKQuantityType(run ? .distanceWalkingRunning : .distanceCycling)
+        let dist = w.statistics(for: distType)?.sumQuantity()?.doubleValue(for: .meter()) ?? 0
+        let cal = w.statistics(for: energy)?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
+        let elev = (w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter()) ?? 0
+        var beats = await series(heart, perMin, w, own: true)
+        if beats.isEmpty { beats = await series(heart, perMin, w, own: false) }
+        var cad = [[Double]]()
+        if run {
+            for s in await series(HKQuantityType(.stepCount), .count(), w, own: true) where s.2 > 0 { cad.append([ms(s.0), s.1 / s.2 * 60]) }
+        } else {
+            for s in await series(HKQuantityType(.cyclingCadence), perMin, w, own: false) { cad.append([ms(s.0), s.1]) }
         }
-        return out
+        var watts = [[Double]]()
+        for s in await series(HKQuantityType(run ? .runningPower : .cyclingPower), .watt(), w, own: run) { watts.append([ms(s.0), s.1]) }
+        var coords = [[Double]]()
+        for track in (try? await routes(w)) ?? [] {
+            let pts = (try? await locations(track)) ?? []
+            let step = max(1, pts.count / 3000)
+            for i in stride(from: 0, to: pts.count, by: step) {
+                let p = pts[i]; coords.append([ms(p.timestamp), p.coordinate.latitude, p.coordinate.longitude, p.altitude])
+            }
+        }
+        // Tapis ou home-trainer : pas de GPS, la distance mesurée fait l'analyse.
+        var steps = [[Double]]()
+        if coords.count < 10 { for s in await series(distType, .meter(), w, own: true) { steps.append([ms(s.0), s.1]) } }
+        let pulse: [[Double]] = beats.map { [ms($0.0), $0.1] }
+        return ["id": ident(w), "kind": run ? "run" : "bike", "start": ms(w.startDate), "end": ms(w.endDate),
+                "sec": w.duration, "dist": dist, "cal": cal, "elev": elev, "beats": pulse, "coords": coords,
+                "cad": cad, "watts": watts, "steps": steps]
+    }
+
+    /// Une seule fois, au premier import : c'est la personne qui décide si ses amis voient ses sorties.
+    private func askShare() async {
+        guard UserDefaults.standard.object(forKey: "healthShare") == nil,
+              var top = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
+        guard !top.isBeingDismissed, !(top is UIAlertController) else { return }
+        let yes: Bool = await withCheckedContinuation { c in
+            let a = UIAlertController(title: "Montrer tes sorties à tes amis ?", message: "Ils verront la distance, la durée et le dénivelé. Jamais la carte ni ton cardio. Tu peux changer d'avis dans Réglages › Apple Santé.", preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: "Non, seulement moi", style: .cancel) { _ in c.resume(returning: false) })
+            a.addAction(UIAlertAction(title: "Oui, les montrer", style: .default) { _ in c.resume(returning: true) })
+            top.present(a, animated: true)
+        }
+        UserDefaults.standard.set(yes, forKey: "healthShare")
     }
 
     private func samples(_ type: HKSampleType, _ predicate: NSPredicate) async throws -> [HKQuantitySample] {
@@ -87,7 +134,8 @@ final class HealthImport {
     /// Demande l'accès (lecture du corps, écriture des séances).
     func authorize() async throws {
         var read: Set<HKObjectType> = [mass, fat, lean, bmi]
-        if importCardio { read.formUnion([HKObjectType.workoutType(), heart, route, energy, HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling)]) }
+        if importCardio { read.formUnion([HKObjectType.workoutType(), heart, route, energy, HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling),
+            HKQuantityType(.stepCount), HKQuantityType(.runningPower), HKQuantityType(.cyclingPower), HKQuantityType(.cyclingCadence)]) }
         try await store.requestAuthorization(toShare: [HKObjectType.workoutType(), energy], read: read)
         UserDefaults.standard.set(true, forKey: "healthAuto")
     }
@@ -120,10 +168,23 @@ final class HealthImport {
                 if let w = near(kg, f.startDate) { row["kg"] = w.quantity.doubleValue(for: .gramUnit(with: .kilo)) }
                 comp.append(row)
             }
-            let entries = await cardioEntries(period)
             guard ui.session.owner == owner else { return }
-            NativeBridge.shared.invoke("health", ["owner": owner, "weights": weights, "comp": comp, "entries": entries])
-            if request { ui.notice = entries.isEmpty ? "\(weights.count) pesée(s) lue(s) dans Santé." : "\(entries.count) sortie(s) et \(weights.count) pesée(s) lues dans Santé." }
+            NativeBridge.shared.invoke("health", ["owner": owner, "weights": weights, "comp": comp])
+            // Seulement les sorties nouvelles, par paquets : l'app reste fluide même avec un an d'historique.
+            let known = Set(request ? [] : prefs.stringArray(forKey: doneKey(owner)) ?? [])
+            let list = await rides(period).filter { !known.contains(ident($0)) }
+            if request && !list.isEmpty { await askShare() }
+            var pack = [[String: Any]](), n = 0
+            for (i, w) in list.enumerated() {
+                pack.append(await entry(w))
+                if pack.count == 5 || i == list.count - 1 {
+                    guard ui.session.owner == owner else { return }
+                    NativeBridge.shared.invoke("health", ["owner": owner, "entries": pack, "share": prefs.bool(forKey: "healthShare")])
+                    n += pack.count; pack = []
+                    if request && n < list.count { ui.notice = "Lecture de tes sorties : \(n) sur \(list.count)…" }
+                }
+            }
+            if request { ui.notice = list.isEmpty ? "\(weights.count) pesée(s) lue(s) dans Santé." : "\(list.count) sortie(s) et \(weights.count) pesée(s) lues dans Santé." }
         } catch { ui.notice = error.localizedDescription }
     }
 

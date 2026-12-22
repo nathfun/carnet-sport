@@ -45,7 +45,7 @@ final class V3Tour: ObservableObject {
     private func finish() {
         UserDefaults.standard.set(true, forKey: "tourDone"); PhoneUI.shared.command("tourdone")
         // Course ou vélo choisis : on propose tout de suite Apple Santé pour importer les sorties.
-        if let d = V3Store.shared.data, d.hasRun || d.hasBike, d.user.admin != true, !UserDefaults.standard.bool(forKey: "healthAsked") {
+        if let d = V3Store.shared.data, d.hasRun || d.hasBike, AppMode.proches || d.user.admin != true, !UserDefaults.standard.bool(forKey: "healthAsked") {
             UserDefaults.standard.set(true, forKey: "healthAsked")
             Task { @MainActor in try? await Task.sleep(nanoseconds: 600_000_000); await HealthImport.shared.sync(request: true) }
         }
