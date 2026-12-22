@@ -73,7 +73,7 @@ const KEYS = ['date', 'objectif', 'seances_par_semaine', 'salle', 'point_sensibl
 function data(ctx, co) { const o = {}; for (const k of KEYS) if (ctx[k] != null && ctx[k] !== '') o[k] = ctx[k]; if (co.health && ctx.sante) o.sante = ctx.sante; if (co.food && ctx.repas) o.repas = ctx.repas; return o; }
 
 /* ---------- appel ---------- */
-async function ask(env, model, kind, tone, messages, short) {
+export async function ask(env, model, kind, tone, messages, short) {
   const K = KINDS[kind], body = { model, max_tokens: model === SONNET ? K.max : Math.min(K.max, 900), system: `${RULES}\n\n${TONES[tone] || TONES.direct}${short ? '\nSois très bref : deux phrases au plus.' : ''}\n\nTa tâche : ${K.task}`, messages, output_config: { effort: 'low', format: { type: 'json_schema', schema: K.schema } }, ...(model === HAIKU ? { thinking: { type: 'disabled' } } : {}) };
   let r; for (let i = 0; i < 2; i++) { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2026-10-21' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) }); if (r.status !== 529 && r.status < 500) break; }
   if (!r.ok) { const t = await r.text().catch(() => ''); console.log('coach', kind, r.status, t.slice(0, 300)); return { cost: 0, bad: r.status }; }
