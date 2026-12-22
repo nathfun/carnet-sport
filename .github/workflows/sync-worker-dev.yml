@@ -66,6 +66,18 @@ jobs:
           sleep 8
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
           for P in status admin; do echo "COACH_$P $(curl -s -m 20 -w ' HTTP %{http_code}' -H "Authorization: Bearer $SK" "https://carnet-sport-sync-dev.$SUB.workers.dev/coach/$P" | jq -Rc 'sub("\"users\":\\[[^]]*\\]";"")' | cut -c1-300)"; done
+      - name: Compte admin de test (seulement si demandé)
+        if: contains(github.event.head_commit.message, '[admin-test]')
+        env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.TEST_ADMIN_PASS }}" }
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-dev.$SUB.workers.dev"
+          ME=$(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/me")
+          echo "ADMIN_TEST pseudo=$(echo "$ME" | jq -r .u) admin=$(echo "$ME" | jq -r .admin) email=$(echo "$ME" | jq -r 'if (.email // "") == "" then "non" else "oui" end)"
+          if [ -n "$NP" ]; then
+            export U=$(echo "$ME" | jq -r .u)
+            jq -n '{u: env.U, pass: env.NP}' | curl -s -m 20 -o /dev/null -w 'ADMIN_TEST nouveau mot de passe : HTTP %{http_code}\n' -X POST -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/reset"
+          fi
       - name: Envoi d'e-mails (si configuré)
         env: { RK: "${{ secrets.RESEND_KEY }}", MF: "${{ secrets.MAIL_FROM }}" }
         run: |
