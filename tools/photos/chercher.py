@@ -11,12 +11,28 @@ def get(u, js=True, n=3):
         except Exception as e: err = e; time.sleep(3 * (k + 1))
     print('  échec', u[:110], err, flush=True); return None
 txt = lambda s: re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', s or '')).strip()
+def pages(q):
+    base = dict(action='query', format='json', generator='search', gsrnamespace=6, gsrlimit=40, gsrsearch=q + ' filetype:bitmap', prop='imageinfo', iiprop='url|extmetadata|size', iiextmetadatafilter='LicenseShortName|Artist', iiurlwidth=960)
+    out, cont = {}, {}
+    for turn in range(6):
+        for k in range(4):
+            j = get('https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode({**base, **cont})) or {}
+            if 'query' in j or 'error' not in j: break
+            print('  erreur API', str(j['error'])[:160], flush=True); time.sleep(8 * (k + 1))
+        for i, p in j.get('query', {}).get('pages', {}).items():
+            o = out.setdefault(i, p)
+            if p.get('imageinfo'): o['imageinfo'] = p['imageinfo']
+        cont = j.get('continue') or {}
+        if not cont or 'gsroffset' in cont and 'iistart' not in cont: break
+    return sorted(out.values(), key=lambda p: p.get('index', 99))
 def commons(q):
-    j = get('https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode(dict(action='query', format='json', generator='search', gsrnamespace=6, gsrlimit=50, gsrsearch=q + ' filetype:bitmap', prop='imageinfo', iiprop='url|extmetadata|size', iiurlwidth=960)))
-    for p in sorted((j or {}).get('query', {}).get('pages', {}).values(), key=lambda p: p.get('index', 99)):
-        i = (p.get('imageinfo') or [{}])[0]; m = i.get('extmetadata', {}); lic = m.get('LicenseShortName', {}).get('value', '')
+    P = pages(q); n = 0
+    for p in P:
+        i = (p.get('imageinfo') or [{}])[0]; m = i.get('extmetadata') or {}; lic = m.get('LicenseShortName', {}).get('value', '')
         if not re.match(r'^(CC0|Public domain|CC BY \d)', lic) or i.get('width', 0) < 900: continue
-        yield dict(src='Wikimedia Commons', title=p['title'][5:], url=i.get('thumburl') or i['url'], small=(i.get('thumburl') or i['url']).replace('/960px-', '/330px-'), page=i['descriptionurl'], by=txt(m.get('Artist', {}).get('value'))[:80], lic=lic)
+        n += 1; u = i.get('thumburl') or i['url']
+        yield dict(src='Wikimedia Commons', title=p['title'][5:], url=u, small=u.replace('/960px-', '/330px-'), page=i['descriptionurl'], by=txt(m.get('Artist', {}).get('value'))[:80], lic=lic)
+    if n < 3: print('  peu :', q, len(P), 'pages,', sum(1 for p in P if p.get('imageinfo')), 'avec infos,', n, 'libres', flush=True)
 Q = json.load(open('tools/photos/requetes.json')); os.makedirs('out', exist_ok=True); allr, rows = {}, {}; N = 10
 def load(c):
     d = get(c['small'], False, 2)
