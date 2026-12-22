@@ -196,6 +196,7 @@ struct V3NutritionPage: View {
                     HStack(spacing: 10) {
                         Image(systemName: "dumbbell.fill").foregroundStyle(V3C.accentSoft)
                         Text(trainText(tr, d.more)).font(.subheadline).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
+                        V3ProStar(size: 14)
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }

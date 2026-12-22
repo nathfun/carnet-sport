@@ -160,9 +160,10 @@ struct V3PressStyle: ButtonStyle {
 
 struct V3Header: View {
     let text: String
-    init(_ t: String) { text = t }
+    let pro: Bool
+    init(_ t: String, pro: Bool = false) { text = t; self.pro = pro }
     var body: some View {
-        Text(text.uppercased()).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, -4)
+        HStack(spacing: 6) { Text(text.uppercased()).font(.footnote).foregroundStyle(.secondary); if pro { V3ProStar(size: 13) } }.padding(.horizontal, 16).padding(.bottom, -4)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

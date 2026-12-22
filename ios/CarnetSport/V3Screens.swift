@@ -543,9 +543,9 @@ struct V3Tools: View {
     @ObservedObject private var store = V3Store.shared
     @ObservedObject private var pro = Premium.shared
     @State private var buy = false
-    /// Le Coach fait partie de Premium. La nutrition est ouverte à tous pendant les tests.
+    /// Premium : le Coach et la partie avancée de l'alimentation. Le journal, le scanner, les recettes, l'objectif et les goûts restent gratuits.
     /// Ajouter un outil ici suffit : il prend l'étoile et se verrouille.
-    static let premium: Set<String> = ["tool:coach"]
+    static let premium: Set<String> = ["tool:coach", "tool:bilan"]
     func locked(_ k: String) -> Bool { Self.premium.contains(k) && !pro.unlocked }
     let groups: [(String, [(String, String, String, String)])] = [
         ("Entraînement", [("🏋️", "Charge max", "Estimer mon maximum et mes charges", "tool:cm"),
@@ -565,7 +565,7 @@ struct V3Tools: View {
                 V3Title(title: "Outils")
                 ForEach(groups, id: \.0) { g in
                     VStack(alignment: .leading, spacing: 8) {
-                        V3Header(g.0)
+                        V3Header(g.0, pro: g.0 == "Alimentation")
                         V3Group {
                             ForEach(Array(g.1.enumerated()), id: \.offset) { i, r in
                                 if i > 0 { V3Divider(inset: 62) }

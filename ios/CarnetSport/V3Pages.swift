@@ -27,8 +27,8 @@ struct V3RouteView: View {
                 case .scanner: V3ScannerPage()
                 case .recipes: V3RecipesPage()
                 case .nutGoal: V3CaloriesPage()
-                case .nutReview: V3NutReviewPage()
-                case .nutTrain: V3NutTrainPage()
+                case .nutReview: V3ProGate(title: "Bilan", head: "Ta vraie dépense, pas une estimation", text: "L'app compare tes repas et ton poids pour trouver combien tu dépenses vraiment, puis te propose d'ajuster ton objectif. Avec tes graphiques sur 7, 30 ou 90 jours.") { V3NutReviewPage() }
+                case .nutTrain: V3ProGate(title: "Autour de ta séance", head: "Quoi manger, et quand", text: "Avant et après ta séance, selon son heure et son contenu. Avec un point sur les exercices où tu stagnes.") { V3NutTrainPage() }
                 case .nutPrefs: V3NutPrefsPage()
                 case .salle: V3SallePage()
                 case .compare: V3ComparePage(d: d, open: open)
@@ -445,7 +445,7 @@ struct V3SettingsPage: View {
             }.buttonStyle(V3PressStyle())
             NavigationLink(value: V3Route.premium) {
                 V3Row(leading: V3StarShape().fill(V3Gold.ink).frame(width: 20, height: 20).frame(width: 32, height: 32).background(V3Gold.fill, in: RoundedRectangle(cornerRadius: 9)),
-                      title: "Premium", subtitle: pro.active ? "Actif" : "Coach, nutrition et thèmes exclusifs")
+                      title: "Premium", subtitle: pro.active ? "Actif" : "Coach, alimentation avancée et thèmes exclusifs")
             }.buttonStyle(V3PressStyle()).v3Card()
             V3Header("Profil sportif")
             V3Group {

@@ -141,6 +141,29 @@ struct V3ProStarLegend: View {
     }
 }
 
+/// Verrou d'une page Premium, posé sur la page elle-même : il tient quel que soit le chemin pour y arriver.
+struct V3ProGate<Content: View>: View {
+    let title: String
+    let head: String
+    let text: String
+    @ViewBuilder let content: () -> Content
+    @ObservedObject private var pro = Premium.shared
+    @State private var buy = false
+    var body: some View {
+        if pro.unlocked { content() }
+        else {
+            V3Page(title: title) {
+                VStack(alignment: .leading, spacing: 12) {
+                    V3ProStar(size: 34)
+                    Text(head).font(.title2.weight(.bold))
+                    Text(text).foregroundStyle(.secondary)
+                    Button("Découvrir Premium") { buy = true }.buttonStyle(V3PrimaryStyle(height: 52)).padding(.top, 6)
+                }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+            }.sheet(isPresented: $buy) { V3Paywall() }
+        }
+    }
+}
+
 struct V3ProBadge: View {
     var body: some View {
         Text("Premium").font(.system(size: 11, weight: .heavy)).foregroundStyle(V3Gold.ink)
@@ -182,7 +205,7 @@ struct V3Paywall: View {
                 }
                 VStack(alignment: .leading, spacing: 16) {
                     line("bubble.left", "Coach", "Il lit tes séances et te dit quoi changer")
-                    line("fork.knife", "Nutrition", "Repères du jour et idées de repas")
+                    line("fork.knife", "Alimentation avancée", "Ta vraie dépense, tes analyses et tes repas autour des séances")
                     line("paintbrush", "Thèmes exclusifs", "Or, Carbone, Aurore et Magma")
                     line("star", "Anneau doré", "Autour de ta photo, visible par tes amis")
                     V3ProStarLegend()
@@ -268,8 +291,8 @@ struct V3PremiumPage: View {
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     V3ProBadge()
-                    Text("Coach, nutrition et thèmes exclusifs").font(.title3.weight(.bold))
-                    Text("Tout le reste d'Antares est gratuit et le restera : séances, suivi, amis et flamme.").foregroundStyle(.secondary)
+                    Text("Coach, alimentation avancée et thèmes exclusifs").font(.title3.weight(.bold))
+                    Text("Tout le reste d'Antares est gratuit et le restera : séances, suivi, amis, flamme, journal des repas, scanner et recettes.").foregroundStyle(.secondary)
                     Button("Découvrir Premium") { buy = true }.buttonStyle(V3GoldStyle(height: 50))
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
                 Button("Restaurer mes achats") { Task { await pro.restore() } }.foregroundStyle(V3C.accentSoft).disabled(pro.busy)

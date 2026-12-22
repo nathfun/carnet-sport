@@ -10,13 +10,13 @@
         {
           "adHocOffers" : [], "codeOffers" : [], "displayPrice" : "29.99", "familyShareable" : false, "groupNumber" : 1, "internalID" : "6740000001",
           "introductoryOffer" : { "internalID" : "5C1E0A11", "paymentMode" : "free", "subscriptionPeriod" : "P1W" },
-          "localizations" : [ { "description" : "Coach, nutrition et thèmes exclusifs", "displayName" : "Premium annuel", "locale" : "fr" } ],
+          "localizations" : [ { "description" : "Coach, alimentation avancée et thèmes", "displayName" : "Premium annuel", "locale" : "fr" } ],
           "productID" : "com.nathfun.premium.annuel", "recurringSubscriptionPeriod" : "P1Y", "referenceName" : "Annuel", "subscriptionGroupID" : "21480001", "type" : "RecurringSubscription"
         },
         {
           "adHocOffers" : [], "codeOffers" : [], "displayPrice" : "2.99", "familyShareable" : false, "groupNumber" : 1, "internalID" : "6740000002",
           "introductoryOffer" : null,
-          "localizations" : [ { "description" : "Coach, nutrition et thèmes exclusifs", "displayName" : "Premium mensuel", "locale" : "fr" } ],
+          "localizations" : [ { "description" : "Coach, alimentation avancée et thèmes", "displayName" : "Premium mensuel", "locale" : "fr" } ],
           "productID" : "com.nathfun.premium.mensuel", "recurringSubscriptionPeriod" : "P1M", "referenceName" : "Mensuel", "subscriptionGroupID" : "21480001", "type" : "RecurringSubscription"
         }
       ]
