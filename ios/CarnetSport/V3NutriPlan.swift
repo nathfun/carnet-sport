@@ -8,75 +8,11 @@ struct NutGoal: Decodable {
     let measured, floored, follow, hide: Bool
     let goal, asked, block: String
     let w, h: Double; let age: Int; let sex: String
+    struct Alt: Decodable { let kcal, rate: Double; let block: String }
+    struct Pt: Decodable { let t, kg: Double }
+    let alts: [String: Alt]; let past, plan: [Pt]
 }
 
-struct V3NutGoalPage: View {
-    @ObservedObject private var nut = Nut.shared
-    @State private var d: NutGoal?
-    static let goals: [(String, String, String)] = [("prise", "Prendre du muscle", "Un peu plus que ce que tu dépenses"), ("stable", "Rester stable", "Progresser sans changer de poids"), ("seche", "Sécher", "Perdre du gras en gardant le muscle")]
-    func set(_ a: [String: Any]) {
-        UISelectionFeedbackGenerator().selectionChanged()
-        Task { if let v = await nut.get(NutGoal.self, "setgoal", a) { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { d = v }; nut.hide = v.hide; nut.rev += 1 } }
-    }
-    var body: some View {
-        V3Page(title: "Objectif") {
-            if let d { content(d) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 240) }
-        }
-        .task(id: nut.rev) { if let v = await nut.get(NutGoal.self, "goal") { d = v; nut.hide = v.hide } }
-    }
-    @ViewBuilder func content(_ d: NutGoal) -> some View {
-        VStack(spacing: 10) { ForEach(Self.goals, id: \.0) { o in choice(o, on: d.asked == o.0) } }
-        if d.block == "mineur" { note("Avant 18 ans, l'app ne propose pas de sèche : ton corps se construit encore. Tes repères restent sur « stable ». Pour perdre du poids, parles-en à un médecin.") }
-        if d.block == "poids" { note("Ton poids est déjà bas pour ta taille : l'app garde des repères stables. Si tu veux quand même sécher, vois un professionnel.") }
-        if d.goal != "stable" { rate(d) }
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Tes repères par jour").font(.subheadline).foregroundStyle(.secondary)
-            if !d.hide {
-                HStack(alignment: .firstTextBaseline, spacing: 7) { Text(Fmt.num(d.kcal, 0)).font(.system(size: 42, weight: .bold, design: .rounded)).contentTransition(.numericText()); Text("kcal en moyenne").foregroundStyle(.secondary) }
-            }
-            HStack { stat("Protéines", d.p, NutC.p); stat("Glucides", d.g, NutC.g); stat("Lipides", d.l, NutC.l) }
-            if !d.hide { Text(d.measured ? "D'après ta dépense mesurée : \(Fmt.num(d.tdee, 0)) kcal par jour." : "D'après une dépense estimée à \(Fmt.num(d.tdee, 0)) kcal par jour. Le bilan de la semaine l'affinera.").font(.footnote).foregroundStyle(.secondary) }
-            if d.floored { Text("On ne descend pas en dessous de ce minimum, même si le rythme choisi le demanderait.").font(.footnote).foregroundStyle(.secondary) }
-        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
-        V3Group {
-            toggle("Suivre mes séances", "Plus de glucides les jours de séance, un peu moins les autres", d.follow) { set(["follow": $0]) }
-            V3Divider()
-            toggle("Sans afficher les calories", "Seulement les protéines et les repas", d.hide) { set(["hide": $0]) }
-        }
-        V3Group {
-            NavigationLink(value: V3Route.calories) { V3Row(leading: Image(systemName: "flame").foregroundStyle(V3C.accentSoft).frame(width: 26), title: "Ma dépense", subtitle: "Âge, taille, activité et sport") }.buttonStyle(V3PressStyle())
-            V3Divider()
-            NavigationLink(value: V3Route.nutReview) { V3Row(leading: Image(systemName: "chart.line.uptrend.xyaxis").foregroundStyle(V3C.accentSoft).frame(width: 26), title: "Bilan de la semaine", subtitle: "Ajuster selon ton poids") }.buttonStyle(V3PressStyle())
-            if d.measured { V3Divider(); Button { set(["reset": true]) } label: { V3Row(leading: Image(systemName: "arrow.counterclockwise").foregroundStyle(V3C.accentSoft).frame(width: 26), title: "Repartir de l'estimation", chevron: false) }.buttonStyle(V3PressStyle()) }
-        }
-        NSourceButton()
-        Text("Des repères pour un adulte en bonne santé, pas un avis médical. Enceinte, malade ou en difficulté avec la nourriture : vois d'abord un professionnel.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
-    }
-    func note(_ s: String) -> some View { Text(s).font(.subheadline).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(20) }
-    func choice(_ o: (String, String, String), on: Bool) -> some View {
-        Button { set(["goal": o.0]) } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) { Text(o.1).font(.system(size: 18, weight: .bold)).foregroundStyle(V3C.ink); Text(o.2).font(.subheadline).foregroundStyle(.secondary) }
-                Spacer()
-                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 25)).foregroundStyle(on ? V3C.accent : Color.secondary.opacity(0.5))
-            }.padding(.horizontal, 16).frame(minHeight: 70).background(on ? V3C.accent.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 22, style: .continuous)).v3Card(22)
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(on ? V3C.accent : .clear, lineWidth: 1.5))
-        }.buttonStyle(V3PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
-    }
-    func rate(_ d: NutGoal) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack { Text("Rythme").font(.headline); Spacer(); Text("\(d.goal == "seche" ? "−" : "+") \(Fmt.num(d.rate, 2)) kg par semaine").v3Rounded(17, .bold).foregroundStyle(V3C.accentSoft) }
-            NRate(value: d.rate, max: Swift.max(0.15, d.max)) { set(["rate": $0]) }
-            HStack { Text("Doucement"); Spacer(); Text(d.goal == "seche" ? "Plus vite, plus dur à tenir" : "Plus vite, avec plus de gras") }.font(.footnote).foregroundStyle(.secondary)
-        }.padding(18).v3Card()
-    }
-    func stat(_ n: String, _ v: Double, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) { Text("\(Fmt.num(v, 0)) g").v3Rounded(20, .bold).foregroundStyle(c); Text(n).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-    func toggle(_ t: String, _ s: String, _ v: Bool, _ f: @escaping (Bool) -> Void) -> some View {
-        Toggle(isOn: Binding(get: { v }, set: { f($0) })) { VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 16, weight: .semibold)); Text(s).font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
-    }
-}
 /// Curseur du rythme : n'enregistre qu'au moment où on le lâche.
 struct NRate: View {
     let value: Double, max: Double
@@ -132,7 +68,8 @@ struct V3NutReviewPage: View {
         if r.pts.count >= 2 { weight(r) }
         if !r.hide { eaten(r) }
         if r.ready { advice(r) }
-        NSourceButton(title: "Comment on calcule ta dépense")
+        NSourceButton(title: "Comment on calcule ta dépense", topic: .review)
+        NutStatsSection()
     }
     func need(_ n: String, _ v: Int, _ m: Int) -> some View {
         VStack(spacing: 6) { HStack { Text(n).font(.subheadline.weight(.semibold)); Spacer(); Text("\(min(v, m)) / \(m)").v3Rounded(15) }; NBar(v: Double(v), max: Double(m), color: v >= m ? NutC.good : V3C.accent) }
@@ -179,7 +116,7 @@ struct V3NutReviewPage: View {
 
 struct NutRecipe: Decodable, Identifiable, Hashable {
     struct It: Decodable, Hashable { let id, n, e: String; let g: Double }
-    let i: Int; let n, e: String; let min: Int; let tags: String; let kcal, p, g, l: Double; let items: [It]; let steps: [String]
+    let i: Int; let n, e: String; let min: Int; let tags: String; let fav: Bool; let why: String; let kcal, p, g, l: Double; let items: [It]; let steps: [String]
     var id: Int { i }
     var dict: [[String: Any]] { items.map { ["id": $0.id, "g": $0.g] } }
 }
@@ -209,7 +146,6 @@ struct V3NutTrainPage: View {
         V3Header("Ce que tes séances disent")
         if let s = d.st { stall(s) }
         else { VStack(alignment: .leading, spacing: 6) { Text("Rien à signaler").font(.headline); Text("Aucun exercice ne stagne depuis trois semaines. Si ça arrive, on regardera ensemble si ton alimentation peut l'expliquer.").font(.subheadline).foregroundStyle(.secondary) }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card() }
-        NSourceButton()
     }
     func timeline(_ d: NutAround, _ tr: NutTrain) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -260,7 +196,7 @@ struct V3NutTrainPage: View {
 
 // MARK: - Recettes
 
-struct NutRecipes: Decodable { struct Left: Decodable { let kcal, p: Double }; let when: String; let left: Left; let list: [NutRecipe] }
+struct NutRecipes: Decodable { struct Left: Decodable { let kcal, p: Double }; let when: String; let left: Left; let total: Int; let filtered: Bool; let list: [NutRecipe] }
 
 struct V3RecipesPage: View {
     @ObservedObject private var nut = Nut.shared
@@ -269,15 +205,22 @@ struct V3RecipesPage: View {
     @State private var d: NutRecipes?
     @State private var open: NutRecipe?
     @State private var list = false
-    static let tags: [(String, String)] = [("", "Toutes"), ("r", "15 min ou moins"), ("e", "Pas cher"), ("v", "Végé")]
+    static let tags: [(String, String)] = [("", "Pour moi"), ("f", "❤️ Préférées"), ("r", "15 min ou moins"), ("e", "Pas cher"), ("v", "Végé")]
     var body: some View {
         V3Page(title: "Recettes") {
             if let d, d.left.kcal > 50 { Text(nut.hide ? "\(Fmt.num(d.left.p, 0)) g de protéines à placer aujourd'hui" : "Il te reste \(Fmt.num(d.left.kcal, 0)) kcal et \(Fmt.num(d.left.p, 0)) g de protéines aujourd'hui").font(.subheadline).foregroundStyle(.secondary) }
             V3Pills(options: NutC.meals, selected: when) { when = $0 }
             V3Pills(options: Self.tags, selected: tag) { tag = $0 }
+            NavigationLink(value: V3Route.nutPrefs) {
+                HStack(spacing: 10) {
+                    Image(systemName: "heart.text.square").font(.system(size: 20)).foregroundStyle(V3C.accentSoft)
+                    Text(d?.filtered == true ? "Triées selon tes goûts" : "Dis-moi ce que tu aimes, je trie pour toi").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
+                    Spacer(); Text("Modifier").font(.footnote).foregroundStyle(.secondary); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }.padding(.horizontal, 16).frame(minHeight: 50).v3Card(20)
+            }.buttonStyle(V3PressStyle())
             if let d {
-                if d.list.isEmpty { Text("Aucune recette avec ce filtre.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24).v3Card() }
-                ForEach(Array(d.list.enumerated()), id: \.element.id) { i, r in Button { open = r } label: { card(r, first: i == 0) }.buttonStyle(V3PressStyle()) }
+                if d.list.isEmpty { Text(tag == "f" ? "Touche le cœur d'une recette pour la garder ici." : "Aucune recette avec ces filtres.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24).v3Card() }
+                ForEach(Array(d.list.enumerated()), id: \.element.id) { _, r in Button { open = r } label: { card(r) }.buttonStyle(V3PressStyle()) }
                 Text("Les portions sont calculées pour toi, d'après tes repères et ce que tu as déjà mangé.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
         }
@@ -286,13 +229,11 @@ struct V3RecipesPage: View {
         .sheet(item: $open) { r in NRecipeSheet(r: r, meal: when) }
         .sheet(isPresented: $list) { NShoppingSheet() }
     }
-    func card(_ r: NutRecipe, first: Bool) -> some View {
+    func card(_ r: NutRecipe) -> some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                LinearGradient(colors: [V3C.gradient[1].opacity(0.55), V3C.gradient[2].opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Text(r.e).font(.system(size: 50)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                if first { Text("Colle à ta journée").font(.footnote.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.55), in: Capsule()).padding(12) }
-            }.frame(height: 100)
+            NDish(i: r.i, height: 160)
+                .overlay(alignment: .topTrailing) { if r.fav { Image(systemName: "heart.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(V3C.accent, in: Circle()).padding(10) } }
+                .overlay(alignment: .bottomLeading) { if !r.why.isEmpty { Text(r.why).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 11).padding(.vertical, 6).background(.black.opacity(0.6), in: Capsule()).padding(10) } }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) { Text(r.n).font(.system(size: 18, weight: .bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Spacer(); Text("\(r.min) min").font(.subheadline).foregroundStyle(.secondary) }
                 HStack { if !nut.hide { Text("\(Fmt.num(r.kcal, 0)) kcal").v3Rounded(15).foregroundStyle(V3C.ink) }; Spacer(); NMacroText(p: r.p, g: r.g, l: r.l) }
@@ -308,12 +249,14 @@ struct NRecipeSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var people = 1
     @State private var listed = false
+    @State private var fav = false
     @State private var busy = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 14) { NEmoji(e: r.e, size: 72); VStack(alignment: .leading, spacing: 3) { Text(r.n).font(.system(size: 23, weight: .bold)); Text("\(r.min) min" + (nut.hide ? "" : " · \(Fmt.num(r.kcal, 0)) kcal")).foregroundStyle(.secondary) }; Spacer(minLength: 0) }
+                    NDish(i: r.i, height: 220).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)).overlay(alignment: .bottomTrailing) { NDishPhotoButton(i: r.i).padding(12) }
+                    HStack(spacing: 14) { VStack(alignment: .leading, spacing: 3) { Text(r.n).font(.system(size: 25, weight: .bold)); Text("\(r.min) min" + (nut.hide ? "" : " · \(Fmt.num(r.kcal, 0)) kcal")).foregroundStyle(.secondary) }; Spacer(minLength: 0) }
                     NMacroText(p: r.p, g: r.g, l: r.l)
                     peopleRow
                     ingredients
@@ -323,8 +266,13 @@ struct NRecipeSheet: View {
                     actions
                 }.padding(18).padding(.bottom, 30)
             }.background(V3Background())
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
-        }.preferredColorScheme(V3C.scheme)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { fav.toggle() }; UIImpactFeedbackGenerator(style: .medium).impactOccurred(); Task { await nut.act("setprefs", ["fav": r.n]) } } label: { Image(systemName: fav ? "heart.fill" : "heart").foregroundStyle(V3C.accentSoft) }.accessibilityLabel(fav ? "Retirer des préférées" : "Ajouter aux préférées")
+                }
+            }
+        }.preferredColorScheme(V3C.scheme).onAppear { fav = r.fav }
     }
     private var peopleRow: some View {
         HStack { Text("Ingrédients").font(.headline); Spacer(); Text("\(people) pers.").v3Rounded(15); V3RoundButton(symbol: "minus", size: 32, tint: V3C.ink) { people = max(1, people - 1) }.accessibilityLabel("Moins de personnes"); V3RoundButton(symbol: "plus", size: 32, tint: V3C.ink) { people = min(8, people + 1) }.accessibilityLabel("Plus de personnes") }

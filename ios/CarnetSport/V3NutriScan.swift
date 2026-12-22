@@ -154,7 +154,7 @@ struct NProductView: View {
         .preferredColorScheme(V3C.scheme)
         .onAppear { g = f.usual }
         .task { alt = (await nut.get(AltBox.self, "alt", ["q": item.family + " " + f.n]))?.alt }
-        .sheet(isPresented: $how) { NSourcesSheet() }
+        .sheet(isPresented: $how) { NSourcesSheet(topic: .product) }
         .sheet(isPresented: $form) { NFoodForm(start: item.dict) { x in if x != nil { done() } } }
     }
     var head: some View {
@@ -415,7 +415,12 @@ struct NFoodForm: View {
 
 // MARK: - Sources
 
+/// Chaque écran ne montre que ses deux ou trois sources. La liste complète est dans Réglages.
+enum NTopic { case goal, review, product, all
+    var rows: [Int] { switch self { case .goal: return [2, 0, 3]; case .review: return [4, 2]; case .product: return [5, 6, 8]; case .all: return Array(0..<NSourcesSheet.rows.count) } }
+}
 struct NSourcesSheet: View {
+    var topic: NTopic = .all
     @Environment(\.dismiss) private var dismiss
     static let rows: [(String, String, String, String)] = [
         ("Protéines", "1,8 g par kilo et par jour, 2,2 g en sèche. Les études situent l'essentiel du bénéfice autour de 1,6 g par kilo, un peu plus quand on mange moins que sa dépense.", "Morton et al., 2018", "https://pubmed.ncbi.nlm.nih.gov/28698222/"),
@@ -433,7 +438,7 @@ struct NSourcesSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Des estimations pour des adultes en bonne santé, pas un avis médical. En cas de maladie, de grossesse ou de rapport difficile à la nourriture, parles-en à un médecin ou à un diététicien.").font(.subheadline).foregroundStyle(.secondary)
-                    ForEach(Self.rows, id: \.0) { r in
+                    ForEach(topic.rows.map { Self.rows[$0] }, id: \.0) { r in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(r.0).font(.headline); Text(r.1).font(.subheadline).foregroundStyle(.secondary)
                             if let u = URL(string: r.3), !r.3.isEmpty { Link(destination: u) { Label(r.2, systemImage: "arrow.up.right") }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
@@ -447,6 +452,7 @@ struct NSourcesSheet: View {
 }
 struct NSourceButton: View {
     var title = "D'où ça vient ?"
+    var topic: NTopic = .all
     @State private var on = false
-    var body: some View { Button { on = true } label: { Label(title, systemImage: "info.circle") }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).padding(.horizontal, 4).sheet(isPresented: $on) { NSourcesSheet() } }
+    var body: some View { Button { on = true } label: { Label(title, systemImage: "info.circle") }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).padding(.horizontal, 4).sheet(isPresented: $on) { NSourcesSheet(topic: topic) } }
 }

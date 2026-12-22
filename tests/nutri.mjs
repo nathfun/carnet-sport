@@ -10,7 +10,7 @@ function app(S, body = { w: 80, h: 180, age: 30 }, plan = []) {
 }
 let A = app({}), g;
 // recettes : tous les ingrédients existent
-let R = ['matin', 'midi', 'collation', 'soir'].map(when => A.n('recipes', { when }).list); ok('recettes à chaque repas', R.every(l => l.length >= 5 && l.every(r => r.kcal > 80 && r.steps.length && r.items.every(i => i.id && i.g > 0))), R.map(l => l.length));
+let R = ['matin', 'midi', 'collation', 'soir'].map(when => A.n('recipes', { when }).list); ok('recettes à chaque repas', R.every(l => l.length >= 12 && l.every(r => r.kcal > 80 && r.steps.length && r.items.every(i => i.id && i.g > 0))), R.map(l => l.length));
 // recherche
 const s = q => A.n('search', { q }).list.map(x => x.n); for (const q of ['skyr', 'riz', 'oeuf', 'poulet', 'pates', 'banane', 'magret']) console.log('      ', q, '→', s(q).slice(0, 4).join(' | '));
 ok('recherche sans accent', s('oeuf').length > 5 && s('pates')[0].startsWith('Pâtes') && s('magret').length > 0); ok('recherche vide bornée', s('').length === 50 && s('zzzz').length === 0);
@@ -41,6 +41,13 @@ ok('pas assez de données : pas de conseil', !mk(2700, 0, 4).n('review').ready &
 // stagnation
 const lg = []; for (let i = 0; i < 9; i++) lg.push({ id: 'l' + i, start: back(56 - i * 7) + 36e6, end: back(56 - i * 7) + 396e5, ex: [{ id: 'sq', sets: [{ kg: Math.min(100, 85 + i * 3), r: 5 }] }] }); let X = app({ log: lg }).n('around'); ok('stagnation repérée', X.st?.n === 'Squat' && X.st.kg === 100 && X.st.wk.length === 7, X.st);
 ok('progression : pas d\'alerte', !app({ log: lg.map((l, i) => ({ ...l, ex: [{ id: 'sq', sets: [{ kg: 80 + i * 3, r: 5 }] }] })) }).n('around').st);
+// préférences et analyses
+A = app({}); R = f => ['matin', 'midi', 'collation', 'soir'].flatMap(when => A.n('recipes', { when }).list); let all = R(); console.log('      ', A.n('prefs').total, 'recettes ;', ['vege', 'porc', 'poisson', 'lait', 'gluten', 'coque', 'oeuf'].map(d => d + ' ' + A.n('setprefs', { diet: [d] }).left).join(', '));
+A.n('setprefs', { diet: ['vege'] }); ok('végétarien : ni viande ni poisson', R().length > 20 && R().every(r => !r.items.some(i => /poulet|dinde|bœuf|steak|porc|jambon|lardon|saumon|thon|sardine|cabillaud|truite|maquereau|crevette|rumsteck/i.test(i.n))));
+A.n('setprefs', { diet: ['lait', 'gluten'], no: ['Avocat'], time: 20 }); ok('évictions cumulées', R().length > 5 && R().every(r => r.min <= 20 && !r.items.some(i => /avocat|lait |yaourt|skyr|fromage|emmental|parmesan|feta|ricotta|pain|pâtes|semoule|avoine/i.test(i.n))), R().map(r => r.n));
+A.n('setprefs', { diet: [], no: [], time: 0, fav: 'Chili végétarien' }); ok('préférée en tête avec sa raison', A.n('recipes', { when: 'soir', tag: 'f' }).list[0].why === 'Une de tes préférées');
+let Z = mk(2700, 0, 20).n('stats', { n: 30 }); ok('analyses', Z.logged === 20 && Z.avg.kcal === 2700 && Z.wd.length === 7 && Z.tops.length === 1 && Z.say.length > 0, [Z.logged, Z.avg]); ok('analyses vides', app({}).n('stats', {}).logged === 0);
+g = A.n('goal'); ok('trois objectifs et projection', g.alts.prise.kcal > g.alts.stable.kcal && g.alts.seche.kcal < g.alts.stable.kcal && g.plan.length === 13 && A.S.nset === undefined, g.alts);
 // divers
 ok('fonction inconnue refusée', (() => { try { A.n('constructor'); return false; } catch { return true; } })()); ok('courses', (A.n('coursesadd', { items: [{ id: 'f1', g: 100 }, { id: 'f1', g: 50 }] }).list[0].g === 150));
 A.n('add', { t: back(1), meal: 'soir', items: [{ id: 'f1', g: 120 }] }); let U = A.n('usual', { meal: 'soir' }); ok('habituels et « comme hier »', U.list[0].g0 > 0 && U.last && U.list.length >= 6, U.last);

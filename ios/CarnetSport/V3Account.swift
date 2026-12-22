@@ -126,6 +126,7 @@ struct V3DataSection: View {
             HStack { Image(systemName: "hand.raised").foregroundStyle(V3C.accentSoft).frame(width: 28); Text("Confidentialité et conditions").foregroundStyle(V3C.ink); Spacer(); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
                 .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
         }.buttonStyle(V3PressStyle()).v3Card()
+        NSourceButton(title: "Sources des calculs et des aliments")
         Text("La suppression efface définitivement ton compte, tes séances, tes photos, tes amis et tes commentaires du serveur.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             .sheet(item: Binding(get: { file.map { IDBox(id: $0.path) } }, set: { if $0 == nil { file = nil } })) { b in ActivitySheet(url: URL(fileURLWithPath: b.id)) }
             .task { struct M: Decodable { var email: String? }; if let m = try? await Social.shared.get(M.self, "/me") { mail = m.email ?? "" } }

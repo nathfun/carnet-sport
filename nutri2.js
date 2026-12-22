@@ -158,7 +158,9 @@ function setGoal(o) {
   if (o.rate != null) c.rate = clamp(+o.rate || 0, 0, 1); for (const k of ['follow', 'hide']) if (o[k] != null) c[k] = !!o[k]; if (o.reset) { delete c.tdee; delete c.at; }
   C().save(); return goalView();
 }
-const goalView = () => { const n = needs(), c = cfg(); return { ...n, follow: c.follow, hide: c.hide }; };
+const goalView = () => { const n = needs(), c = cfg(), s = S(), o = s.nset; const alts = {}; for (const g of ['prise', 'stable', 'seche']) { s.nset = { ...c, goal: g, rate: g === c.goal ? c.rate : g === 'prise' ? .25 : g === 'seche' ? .4 : 0 }; const x = needs(); alts[g] = { kcal: x.kcal, rate: x.block ? 0 : x.rate, block: x.block }; } if (o) s.nset = o; else delete s.nset;
+  const sg = n.goal === 'seche' ? -1 : n.goal === 'prise' ? 1 : 0, W = (s.body.weights || []).filter(w => !w.initial).slice(-12).map(w => ({ t: +w.t, kg: +w.kg }));
+  return { ...n, follow: c.follow, hide: c.hide, alts, past: W, plan: Array.from({ length: 13 }, (_, i) => ({ t: addDays(day0(Date.now()), i * 7), kg: r1(n.w + sg * n.rate * i) })) }; };
 
 /* ---------- autour de la séance ---------- */
 const best = l => Math.max(0, ...l.map(s => (+s.kg || 0) * (1 + Math.min(12, parseInt(s.r) || 1) / 30)));
@@ -181,6 +183,15 @@ function around() {
 }
 
 /* ---------- recettes ---------- */
+/* ingrédients pris dans Ciqual, avec un nom court */
+const XTRA = { Feta: ['12066', '🧀'], 'Poivron rouge': ['20088', '🫑'], Aubergine: ['20300', '🍆'], Semoule: ['9683', '🍚'], Boulgour: ['9691', '🍚'], Tortilla: ['7815', '🫓'], 'Lait de coco': ['18041', '🥥'], Gnocchi: ['25510', '🥔'], Ricotta: ['19585', '🥛'], Parmesan: ['12120', '🧀'], Truite: ['27006', '🐟'], Maquereau: ['26019', '🐟'], Concombre: ['20019', '🥒'], Oignon: ['20034', '🧅'], Betterave: ['20003', '🫜'], Butternut: ['20332', '🎃'], 'Chou-fleur': ['20312', '🥦'], 'Petits suisses 0 %': ['19663', '🥛'], Poire: ['13037', '🍐'], Mangue: ['13025', '🥭'], Ananas: ['13002', '🍍'], Framboises: ['13015', '🍓'], 'Graines de chia': ['15047', '🌱'], Cacao: ['18100', '🍫'], 'Pain pita': ['7180', '🫓'], Rumsteck: ['6207', '🥩'], Tempeh: ['20917', '🌱'], Poireau: ['20327', '🥬'], Asperges: ['20299', '🌱'], 'Chou rouge': ['20014', '🥬'], 'Jambon sec': ['28812', '🥓'], 'Haricots blancs': ['20502', '🫘'], 'Boisson soja': ['18900', '🥛'] };
+const ing = n => { const b = BYN.get(n); if (b) return b; const x = XTRA[n], f = x && ciqual().by.get('c' + x[0]); return f ? { ...f, n, e: x[1] } : null; };
+/* ce que contient chaque ingrédient, pour respecter les préférences */
+const HAS = { viande: 'Blanc de poulet cuit|Escalope de dinde cuite|Steak haché 5 % cuit|Filet mignon de porc cuit|Jambon blanc|Jambon sec|Lardons|Rumsteck', porc: 'Filet mignon de porc cuit|Jambon blanc|Jambon sec|Lardons', poisson: "Saumon cuit|Thon au naturel|Sardines à l'huile|Cabillaud cuit|Truite|Maquereau|Crevettes cuites", lait: 'Lait demi-écrémé|Yaourt nature|Skyr nature|Fromage blanc 0 %|Emmental|Comté|Mozzarella|Feta|Ricotta|Parmesan|Petits suisses 0 %|Beurre|Whey protéine', gluten: "Pâtes cuites|Pâtes complètes cuites|Pain complet|Pain de mie|Baguette|Semoule|Boulgour|Tortilla|Pain pita|Gnocchi|Flocons d'avoine|Muesli", coque: 'Amandes|Noix|Noix de cajou|Beurre de cacahuète', oeuf: 'Œuf entier cuit|Gnocchi' };
+for (const k in HAS) HAS[k] = new Set(HAS[k].split('|'));
+const AVOID = { vege: ['viande', 'poisson'], porc: ['porc'], poisson: ['poisson'], lait: ['lait'], gluten: ['gluten'], coque: ['coque'], oeuf: ['oeuf'] };
+const prefs = () => { const p = S().nprefs || {}; return { diet: (p.diet || []).filter(x => AVOID[x]), no: p.no || [], time: +p.time || 0, cheap: !!p.cheap, fav: p.fav || [], set: !!p.set }; };
+const allowed = (r, P) => { const bad = new Set(P.diet.flatMap(d => AVOID[d])); return !r.it.some(x => P.no.includes(x.n) || [...bad].some(b => HAS[b].has(x.n))) && (!P.time || r.min <= P.time); };
 // nom|emoji|moment|min|étiquettes (r rapide, e pas cher, v végé)|ingrédients (nom base:g)|étapes
 const REC = `Bol poulet, riz, brocoli|🍗|midi soir|20|e|Blanc de poulet cuit:150,Riz blanc cuit:200,Brocoli cuit:150,Huile d'olive:10|Fais cuire le riz et le brocoli à la vapeur.;Coupe le poulet en morceaux et fais-le dorer 6 à 8 minutes, jusqu'à ce qu'il soit cuit à cœur.;Assemble, ajoute l'huile d'olive et du citron.
 Bol riz, saumon, avocat|🍣|midi soir|20||Saumon cuit:130,Riz blanc cuit:180,Avocat:70,Carotte crue:50|Fais cuire le riz.;Fais cuire le saumon 4 minutes par face.;Ajoute l'avocat et la carotte en lamelles, avec un filet de sauce soja.
@@ -217,19 +228,135 @@ Fromage blanc, amandes, miel|🍯|collation|2|rv|Fromage blanc 0 %:200,Amandes:2
 Pain, jambon, fromage|🥪|collation|4|re|Pain complet:60,Jambon blanc:60,Emmental:20|Monte le sandwich.
 Galettes de riz, cacahuète, banane|🍌|collation|3|rev|Galette de riz:30,Beurre de cacahuète:20,Banane:120|Tartine les galettes.;Ajoute la banane en rondelles.
 Pomme et noix|🍎|collation|1|rv|Pomme:150,Noix:30|Rien à préparer.
-Houmous, carottes, pain|🥕|collation|3|rev|Houmous:50,Carotte crue:120,Pain complet:40|Coupe les carottes en bâtonnets et trempe-les.`.split('\n').map((l, i) => { const a = l.split('|'); return { i, n: a[0], e: a[1], when: a[2].split(' '), min: +a[3], tags: a[4], it: a[5].split(',').map(x => { const k = x.lastIndexOf(':'); return { f: BYN.get(x.slice(0, k)), n: x.slice(0, k), g: +x.slice(k + 1) }; }), steps: a[6].split(';') }; });
+Houmous, carottes, pain|🥕|collation|3|rev|Houmous:50,Carotte crue:120,Pain complet:40|Coupe les carottes en bâtonnets et trempe-les.
+Poke saumon, mangue, avocat|🥗|midi soir|15||Saumon cuit:120,Riz blanc cuit:180,Mangue:80,Avocat:60,Concombre:60|Fais cuire le riz et laisse-le tiédir.;Coupe la mangue, l'avocat et le concombre en dés.;Assemble avec le saumon et un filet de sauce soja.
+Fajitas de poulet|🌮|midi soir|20|e|Tortilla:80,Blanc de poulet cuit:140,Poivron rouge:100,Oignon:40,Avocat:40|Fais sauter le poivron et l'oignon 6 minutes.;Ajoute le poulet en lanières avec du paprika, jusqu'à ce qu'il soit cuit à cœur.;Garnis les tortillas.
+Couscous poulet, légumes|🍲|midi soir|30|e|Semoule:180,Blanc de poulet cuit:130,Carotte crue:80,Courgette cuite:100,Pois chiches cuits:80|Fais mijoter les légumes 20 minutes dans un bouillon épicé.;Ajoute le poulet déjà cuit et les pois chiches.;Sers sur la semoule.
+Taboulé, feta, pois chiches|🥗|midi soir|15|e|Semoule:170,Pois chiches cuits:120,Tomate:120,Concombre:100,Feta:40|Gonfle la semoule et laisse-la refroidir.;Ajoute les légumes en petits dés, du citron et de la menthe.;Émiette la feta.
+Boulgour, dinde, poivron|🍚|midi soir|20|e|Boulgour:190,Escalope de dinde cuite:140,Poivron rouge:120,Huile d'olive:8|Fais cuire le boulgour.;Fais dorer la dinde en lanières jusqu'à ce qu'elle soit cuite à cœur.;Ajoute le poivron et mélange.
+Gnocchi, épinards, ricotta|🥔|midi soir|12|e|Gnocchi:250,Épinards cuits:150,Ricotta:80,Parmesan:15|Fais dorer les gnocchi à la poêle.;Ajoute les épinards et la ricotta.;Termine avec le parmesan.
+Rumsteck, patates douces|🥩|midi soir|30||Rumsteck:150,Patate douce cuite:250,Haricots verts cuits:150,Huile d'olive:8|Fais rôtir les patates douces 25 minutes à 200 °C.;Saisis la viande selon ton goût.;Sers avec les haricots.
+Bœuf sauté, brocoli, riz|🥩|midi soir|20||Rumsteck:140,Brocoli cuit:180,Riz blanc cuit:190,Huile de colza:8|Fais sauter la viande en lanières à feu vif.;Ajoute le brocoli et un peu de sauce soja.;Sers sur le riz.
+Curry de poulet coco|🍛|midi soir|25||Blanc de poulet cuit:140,Riz blanc cuit:180,Lait de coco:70,Poivron rouge:80,Oignon:30|Fais revenir l'oignon avec du curry.;Ajoute le poulet, le poivron et le lait de coco, 15 minutes.;Vérifie que le poulet est cuit à cœur et sers avec le riz.
+Curry de légumes coco|🍛|midi soir|25|e|Pois chiches cuits:160,Chou-fleur:150,Lait de coco:70,Riz blanc cuit:150,Épinards cuits:80|Chauffe le lait de coco avec du curry.;Ajoute chou-fleur et pois chiches 12 minutes.;Ajoute les épinards et sers avec le riz.
+Truite, asperges, pommes de terre|🐟|midi soir|25||Truite:140,Asperges:150,Pomme de terre cuite:230,Huile d'olive:8|Fais cuire la truite 12 minutes au four à 200 °C.;Fais griller les asperges.;Sers avec les pommes de terre et du citron.
+Maquereau, betterave, lentilles|🐟|midi soir|12|e|Maquereau:110,Betterave:120,Lentilles cuites:200|Coupe la betterave en dés.;Mélange-la aux lentilles avec un peu de moutarde.;Pose le maquereau dessus.
+Pâtes au thon, tomate|🍝|midi soir|12|e|Pâtes cuites:230,Thon au naturel:120,Tomate:150,Huile d'olive:8|Fais cuire les pâtes.;Chauffe la tomate avec de l'ail 5 minutes.;Ajoute le thon égoutté et mélange.
+Pâtes saumon, épinards|🍝|midi soir|15||Pâtes cuites:210,Saumon cuit:110,Épinards cuits:120,Ricotta:40|Fais cuire les pâtes.;Fais tomber les épinards avec la ricotta.;Ajoute le saumon émietté.
+Pâtes au pesto de brocoli|🍝|midi soir|15|e|Pâtes complètes cuites:220,Brocoli cuit:150,Parmesan:25,Noix:12,Huile d'olive:8|Mixe la moitié du brocoli avec parmesan, noix et huile.;Mélange aux pâtes.;Ajoute le reste du brocoli.
+Pâtes crevettes, courgette|🍤|midi soir|15||Pâtes cuites:210,Crevettes cuites:140,Courgette cuite:150,Huile d'olive:10|Fais cuire les pâtes.;Fais dorer la courgette, puis ajoute les crevettes 3 minutes.;Mélange avec du citron.
+Carbonara légère|🍝|midi soir|15|e|Pâtes cuites:220,Œuf entier cuit:80,Lardons:35,Parmesan:20|Fais dorer les lardons.;Mélange œufs et parmesan hors du feu.;Ajoute les pâtes chaudes et remue vite.
+Riz sauté aux œufs|🍳|midi soir|12|e|Riz blanc cuit:220,Œuf entier cuit:120,Petits pois cuits:80,Carotte crue:50,Huile de colza:8|Brouille les œufs et réserve-les.;Fais sauter le riz avec les légumes.;Remets les œufs, avec de la sauce soja.
+Tempeh laqué, riz, chou rouge|🌱|midi soir|15||Tempeh:140,Riz complet cuit:180,Chou rouge:80,Huile de colza:6|Fais dorer le tempeh en tranches.;Ajoute sauce soja et un peu de miel.;Sers avec le riz et le chou râpé.
+Bowl tofu, patate douce|🥗|midi soir|30|e|Tofu nature:150,Patate douce cuite:200,Brocoli cuit:120,Avocat:50|Fais rôtir patate douce et tofu en cubes 25 minutes.;Cuis le brocoli à la vapeur.;Assemble avec l'avocat.
+Buddha bowl quinoa|🥗|midi soir|20||Quinoa cuit:180,Pois chiches cuits:130,Betterave:80,Avocat:60,Carotte crue:60|Fais griller les pois chiches avec du paprika.;Râpe la carotte, coupe la betterave.;Assemble sur le quinoa.
+Chili végétarien|🌶️|midi soir|25|e|Haricots rouges cuits:220,Riz blanc cuit:150,Poivron rouge:100,Maïs doux:70,Tomate:120|Fais revenir le poivron.;Ajoute tomate, haricots, maïs et épices 15 minutes.;Sers avec le riz.
+Burrito bowl au bœuf|🌯|midi soir|20|e|Steak haché 5 % cuit:120,Riz blanc cuit:170,Haricots rouges cuits:100,Maïs doux:50,Avocat:50,Tomate:80|Fais bien cuire la viande avec du cumin.;Réchauffe haricots et maïs.;Assemble sur le riz.
+Pita poulet, crudités|🥙|midi soir|10||Pain pita:90,Blanc de poulet cuit:130,Tomate:70,Concombre:60,Yaourt nature:50|Mélange le yaourt avec du citron et de l'ail.;Garnis la pita de poulet cuit et de crudités.;Ajoute la sauce.
+Pita falafel maison|🥙|midi soir|25|e|Pain pita:90,Pois chiches cuits:150,Chou rouge:60,Tomate:60,Yaourt nature:60|Mixe les pois chiches avec ail et cumin, forme des boules.;Fais-les dorer à la poêle.;Garnis la pita.
+Wrap thon, maïs|🌯|midi soir|8|e|Tortilla:80,Thon au naturel:110,Maïs doux:50,Salade verte:40,Fromage blanc 0 %:40|Mélange thon, maïs et fromage blanc.;Étale sur la tortilla avec la salade.;Roule bien serré.
+Salade César légère|🥗|midi soir|12||Blanc de poulet cuit:140,Salade verte:120,Pain complet:50,Parmesan:20,Œuf entier cuit:50,Huile d'olive:8|Fais griller le pain en croûtons.;Coupe le poulet cuit et l'œuf dur.;Mélange avec la salade et le parmesan.
+Salade niçoise|🥗|midi soir|15|e|Thon au naturel:110,Œuf entier cuit:100,Pomme de terre cuite:180,Haricots verts cuits:120,Tomate:100,Huile d'olive:8|Coupe tout en morceaux.;Dispose thon et œufs durs dessus.;Assaisonne avec huile d'olive et vinaigre.
+Salade de lentilles, feta|🥗|midi soir|10|e|Lentilles cuites:240,Feta:45,Betterave:80,Oignon:20,Huile d'olive:6|Mélange les lentilles avec l'oignon émincé.;Ajoute la betterave en dés.;Émiette la feta.
+Parmentier de dinde|🥔|midi soir|35|e|Escalope de dinde cuite:140,Pomme de terre cuite:280,Carotte crue:70,Lait demi-écrémé:50,Emmental:15|Hache la dinde bien cuite avec la carotte.;Recouvre de purée et d'emmental.;Gratine 15 minutes au four.
+Gratin de chou-fleur, jambon|🧀|midi soir|30|e|Chou-fleur:280,Jambon blanc:90,Pomme de terre cuite:150,Emmental:35,Lait demi-écrémé:80|Dispose chou-fleur, pommes de terre et jambon.;Verse le lait et ajoute l'emmental.;Gratine 20 minutes à 200 °C.
+Aubergine farcie au bœuf|🍆|midi soir|40||Aubergine:250,Steak haché 5 % cuit:120,Tomate:100,Semoule:130,Feta:20|Fais rôtir les demi-aubergines 25 minutes.;Garnis de viande bien cuite et de tomate.;Repasse 10 minutes au four, sers avec la semoule.
+Omelette poireau, feta|🍳|soir|15|e|Œuf entier cuit:150,Poireau:150,Feta:30,Pain complet:60|Fais fondre le poireau 8 minutes.;Verse les œufs battus et le fromage.;Sers avec le pain.
+Shakshuka|🍳|matin midi soir|20|e|Œuf entier cuit:150,Tomate:250,Poivron rouge:100,Pain complet:70,Huile d'olive:6|Fais mijoter tomate et poivron 10 minutes avec du cumin.;Casse les œufs dedans et couvre 6 minutes.;Sers avec le pain.
+Velouté butternut, haricots blancs|🍲|soir|25|e|Butternut:300,Haricots blancs:180,Pain complet:50,Parmesan:15|Fais cuire la courge dans un bouillon.;Mixe avec les haricots.;Sers avec le pain et le parmesan.
+Soupe poulet, nouilles|🍜|soir|20|e|Blanc de poulet cuit:130,Pâtes cuites:180,Carotte crue:70,Champignons de Paris:70|Porte un bouillon à ébullition avec carotte et champignons.;Ajoute les nouilles.;Termine avec le poulet cuit.
+Pizza pita express|🍕|midi soir|12|e|Pain pita:100,Tomate:80,Mozzarella:60,Jambon blanc:45,Champignons de Paris:40|Étale la tomate sur les pitas.;Ajoute jambon, champignons et mozzarella.;Passe 8 minutes au four à 220 °C.
+Quesadilla haricots, fromage|🫓|midi soir|10|e|Tortilla:80,Haricots rouges cuits:130,Emmental:35,Poivron rouge:50|Écrase les haricots sur une tortilla.;Ajoute fromage et poivron, referme.;Dore 3 minutes par face.
+Porridge cacao, poire|🥣|matin|8|e|Flocons d'avoine:60,Lait demi-écrémé:250,Cacao:8,Poire:120,Amandes:10|Fais chauffer avoine, lait et cacao 5 minutes.;Ajoute la poire en lamelles et les amandes.
+Porridge pomme, cannelle, noix|🥣|matin|8|e|Flocons d'avoine:60,Lait demi-écrémé:250,Pomme:120,Noix:12|Fais chauffer avoine et lait avec de la cannelle.;Ajoute la pomme en dés et les noix.
+Chia pudding mangue|🥭|matin collation|5||Graines de chia:25,Lait demi-écrémé:200,Skyr nature:100,Mangue:100|Mélange chia, lait et skyr.;Laisse une nuit au frais.;Ajoute la mangue.
+Smoothie bowl framboise|🍓|matin collation|5||Skyr nature:180,Framboises:120,Banane:80,Muesli:35|Mixe skyr, framboises et banane.;Verse dans un bol et ajoute le muesli.
+Tartines ricotta, fraises|🍓|matin|5||Pain complet:80,Ricotta:70,Fraises:100,Miel:8|Grille le pain.;Étale la ricotta.;Ajoute fraises et miel.
+Tartines jambon, œuf|🥪|matin|8|e|Pain complet:80,Jambon blanc:60,Œuf entier cuit:100|Grille le pain.;Pose le jambon puis les œufs.
+Tartines cacahuète, banane|🍌|matin collation|4|e|Pain complet:80,Beurre de cacahuète:25,Banane:120|Grille le pain.;Étale le beurre de cacahuète.;Ajoute la banane en rondelles.
+Muesli, fromage blanc, poire|🥣|matin|3|e|Muesli:60,Fromage blanc 0 %:200,Poire:120|Verse le fromage blanc dans un bol.;Ajoute muesli et poire.
+Petit-déj sans lactose|🥣|matin|8|e|Flocons d'avoine:60,Boisson soja:250,Banane:120,Beurre de cacahuète:15|Fais chauffer avoine et boisson soja 5 minutes.;Ajoute banane et beurre de cacahuète.
+Petits suisses, framboises|🍓|collation|2|e|Petits suisses 0 %:180,Framboises:100,Miel:8|Mélange dans un bol.
+Skyr ananas, coco|🍍|collation|3||Skyr nature:200,Ananas:120,Lait de coco:15|Verse le skyr.;Ajoute l'ananas et le lait de coco.
+Shake cacao, avoine|🥤|collation|4|e|Lait demi-écrémé:300,Whey protéine:25,Flocons d'avoine:30,Cacao:6|Mixe le tout une minute.
+Smoothie soja, mangue|🥭|collation|4||Boisson soja:300,Mangue:120,Flocons d'avoine:30|Mixe le tout une minute.
+Wrap jambon sec, ricotta|🌯|collation|4||Tortilla:60,Jambon sec:35,Ricotta:40|Étale la ricotta.;Ajoute le jambon et roule.
+Œufs durs, tomates|🥚|collation|10|e|Œuf entier cuit:100,Tomate:120|Fais cuire les œufs 10 minutes.;Sers avec les tomates.
+Pois chiches grillés|🫘|collation|15|e|Pois chiches cuits:120,Huile d'olive:4|Fais griller les pois chiches 12 minutes avec du paprika.`.split('\n').map((l, i) => { const a = l.split('|'); return { i, n: a[0], e: a[1], when: a[2].split(' '), min: +a[3], tags: a[4], it: a[5].split(',').map(x => { const k = x.lastIndexOf(':'); return { f: ing(x.slice(0, k)), n: x.slice(0, k), g: +x.slice(k + 1) }; }), steps: a[6].split(';') }; });
+for (const r of REC) { const h = k => r.it.some(x => HAS[k].has(x.n)); r.tags = (r.tags.includes('e') ? 'e' : '') + (r.min <= 15 ? 'r' : '') + (h('viande') || h('poisson') ? '' : 'v'); }
 REC.find(r => r.n.includes('feta')).n = 'Salade quinoa, pois chiches, mozzarella';
+/* aliments pris au moins trois fois en 30 jours */
+function habits() { const m = new Map(), t = day0(Date.now()); for (let i = 0; i < 30; i++) for (const r of rowsOf(addDays(t, -i))) m.set(r.id, (m.get(r.id) || 0) + 1); return new Set([...m].filter(x => x[1] >= 3).map(x => x[0])); }
 const SHARE = { matin: .27, midi: .35, collation: .13, soir: .35 };
-function scale(r, k) { const it = r.it.map(x => { const st = x.f.n.startsWith('Œuf') ? 50 : x.g <= 15 ? 1 : 5; return { id: x.f.id, n: x.f.n, e: x.f.e || '', g: Math.max(st, Math.round(x.g * (x.g <= 15 && k < 1 ? 1 : k) / st) * st) }; }), s = sum(it.map(x => per(find(x.id), x.g))); return { i: r.i, n: r.n, e: r.e, min: r.min, tags: r.tags, kcal: r0(s.kcal), p: r0(s.p), g: r0(s.g), l: r0(s.l), items: it, steps: r.steps }; }
+function scale(r, k) { const it = r.it.map(x => { const st = x.f.n.startsWith('Œuf') ? 50 : x.g <= 15 ? 1 : 5; return { id: x.f.id, n: x.n, e: x.f.e || '', g: Math.max(st, Math.round(x.g * (x.g <= 15 && k < 1 ? 1 : k) / st) * st) }; }), s = sum(it.map(x => per(find(x.id), x.g))); return { i: r.i, n: r.n, e: r.e, min: r.min, tags: r.tags, fav: prefs().fav.includes(r.n), why: '', kcal: r0(s.kcal), p: r0(s.p), g: r0(s.g), l: r0(s.l), items: it, steps: r.steps }; }
 function recipes(o = {}) {
   const t = day0(Date.now()), T = targets(t), e = total(t), when = SHARE[o.when] ? o.when : mealAt(Date.now()), left = { kcal: Math.max(0, r0(T.kcal - e.kcal)), p: Math.max(0, r0(T.p - e.p)) };
   // au dîner, on vise ce qu'il reste ; sinon la part habituelle du repas
   const goal = when === 'soir' && left.kcal > 250 && e.kcal > 600 ? Math.min(left.kcal, T.kcal * .45) : T.kcal * SHARE[when], wp = when === 'soir' && e.kcal > 600 ? left.p : T.p * SHARE[when];
-  const L = REC.filter(r => r.when.includes(when) && [...String(o.tag || '')].every(x => r.tags.includes(x))).map(r => { const b = sum(r.it.map(x => per(x.f, x.g))).kcal, x = scale(r, clamp(goal / b, .7, 1.4)); return { x, d: Math.abs(x.kcal - goal) / goal + Math.max(0, wp - x.p) / Math.max(20, wp) }; }).sort((a, b) => a.d - b.d).map(z => z.x);
-  return { when, left, hide: cfg().hide, list: L };
+  const P = prefs(), tr = training(t), H = habits(), seen = new Set(rowsOf(addDays(t, -1)).map(r => r.n));
+  const L = REC.filter(r => r.when.includes(when) && allowed(r, P) && [...String(o.tag || '')].every(x => x === 'f' ? P.fav.includes(r.n) : r.tags.includes(x))).map(r => {
+    const b = sum(r.it.map(x => per(x.f, x.g))).kcal, x = scale(r, clamp(goal / b, .7, 1.4)), known = r.it.filter(y => H.has(y.f.id) && y.g >= 40), fit = Math.abs(x.kcal - goal) / goal + Math.max(0, wp - x.p) / Math.max(20, wp);
+    // ce qu'on aime et ce qu'on mange déjà remonte ; ce qu'on a mangé hier redescend
+    const d = fit - (x.fav ? .35 : 0) - Math.min(.3, known.length * .1) + r.it.filter(y => seen.has(y.f.n) && y.g >= 100).length * .08 - (P.cheap && r.tags.includes('e') ? .15 : 0);
+    x.why = x.fav ? 'Une de tes préférées' : known.length >= 2 ? 'Avec ce que tu manges souvent : ' + known.slice(0, 2).map(y => y.n.replace(/ (cuite?s?|entier cuit|nature)$/, '').toLowerCase()).join(' et ') : wp > 15 && x.p >= wp * .9 ? 'Couvre tes protéines du repas' : tr && !tr.done && x.g >= 70 && ['midi', 'collation'].includes(when) ? 'Des glucides avant ' + tr.n : tr && tr.done && x.p >= 35 ? 'Bien après ' + tr.n : r.min <= 10 ? 'Prête en ' + r.min + ' minutes' : '';
+    return { x, d };
+  }).sort((a, b) => a.d - b.d).map(z => z.x);
+  return { when, left, hide: cfg().hide, total: REC.length, filtered: P.diet.length + P.no.length + (P.time ? 1 : 0) > 0, list: L };
 }
 const courses = () => ({ list: (S().courses || []).map((x, i) => ({ i, n: x.n, g: +x.g || 0, ok: !!x.ok })) });
+const ingNames = () => [...new Set(REC.flatMap(r => r.it.map(x => x.n)))].sort((a, b) => a.localeCompare(b, 'fr'));
+function setPrefs(o) {
+  const s = S(), p = s.nprefs = { ...prefs(), ...(s.nprefs || {}), set: true };
+  if (Array.isArray(o.diet)) p.diet = o.diet.filter(x => AVOID[x]); if (Array.isArray(o.no)) p.no = o.no.map(String).slice(0, 60); if (o.time != null) p.time = [0, 10, 15, 20, 30].includes(+o.time) ? +o.time : 0; if (o.cheap != null) p.cheap = !!o.cheap;
+  if (o.fav) { const n = String(o.fav); p.fav = p.fav.includes(n) ? p.fav.filter(x => x !== n) : [...p.fav, n]; } C().save(); return prefsView();
+}
+const prefsView = () => { const P = prefs(); return { ...P, names: ingNames(), left: REC.filter(r => allowed(r, P)).length, total: REC.length }; };
+/* le détail des 30 derniers jours */
+function stats(n) {
+  n = [7, 30, 90].includes(+n) ? +n : 30; const t = day0(Date.now()), D = [], src = new Map(), part = { matin: 0, midi: 0, collation: 0, soir: 0 }, wd = Array.from({ length: 7 }, () => []);
+  for (let i = n - 1; i >= 0; i--) { const d = addDays(t, -i), L = rowsOf(d), s = sum(L), T = targets(d), ok = i ? s.kcal >= 800 : s.kcal > 0; D.push({ t: d, kcal: r0(s.kcal), p: r0(s.p), g: r0(s.g), l: r0(s.l), tk: T.kcal, tp: T.p, ok, tr: !!training(d) });
+    if (ok && i) { for (const r of L) { part[r.m] += r.kcal; const x = src.get(r.id) || { n: r.n, e: r.e, p: 0, c: 0 }; x.p += r.p; x.c++; src.set(r.id, x); } wd[(new Date(d).getDay() + 6) % 7].push(s.kcal); } }
+  const F = D.filter(x => x.ok && x.t < t), avg = (L, k) => L.length ? r0(L.reduce((a, x) => a + x[k], 0) / L.length) : 0, A = needs(), tot = Object.values(part).reduce((a, b) => a + b, 0) || 1, ptot = [...src.values()].reduce((a, x) => a + x.p, 0) || 1;
+  const on = F.filter(x => x.tr), off = F.filter(x => !x.tr), hit = F.filter(x => x.p >= x.tp * .9).length, near = F.filter(x => Math.abs(x.kcal - x.tk) <= x.tk * .1).length, W = wd.map((x, i) => ({ d: ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'][i], kcal: x.length ? r0(x.reduce((a, b) => a + b, 0) / x.length) : 0 }));
+  const tops = [...src.values()].sort((a, b) => b.p - a.p).slice(0, 5).map(x => ({ n: x.n, e: x.e, p: r0(x.p / Math.max(1, F.length)), c: x.c, pct: r0(x.p / ptot * 100) }));
+  const parts = MEALS.map(([k, nm]) => ({ k, n: nm, pct: r0(part[k] / tot * 100), kcal: r0(part[k] / Math.max(1, F.length)) })), say = [];
+  if (F.length >= 5) {
+    const we = [...wd[5], ...wd[6]], se = wd.slice(0, 5).flat(), m = a => a.reduce((x, y) => x + y, 0) / a.length, gp = avg(F, 'p') - A.p, last = F.slice(-7), prev = F.slice(-14, -7);
+    if (hit / F.length >= .8) say.push({ e: '💪', t: 'Tes protéines sont solides', s: `${hit} jours sur ${F.length} dans ton repère.` }); else if (gp < -10) say.push({ e: '🥚', t: `Il te manque ${-gp} g de protéines par jour`, s: tops[0] ? `Une portion de plus de ${tops[0].n.toLowerCase()} suffirait presque.` : '' });
+    if (we.length >= 2 && se.length >= 3 && Math.abs(m(we) - m(se)) > 250) say.push({ e: '📅', t: `Le week-end, tu manges ${r0(Math.abs(m(we) - m(se)) / 10) * 10} kcal de ${m(we) > m(se) ? 'plus' : 'moins'}`, s: 'Rien de grave : c\'est la moyenne de la semaine qui compte.', k: true });
+    if (on.length >= 3 && off.length >= 3) { const d = avg(on, 'g') - avg(off, 'g'); say.push(d >= 15 ? { e: '🏋️', t: 'Tu manges plus les jours de séance', s: `${d} g de glucides en plus : exactement ce qu'il faut.` } : { e: '🏋️', t: 'Mange un peu plus les jours de séance', s: 'Tes glucides sont les mêmes qu\'au repos : ajoute une banane ou du riz avant.' }); }
+    const big = parts.slice().sort((a, b) => b.pct - a.pct)[0]; if (big.pct >= 45) say.push({ e: '🍽️', t: `${big.n} : ${big.pct} % de ta journée`, s: 'Répartir un peu plus aide souvent à atteindre ses protéines.' });
+    if (last.length >= 4 && prev.length >= 4 && Math.abs(avg(last, 'p') - avg(prev, 'p')) >= 8) say.push({ e: avg(last, 'p') > avg(prev, 'p') ? '📈' : '📉', t: `${Math.abs(avg(last, 'p') - avg(prev, 'p'))} g de protéines de ${avg(last, 'p') > avg(prev, 'p') ? 'plus' : 'moins'} que la semaine d'avant`, s: '' });
+  }
+  return { n, days: D.map(x => ({ t: x.t, kcal: x.kcal, p: x.p, tk: x.tk, tp: x.tp, ok: x.ok, tr: x.tr })), logged: F.length, avg: { kcal: avg(F, 'kcal'), p: avg(F, 'p'), g: avg(F, 'g'), l: avg(F, 'l') }, aim: { kcal: A.kcal, p: A.p, g: A.g, l: A.l }, hit, near, on: { n: on.length, kcal: avg(on, 'kcal'), g: avg(on, 'g') }, off: { n: off.length, kcal: avg(off, 'kcal'), g: avg(off, 'g') }, wd: W, parts, tops, say: say.filter(x => !(x.k && cfg().hide)).map(({ e, t, s }) => ({ e, t, s })), hide: cfg().hide };
+}
 function coursesAdd(items) { const s = S(); s.courses ||= []; for (const x of items || []) { const f = find(String(x.id)); if (!f) continue; const n = f.n.replace(/ (cuite?s?|entier cuit)\b/g, '').trim(), o = s.courses.find(y => y.n === n && !y.ok); if (o) o.g += r0(nb(x.g, 5000)); else s.courses.push({ n, g: r0(nb(x.g, 5000)) }); } C().save(); return courses(); }
+
+/* ---------- « Pour toi » : ce que l'app a remarqué chez cette personne ---------- */
+function forYou() {
+  const s = S(), c = C(), now = Date.now(), t = day0(now), name = String(window.SYNC?.cfg?.().user?.name || '').split(' ')[0], logs = s.log.filter(l => !l.hide || l.src === 'indoor'), gym = logs.filter(l => kindOf(l) === 'gym').sort((a, b) => a.start - b.start), h = new Date().getHours(), out = [], eaten = Array.from({ length: 14 }, (_, i) => total(addDays(t, -i - 1))).filter(x => x.kcal >= 800);
+  const push = (w, e, a, b, go) => out.push({ w, e, t: a, s: b, go }), frn = v => String(Math.round(v * 10) / 10).replace('.', ','), tr = training(t);
+  // record en vue dans la séance du jour
+  let ps = []; try { ps = window.VIEWS.plannedToday(); } catch (_) {}
+  const tpl = !tr?.done && s.program.find(x => x.id === ps.find(p => p.kind === 'muscu')?.sid);
+  if (tpl && c.REC) { let bst = null; for (const e of tpl.ex) { const r = c.REC().get(e.id), L = (c.lastSets(e.id) || []).filter(x => x.t !== 'e' && +x.kg > 0); if (!r || !(+r.kg > 0) || !L.length) continue; const q = best(L) / best([r]); if (q >= .94 && (!bst || q > bst.q)) bst = { q, r, n: e.n || c.allEx().get(e.id)?.n }; } if (bst) push(100, '🏆', 'Record en vue : ' + bst.n, `Ton record : ${frn(+bst.r.kg)} kg × ${bst.r.r || 1}. Une répétition de plus suffit.`, 'perf'); }
+  // la suite d'un chiffre rond
+  const nx = [10, 25, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000].find(x => x > gym.length); if (nx && gym.length >= 5 && nx - gym.length <= 3) push(80, '🎯', nx - gym.length === 1 ? `Ta prochaine séance sera la ${nx}e` : `Plus que ${nx - gym.length} séances avant la ${nx}e`, 'Tu peux être fier du chemin parcouru.', 'calendar');
+  // jour habituel, sans séance prévue
+  const wd = new Date().getDay(), same = gym.filter(l => l.start > now - 56 * DAY && new Date(l.start).getDay() === wd); if (!tr && same.length >= 4) { const hh = r0(same.reduce((a, l) => a + new Date(l.start).getHours() + new Date(l.start).getMinutes() / 60, 0) / same.length); if (h <= hh + 1) push(90, '📅', `Le ${new Date().toLocaleDateString('fr-FR', { weekday: 'long' })}, c'est ton jour`, `${same.length} séances en 8 semaines, plutôt vers ${hh} h. On y va ?`, 'program'); }
+  // muscle oublié
+  const mu = new Map(); for (const l of gym) if (l.start > now - 70 * DAY) for (const e of l.ex || []) { const m = c.metaOf(e.id)?.m; if (m) { const x = mu.get(m) || { n: 0, t: 0 }; x.n++; x.t = Math.max(x.t, l.start); mu.set(m, x); } }
+  const old = [...mu].filter(([, x]) => x.n >= 4 && now - x.t > 11 * DAY).sort((a, b) => a[1].t - b[1].t)[0]; if (old && gym.at(-1)?.start > now - 9 * DAY) push(70, '👀', `${old[0]} : rien depuis ${Math.floor((now - old[1].t) / DAY)} jours`, 'Tu les travaillais souvent. Une place dans ta prochaine séance ?', 'program');
+  // ce mois-ci contre le mois dernier, à la même date
+  const d = new Date(), m0 = +new Date(d.getFullYear(), d.getMonth(), 1), p0 = +new Date(d.getFullYear(), d.getMonth() - 1, 1), vol = (a, b) => gym.filter(l => l.start >= a && l.start < b).reduce((x, l) => x + (+l.vol || 0), 0), a = vol(m0, now), b = vol(p0, p0 + (now - m0)); if (d.getDate() >= 8 && b > 2000 && a > b * 1.08) push(50, '📈', `+${r0((a / b - 1) * 100)} % soulevés par rapport au mois dernier`, `${frn(a / 1000)} tonnes depuis le 1er.`, 'progress');
+  // protéines
+  if (eaten.length >= 5) { const P = eaten.reduce((x, y) => x + y.p, 0) / eaten.length, T = needs().p; if (P < T - 12) { const top = stats(30).tops[0]; push(75, '🥚', `Il te manque environ ${r0((T - P) / 5) * 5} g de protéines par jour`, top ? `Tu aimes ${top.n.toLowerCase()} : une portion de plus et c'est presque réglé.` : 'Regarde les recettes riches en protéines.', 'recipes'); } else if (P >= T * .95) push(40, '💪', 'Tes protéines sont au rendez-vous', `${r0(P)} g par jour en moyenne ces deux semaines.`, 'bilan'); }
+  // idée de repas à son goût
+  if (h >= 10 && h < 21 && (eaten.length >= 2 || prefs().set)) { const w = h < 14 ? 'midi' : h < 17 ? 'collation' : 'soir', r = recipes({ when: w }).list[0]; if (r) push(55, r.e, (w === 'midi' ? 'Ce midi : ' : w === 'soir' ? 'Ce soir : ' : 'Une collation : ') + r.n, r.why || `${r.p} g de protéines, ${r.min} minutes.`, 'recipes'); }
+  if (!prefs().set) push(gym.length < 3 ? 60 : 30, '🍽️', 'Dis-moi ce que tu aimes manger', 'Tes recettes et tes idées de repas s\'adapteront à toi.', 'prefs');
+  if (gym.length < 3) push(20, '🌱', 'On apprend à se connaître', `Encore ${3 - gym.length} séance${gym.length < 2 ? 's' : ''} et je commence à repérer tes habitudes.`, 'program');
+  return { name, hello: h < 5 ? 'Bonne nuit' : h < 18 ? 'Bonjour' : 'Bonsoir', list: out.sort((x, y) => y.w - x.w).slice(0, 3).map(({ e, t, s, go }) => ({ e, t, s, go })) };
+}
 
 /* ---------- passerelle ---------- */
 const API = {
@@ -238,10 +365,10 @@ const API = {
   water: a => { const s = S(), k = key(+a.t || Date.now()); s.water ||= {}; s.water[k] = clamp((s.water[k] || 0) + (+a.d > 0 ? 1 : -1), 0, 40); C().save(); return { n: s.water[k] }; },
   savemeal: a => { const s = S(), n = String(a.n || '').trim().slice(0, 40), it = (a.items || []).filter(x => find(String(x.id))).map(x => [String(x.id), r0(nb(x.g, 5000))]); if (!n || !it.length) return { ok: false }; (s.nmeals ||= []).unshift({ id: 'm' + Date.now().toString(36), n, it }); C().save(); return { ok: true }; },
   delmeal: a => { const s = S(); s.nmeals = (s.nmeals || []).filter(m => m.id !== a.id); C().save(); return { ok: true }; },
-  goal: () => goalView(), setgoal: a => setGoal(a), review: () => review(), apply: a => applyReview(!!a.keep), around: () => around(), recipes: a => recipes(a), courses: () => courses(), coursesadd: a => coursesAdd(a.items),
+  goal: () => goalView(), setgoal: a => setGoal(a), review: () => review(), apply: a => applyReview(!!a.keep), around: () => around(), recipes: a => recipes(a), prefs: () => prefsView(), setprefs: a => setPrefs(a), stats: a => stats(a.n), foryou: () => forYou(), courses: () => courses(), coursesadd: a => coursesAdd(a.items),
   coursesok: a => { const x = (S().courses || [])[+a.i]; if (x) { x.ok = !x.ok; C().save(); } return courses(); }, coursesclear: a => { const s = S(); s.courses = a.all ? [] : (s.courses || []).filter(x => !x.ok); C().save(); return courses(); }
 };
-const WRITES = new Set(['add', 'edit', 'del', 'save', 'hide', 'water', 'savemeal', 'delmeal', 'setgoal', 'apply', 'coursesadd', 'coursesok', 'coursesclear']);
+const WRITES = new Set(['add', 'edit', 'del', 'save', 'hide', 'water', 'savemeal', 'delmeal', 'setgoal', 'setprefs', 'apply', 'coursesadd', 'coursesok', 'coursesclear']);
 Object.assign(N, { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => WRITES.has(fn), find, day: dayView,
   // l'accueil et la recherche rapide lisent les mêmes chiffres
   full() { const d = dayView(Date.now()); return { kcal: d.kcal, p: d.p, g: d.g, l: d.l, tk: d.tk, tp: d.tp, tg: d.tg, tl: d.tl, water: d.water, rows: d.meals.flatMap(m => m.rows.map(r => ({ n: r.n, e: r.e, g: r.w, kcal: r.kcal, m: m.k }))) }; },

@@ -255,16 +255,23 @@ struct V3Home: View {
     private var dateText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM"; return f.string(from: Date())
     }
+    /// « Bonsoir Léa » : l'app s'adresse à la personne, pas à un utilisateur.
+    private var hello: String {
+        let h = Calendar.current.component(.hour, from: Date()), n = d.user.name.split(separator: " ").first.map(String.init) ?? ""
+        let s = h >= 18 || h < 5 ? "Bonsoir" : "Bonjour"
+        return n.isEmpty || n == "Moi" ? s : "\(s) \(n)"
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                V3Title(title: "Aujourd'hui", caption: dateText,
+                V3Title(title: hello, caption: dateText,
                         trailing: AnyView(Button { push(d.user.handle.isEmpty ? .settings : .socProfile) } label: {
                             V3Avatar(name: d.user.name, size: 40)
                                 .overlay(alignment: .topTrailing) { if social.fresh > 0 { Circle().fill(Color.red).frame(width: 13, height: 13).overlay(Circle().stroke(Color.black, lineWidth: 2)).offset(x: 2, y: -2) } }
                         }.buttonStyle(V3PressStyle()).accessibilityLabel("Mon profil").tourAnchor("avatar")))
                 V3RecapBanner(d: d)
                 today.tourAnchor("today")
+                V3ForYouSection(push: push, goTab: goTab, stamp: "\(d.home.sessions)-\(d.home.done?.count ?? 0)-\(d.home.planned?.id ?? "")")
                 week.tourAnchor("week")
                 flame.tourAnchor("flame")
                 SFeedSection(d: d).tourAnchor("feed")
@@ -524,8 +531,9 @@ struct V3Tools: View {
         ("Alimentation", [("🍎", "Nutrition", "Ta journée, tes repas et l'eau", "tool:nutri"),
                           ("📷", "Scanner", "Le code-barres d'un produit, deux notes", "tool:scan"),
                           ("🍳", "Recettes", "Des idées à tes portions", "tool:rec"),
-                          ("🎯", "Objectif et calories", "Prise, stable ou sèche", "tool:cal"),
-                          ("📈", "Bilan de la semaine", "Ta vraie dépense, d'après ton poids", "tool:bilan")]),
+                          ("🔥", "Calories", "Objectif, dépense, répartition et projection", "tool:cal"),
+                          ("📈", "Bilan et analyses", "Ta vraie dépense et tes graphiques", "tool:bilan"),
+                          ("❤️", "Mes goûts", "Régime, temps, ce que tu n'aimes pas", "tool:prefs")]),
         ("Accompagnement", [("💬", "Coach", "Conseils et bilan personnalisé", "tool:coach")]),
     ]
     var body: some View {
@@ -540,7 +548,7 @@ struct V3Tools: View {
                                 if i > 0 { V3Divider(inset: 62) }
                                 Button {
                                     if locked(r.3) { buy = true; return }
-                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.nutGoal); case "tool:scan": push(.scanner); case "tool:rec": push(.recipes); case "tool:bilan": push(.nutReview); case "tool:coach": push(.coach); default: open(r.3) }
+                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.nutGoal); case "tool:scan": push(.scanner); case "tool:rec": push(.recipes); case "tool:bilan": push(.nutReview); case "tool:prefs": push(.nutPrefs); case "tool:coach": push(.coach); default: open(r.3) }
                                 } label: {
                                     V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2, trailing: locked(r.3) ? "Premium" : "")
                                 }.buttonStyle(V3PressStyle())
