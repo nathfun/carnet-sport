@@ -27,6 +27,7 @@ struct SAct: Decodable, Identifiable, Hashable {
     var id: String; var kind: String; var name: String; var start: Double; var end: Double?
     var nex: Int?; var nsets: Int?; var feel: String?; var exos: [SExo]?; var vol: Double?; var prs: [String]?
     var km: Double?; var sec: Double?; var elev: Double?
+    var txt: String?; var ph: [String]?
     var owner: String; var ownerName: String?; var likes: Int?; var liked: Bool?; var comments: Int?
     var key: String { owner + "/" + id }
 }
@@ -379,6 +380,8 @@ struct SFeedCard: View {
                 Text(Fmt.emoji(a.kind)).font(.system(size: 22))
             }
             Text(a.name.isEmpty ? "Séance" : a.name).font(.system(size: 22, weight: .bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
+            if let t = a.txt, !t.isEmpty { Text(t).font(.system(size: 16)).foregroundStyle(V3C.ink.opacity(0.9)).lineLimit(4).multilineTextAlignment(.leading) }
+            if let ph = a.ph, !ph.isEmpty { SPhotoStrip(u: a.owner, ids: ph, tap: false) }
             if let p = a.prs, !p.isEmpty {
                 Label(p.count == 1 ? "Record · \(p[0])" : "\(p.count) records · \(p.prefix(2).joined(separator: ", "))", systemImage: "trophy.fill")
                     .font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft).padding(.horizontal, 9).padding(.vertical, 5)
@@ -452,6 +455,7 @@ struct SActPage: View {
     @State private var editTxt = ""
     @State private var report: SReportTarget?
     @State private var sendErr = ""
+    @State private var mineEdit = false
     @FocusState private var focus: Bool
     private var me: String { store.data?.user.handle ?? "" }
     var body: some View {
@@ -471,6 +475,12 @@ struct SActPage: View {
                     Spacer()
                 }
                 Text(a.name).font(.system(size: 30, weight: .bold))
+                if let t = a.txt, !t.isEmpty { Text(t).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+                if let ph = a.ph, !ph.isEmpty { SPhotoStrip(u: a.owner, ids: ph) }
+                if a.owner == me {
+                    Button { mineEdit = true } label: { Label((a.txt ?? "").isEmpty && (a.ph ?? []).isEmpty ? "Ajouter des photos et un texte" : "Modifier ma publication", systemImage: "camera").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46) }
+                        .buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
+                }
                 if let f = a.feel, !f.isEmpty { Text("« \(f) »").foregroundStyle(.secondary) }
                 HStack {
                     if a.kind == "gym" {
@@ -565,6 +575,9 @@ struct SActPage: View {
             }
         }
         .sheet(item: $report) { SReportSheet(t: $0) }
+        .sheet(isPresented: $mineEdit, onDismiss: { Task { try? await Task.sleep(nanoseconds: 3_500_000_000); await load() } }) {
+            if let a = det?.act { SActEditor(id: a.id, name: a.name, pub: ActPub(txt: a.txt ?? "", ph: a.ph ?? []), hide: false) }
+        }
         .alert("Commentaire refusé", isPresented: Binding(get: { !sendErr.isEmpty }, set: { if !$0 { sendErr = "" } })) { Button("OK", role: .cancel) {} } message: { Text(sendErr) }
         .alert("Modifier le commentaire", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             TextField("Commentaire", text: $editTxt)
@@ -994,7 +1007,7 @@ struct SReportSheet: View {
     @State private var busy = ""
     @State private var done = false
     @State private var err = ""
-    private let reasons = ["Insultes ou harcèlement", "Propos haineux ou discriminatoires", "Contenu sexuel ou choquant", "Encourage un comportement dangereux", "Faux profil ou usurpation", "Spam ou publicité", "Autre"]
+    private let reasons = ["Insultes ou harcèlement", "Propos haineux ou discriminatoires", "Contenu sexuel ou choquant", "Encourage un comportement dangereux", "Faux profil ou usurpation", "Spam ou publicité", "Photo ou contenu copié sans autorisation", "Autre"]
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -1008,7 +1021,7 @@ struct SReportSheet: View {
                             Button("Terminé") { dismiss() }.foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity).padding(20).v3Card()
                     } else {
-                        Text(t.type == "comment" ? "Pourquoi signales-tu ce commentaire ?" : t.type == "act" ? "Pourquoi signales-tu cette séance ?" : "Pourquoi signales-tu \(t.name) ?").foregroundStyle(.secondary)
+                        Text(t.type == "comment" ? "Pourquoi signales-tu ce commentaire ?" : t.type == "dish" ? "Pourquoi signales-tu ce plat ?" : t.type == "act" ? "Pourquoi signales-tu cette séance ?" : "Pourquoi signales-tu \(t.name) ?").foregroundStyle(.secondary)
                         V3Group {
                             ForEach(Array(reasons.enumerated()), id: \.offset) { i, r in
                                 if i > 0 { V3Divider() }
@@ -1064,6 +1077,8 @@ struct SReport: Decodable, Identifiable {
     var txt: String?
     var t: Double
     var banned: Bool?
+    var auto: Bool?
+    var ph: [String]?
     var id: String { rid }
 }
 
@@ -1079,17 +1094,19 @@ struct SReportsPage: View {
                 ForEach(list) { r in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(r.reason).font(.headline)
-                        Text("\(r.type == "comment" ? "Commentaire" : r.type == "act" ? "Séance" : "Profil") de \(r.name) (@\(r.u)) · signalé par @\(r.by) · \(SFmt.ago(r.t))").font(.footnote).foregroundStyle(.secondary)
+                        Text("\(["comment": "Commentaire", "act": "Séance", "dish": "Plat"][r.type] ?? "Profil") de \(r.name) (@\(r.u)) · signalé par @\(r.by) · \(SFmt.ago(r.t))").font(.footnote).foregroundStyle(.secondary)
+                        if r.auto == true { Label("Déjà masqué : 3 personnes l'ont signalé", systemImage: "eye.slash.fill").font(.footnote.weight(.semibold)).foregroundStyle(NutC.mid) }
                         if let x = r.txt, !x.isEmpty { Text("« \(x) »").font(.subheadline) }
+                        if let ph = r.ph, !ph.isEmpty { SPhotoStrip(u: r.u, ids: ph) }
                         HStack(spacing: 18) {
-                            if r.type == "comment" { Button("Supprimer") { run(r, "delete") }.foregroundStyle(.red) }
+                            if r.type != "user" { Button(r.type == "act" ? "Retirer texte et photos" : "Supprimer") { run(r, "delete") }.foregroundStyle(.red) }
                             Button(r.banned == true ? "Réactiver" : "Suspendre", role: .destructive) { run(r, r.banned == true ? "unban" : "ban") }.foregroundStyle(.red)
                             Spacer()
                             Button("Ignorer") { run(r, "dismiss") }.foregroundStyle(.secondary)
                         }.font(.subheadline.weight(.semibold))
                     }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
                 }
-                Text("Suspendre retire à la personne l'accès au social et la cache aux autres. Elle garde ses propres séances.").font(.footnote).foregroundStyle(.secondary)
+                Text("« Ignorer » remet le contenu en ligne s'il était masqué. Suspendre retire à la personne l'accès au social et la cache aux autres. Elle garde ses propres séances.").font(.footnote).foregroundStyle(.secondary)
             } else if err.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
         }.task { await load() }
     }
@@ -1194,7 +1211,7 @@ struct SNotifsPage: View {
                     V3Group {
                         ForEach(Array(s.notifs.enumerated()), id: \.offset) { i, n in
                             if i > 0 { V3Divider(inset: 64) }
-                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : V3Route.person(n.from ?? "")) {
+                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : n.type == "dish" ? V3Route.plats : n.type == "removed" ? V3Route.legal : V3Route.person(n.from ?? "")) {
                                 HStack(alignment: .top, spacing: 12) {
                                     SAvatar(name: n.fromName ?? n.from ?? "?", size: 36, u: n.from)
                                     VStack(alignment: .leading, spacing: 2) {
@@ -1246,6 +1263,8 @@ struct SNotifsPage: View {
         case "like": s = "**\(who)** a réagi à ta séance \(n.actName ?? "")"
         case "comment": s = "**\(who)** a commenté \(n.actName ?? "ta séance") : « \(n.txt ?? "") »"
         case "follow": s = "**\(who)** s'est abonné à toi"
+        case "dish": s = "**\(who)** aime ton plat \(n.actName ?? "")"
+        case "removed": s = "Une publication a été retirée (\(n.actName ?? "")). Motif : \(n.txt ?? ""). Tu peux contester : voir les conditions."
         case "report": s = "**\(who)** a envoyé un signalement : \(n.txt ?? "")"
         default: s = "**\(who)**"
         }

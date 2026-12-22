@@ -178,6 +178,8 @@ async function deleteAccount(env, u) {
   if (sv) { const tk = await stravaToken(env, u).catch(() => null); if (tk) await fetch('https://www.strava.com/oauth/deauthorize', { method: 'POST', headers: { Authorization: 'Bearer ' + tk } }).catch(() => { }); }
   if (sv && sv.athlete_id) await env.KV.delete('sa:' + sv.athlete_id);
   for (const t of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + t);
+  for (const id of (await env.KV.get('du:' + u, 'json')) || []) { const d = await env.KV.get('d:' + id, 'json'); if (d && d.u === u) await dropDish(env, d); }
+  await env.KV.delete('du:' + u); await delPrefix(env, 'ph:' + u + ':'); await delPrefix(env, 'rc:dish:' + u + ':'); await delPrefix(env, 'rc:act:' + u + ':');
   await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':');
   const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub); if (ux && ux.email) await env.KV.delete('em:' + ux.email);
   await Promise.all(['u:', 'st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'rx:'].map(k => env.KV.delete(k + u)));
@@ -242,7 +244,8 @@ async function gymIndex(env, u, oldG, newG) {
 }
 const relOf = (F, o) => F.blocked.includes(o) ? 'blocked' : F.friends.includes(o) ? 'friend' : F.out.includes(o) ? 'out' : F.in.includes(o) ? 'in' : F.following.includes(o) ? 'following' : 'none';
 const kindOf = l => l.kind === 'run' ? 'run' : l.kind === 'bike' ? 'bike' : 'gym';
-function summary(l, sh) {
+const PHID = /^[0-9a-f]{24}$/;
+function summary(l, sh, stripped = false) {
   const k = kindOf(l); if (l.hide || !sh[k]) return null;
   const o = { id: l.id, kind: k, name: String(l.name || '').slice(0, 80), start: l.start, end: l.end };
   if (k === 'gym') {
@@ -250,12 +253,15 @@ function summary(l, sh) {
     Object.assign(o, { nex: ex.length, nsets: sets, feel: l.feel || '', exos: ex.slice(0, 15).map(e => { const w = (e.sets || []).filter(x => x.t !== 'e'); const b = w.reduce((m, x) => (+String(x.kg).replace(',', '.') || 0) > m.kg ? { kg: +String(x.kg).replace(',', '.') || 0, r: x.r } : m, { kg: 0, r: 0 }); return sh.loads ? { n: e.n, best: b.kg ? b.kg + ' kg × ' + (b.r || '?') : '', sets: w.length, s: w.slice(0, 12).map(x => ({ kg: +String(x.kg || 0).replace(',', '.') || 0, r: +x.r || 0, t: x.t || '' })) } : { n: e.n, sets: w.length }; }) });
     if (sh.loads) o.vol = Math.round(l.vol || 0); if (sh.prs) o.prs = (l.prs || []).slice(0, 6);
   } else Object.assign(o, { km: l.km, sec: l.sec, pace: l.pace || null, kmh: l.kmh || null, elev: l.elev || 0, src: l.src || '' });
+  // texte et photos ajoutés exprès pour le fil (la note privée de la séance n'est jamais envoyée)
+  const P = l.pub || {}, tx = String(P.txt || '').trim().slice(0, 500), ph = (Array.isArray(P.ph) ? P.ph : []).filter(x => PHID.test(x)).slice(0, 4);
+  if (!stripped) { if (tx && !bad(tx)) o.txt = tx; if (ph.length) o.ph = ph; }
   return o;
 }
 async function actsOf(env, owner, n = 30) {
   const st = await env.KV.get(stKey(owner), 'json'), priv = await getPriv(env, owner);
   const log = ((st && st.data && st.data.log) || []).slice().sort((a, b) => b.start - a.start);
-  const out = []; for (const l of log) { const s = summary(l, priv.share); if (s) out.push(s); if (out.length >= n) break; }
+  const out = []; for (const l of log) { const s = summary(l, priv.share, (priv.hid || []).includes(l.id)); if (s) out.push(s); if (out.length >= n) break; }
   return out;
 }
 /* Retient où j'ai réagi, pour pouvoir tout effacer avec le compte. */
@@ -265,6 +271,61 @@ async function nameOf(env, u) { if (names.has(u)) return names.get(u); const x =
 async function notify(env, to, n) { if (!to || to === n.from) return; const L = (await env.KV.get('n:' + to, 'json')) || []; L.unshift({ ...n, t: Date.now() }); await env.KV.put('n:' + to, JSON.stringify(L.slice(0, 60))); }
 async function withReacts(env, viewer, owner, acts) {
   return Promise.all(acts.map(async a => { const r = (await env.KV.get('r:' + owner + ':' + a.id, 'json')) || { likes: [], comments: [] }; return { ...a, owner, likes: r.likes.length, liked: r.likes.includes(viewer), comments: r.comments.length }; }));
+}
+
+/* ---------- plats partagés ----------
+   d:<id> le plat · du:<pseudo> les identifiants de ses plats · dp:<date inversée>:<id> l'index public (résumé en métadonnées)
+   r:<pseudo>:d_<id> les j'aime · ph:<pseudo>:<id> les photos · rc:<type>:<pseudo>:<id> qui a signalé quoi */
+const MEALS = ['matin', 'midi', 'collation', 'soir'], HIDE_AT = 3, STRIKES = 3;
+const num = (v, max) => { const x = Math.round(+v || 0); return x > 0 ? Math.min(x, max) : 0; };
+const cleanS = (v, n) => String(v || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+function readDish(b) {
+  const d = { n: cleanS(b.n, 60), min: num(b.min, 600), por: num(b.por, 20) || 1, kcal: num(b.kcal, 4000), p: num(b.p, 400), g: num(b.g, 600), l: num(b.l, 400), w: num(b.w, 5000),
+    when: (Array.isArray(b.when) ? b.when : []).filter(x => MEALS.includes(x)), vis: ['public', 'friends'].includes(b.vis) ? b.vis : 'friends', ph: PHID.test(b.ph) ? b.ph : '',
+    items: (Array.isArray(b.items) ? b.items : []).slice(0, 30).map(x => ({ n: cleanS(x && x.n, 60), g: num(x && x.g, 5000) })).filter(x => x.n && x.g),
+    steps: (Array.isArray(b.steps) ? b.steps : []).slice(0, 15).map(x => cleanS(x, 400)).filter(Boolean) };
+  if (d.n.length < 3) return { error: 'Donne un nom à ton plat.' };
+  if (!d.items.length) return { error: 'Ajoute au moins un ingrédient.' };
+  if (!d.when.length) d.when = ['midi', 'soir'];
+  const all = [d.n, ...d.items.map(x => x.n), ...d.steps].join(' \n ');
+  if (bad(all)) return { error: 'Ce plat contient des mots interdits.' };
+  if (/https?:|www\.|\b[a-z0-9-]+\.(com|fr|net|io|shop|store)\b/i.test(all)) return { error: 'Les liens ne sont pas autorisés dans un plat.' };
+  return { d };
+}
+const dpKey = d => 'dp:' + String(9999999999999 - d.t).padStart(13, '0') + ':' + d.id;
+let pubCache = { t: 0, L: [] };
+async function index(env, d, likes) {
+  pubCache.t = 0;
+  if (d.vis !== 'public' || d.hidden) return env.KV.delete(dpKey(d));
+  await env.KV.put(dpKey(d), '1', { metadata: { u: d.u, n: d.n, k: d.kcal, p: d.p, m: d.min, w: d.when.map(x => x[0] === 'm' ? x.slice(0, 2) : x[0]).join(','), ph: d.ph, l: likes } });
+}
+/* Les 1000 plats publics les plus récents, gardés 30 s en mémoire : lister coûte cher, lire est gratuit. */
+async function pubList(env) {
+  if (Date.now() - pubCache.t < 30000) return pubCache.L;
+  const r = await env.KV.list({ prefix: 'dp:', limit: 1000 });
+  pubCache = { t: Date.now(), L: r.keys.map(k => ({ id: k.name.split(':')[2], t: 9999999999999 - +k.name.split(':')[1], ...(k.metadata || {}) })) }; return pubCache.L;
+}
+const dishR = async (env, d) => (await env.KV.get('r:' + d.u + ':d_' + d.id, 'json')) || { likes: [], comments: [] };
+async function seeDish(env, me, d, admin) {
+  if (!d) return false; if (d.u === me || admin) return true; if (d.hidden) return false;
+  const F = await getF(env, me); if (cut(F, d.u) || (await getPriv(env, d.u)).banned) return false;
+  return d.vis === 'public' || F.friends.includes(d.u);
+}
+async function dropDish(env, d) {
+  if (d.ph) await env.KV.delete('ph:' + d.u + ':' + d.ph);
+  await Promise.all([env.KV.delete('d:' + d.id), env.KV.delete(dpKey(d)), env.KV.delete('r:' + d.u + ':d_' + d.id), env.KV.put('du:' + d.u, JSON.stringify(without((await env.KV.get('du:' + d.u, 'json')) || [], d.id)))]); pubCache.t = 0;
+}
+const dishCard = d => ({ id: d.id, u: d.u, by: d.by, n: d.n, kcal: d.kcal, p: d.p, min: d.min, ph: d.ph, likes: d.likes });
+const dishOut = async (env, me, d) => { const r = await dishR(env, d); return { ...d, by: await nameOf(env, d.u), likes: r.likes.length, liked: r.likes.includes(me), mine: d.u === me }; };
+/* Modération sans intervention : au 3e signalement de personnes différentes, le contenu est masqué en attendant une décision. */
+async function countReport(env, type, o, id, by) {
+  const k = 'rc:' + type + ':' + o + ':' + id, c = (await env.KV.get(k, 'json')) || { by: [], ok: false };
+  if (!c.by.includes(by)) c.by.push(by); await env.KV.put(k, JSON.stringify(c), { expirationTtl: 180 * 86400 });
+  return !c.ok && c.by.length >= HIDE_AT;
+}
+async function setHidden(env, type, o, id, on) {
+  if (type === 'dish') { const d = await env.KV.get('d:' + id, 'json'); if (!d) return; d.hidden = on; await env.KV.put('d:' + id, JSON.stringify(d)); await index(env, d, (await dishR(env, d)).likes.length); }
+  else if (type === 'act') { const raw = (await env.KV.get('p:' + o, 'json')) || {}, L = without(raw.hid, id); if (on) L.push(id); await env.KV.put('p:' + o, JSON.stringify({ ...raw, hid: L.slice(-300) })); }
 }
 
 /* ---------- notifications (Web Push) : fin de repos même app fermée ---------- */
@@ -486,7 +547,7 @@ export default {
         account: { ...pub(user), created: user.created || null, google: user.google ? { email: user.google.email } : null },
         privacy: await getPriv(env, me), friends: F, notifications: (await env.KV.get('n:' + me, 'json')) || [],
         comments: (await Promise.all(((await env.KV.get('rx:' + me, 'json')) || []).slice(-400).map(async k => { const r = await env.KV.get(k, 'json'); return r ? r.comments.filter(c => c.u === me).map(c => ({ on: k.slice(2), t: c.t, txt: c.txt })) : []; }))).flat(),
-        strava: !!(await env.KV.get(svKey(me))), media: media.map(m => ({ id: m.uid, ...m })), data: st ? (st.data || st) : null });
+        dishes: (await Promise.all(((await env.KV.get('du:' + me, 'json')) || []).map(id => env.KV.get('d:' + id, 'json')))).filter(Boolean), strava: !!(await env.KV.get(svKey(me))), media: media.map(m => ({ id: m.uid, ...m })), data: st ? (st.data || st) : null });
     }
     if (p === '/me/delete' && req.method === 'POST') {
       if (me === LEG) return json(req, { error: 'Compte introuvable.' }, 400);
@@ -543,7 +604,7 @@ export default {
       if (body.gym === null) gym = null;
       else if (body.gym && typeof body.gym === 'object') { const chain = String(body.gym.chain || '').trim().slice(0, 40), club = String(body.gym.club || '').trim().slice(0, 60); gym = chain ? { chain, club } : null; }
       if (bad(body.bio) || (gym && bad(gym.chain + ' ' + gym.club))) return json(req, { error: 'Ce texte contient des mots interdits.' }, 400);
-      const nx = { vis, share, bio: typeof body.bio === 'string' ? body.bio.slice(0, 160) : cur.bio, gym };
+      const nx = { ...(cur.hid ? { hid: cur.hid } : {}), ...(cur.strikes ? { strikes: cur.strikes } : {}), vis, share, bio: typeof body.bio === 'string' ? body.bio.slice(0, 160) : cur.bio, gym };
       await gymIndex(env, me, cur.gym, gym);
       await env.KV.put('p:' + me, JSON.stringify(nx)); return json(req, nx);
     }
@@ -648,6 +709,58 @@ export default {
       const F = await getF(env, me);
       return json(req, { likes: r.likes.length, liked: r.likes.includes(me), comments: r.comments.filter(c => !cut(F, c.u)) });
     }
+    // ---- photos du fil et des plats ----
+    if (p === '/social/photo' && req.method === 'POST') {
+      const img = String(body.img || ''); if (!/^\/9j\/[A-Za-z0-9+/=]{100,700000}$/.test(img)) return json(req, { error: 'Photo illisible ou trop lourde.' }, 400);
+      if (await limited(env, 'ph:' + me, 40, 86400)) return json(req, { error: 'Tu as envoyé beaucoup de photos aujourd\'hui. Réessaie demain.' }, 429);
+      const id = rnd(12); await env.KV.put('ph:' + me + ':' + id, img); return json(req, { id });
+    }
+    if (p === '/social/photodel' && req.method === 'POST') { const id = String(body.id || ''); if (PHID.test(id)) await env.KV.delete('ph:' + me + ':' + id); return json(req, { ok: true }); }
+    { const m = p.match(/^\/social\/photo\/([a-z0-9_.-]{3,20})\/([0-9a-f]{24})$/);
+      if (m && req.method === 'GET') {
+        const o = m[1], did = String(url.searchParams.get('d') || ''); let ok = o === me || !!user.admin;
+        if (!ok && did) { const d = PHID.test(did) && await env.KV.get('d:' + did, 'json'); ok = !!d && d.u === o && d.ph === m[2] && await seeDish(env, me, d); }
+        else if (!ok) { const pv = await getPriv(env, o); ok = await canSee(env, me, o, pv) && (await actsOf(env, o, 500)).some(a => (a.ph || []).includes(m[2])); }
+        return json(req, { img: ok ? await env.KV.get('ph:' + o + ':' + m[2]) : null });
+      } }
+    // ---- plats partagés ----
+    if (p === '/social/dish' && req.method === 'POST') {
+      const R = readDish(body); if (R.error) return json(req, { error: R.error }, 400); const d = R.d, pv = await getPriv(env, me);
+      if ((pv.strikes || 0) >= STRIKES) return json(req, { error: 'Plusieurs de tes publications ont été retirées : tu ne peux plus publier de plats.' }, 403);
+      if (d.ph && !(await env.KV.get('ph:' + me + ':' + d.ph))) return json(req, { error: 'La photo n\'est pas arrivée. Remets-la.' }, 400);
+      if (d.ph && d.vis === 'public' && body.rights !== true) return json(req, { error: 'Confirme que tu as le droit d\'utiliser cette photo.' }, 400);
+      if (await limited(env, 'dish:' + me, 20, 86400)) return json(req, { error: 'Tu as publié beaucoup de plats aujourd\'hui. Réessaie demain.' }, 429);
+      const old = PHID.test(body.id) ? await env.KV.get('d:' + body.id, 'json') : null; if (body.id && (!old || old.u !== me)) return json(req, { error: 'Plat introuvable.' }, 404);
+      const x = { ...d, id: old ? old.id : rnd(12), u: me, t: old ? old.t : Date.now(), ...(old ? { edited: Date.now(), hidden: !!old.hidden } : {}) };
+      const L = (await env.KV.get('du:' + me, 'json')) || []; if (!old && L.length >= 300) return json(req, { error: 'Tu as atteint 300 plats partagés.' }, 400);
+      await env.KV.put('d:' + x.id, JSON.stringify(x)); if (!old) await env.KV.put('du:' + me, JSON.stringify([x.id, ...L]));
+      if (old && old.ph && old.ph !== x.ph) await env.KV.delete('ph:' + me + ':' + old.ph);
+      await index(env, x, (await dishR(env, x)).likes.length); return json(req, await dishOut(env, me, x));
+    }
+    if (p === '/social/dishdel' && req.method === 'POST') { const d = PHID.test(body.id) ? await env.KV.get('d:' + body.id, 'json') : null; if (!d || d.u !== me) return json(req, { error: 'Plat introuvable.' }, 404); await dropDish(env, d); return json(req, { ok: true }); }
+    if (p === '/social/dishlike' && req.method === 'POST') {
+      const d = PHID.test(body.id) ? await env.KV.get('d:' + body.id, 'json') : null; if (!(await seeDish(env, me, d))) return json(req, { error: 'Plat introuvable.' }, 404); if (d.u === me) return json(req, { error: 'C\'est ton plat.' }, 400);
+      if (await limited(env, 'dl:' + me, 200, 3600)) return json(req, { error: 'Doucement ! Réessaie plus tard.' }, 429);
+      const k = 'r:' + d.u + ':d_' + d.id, r = await dishR(env, d), on = !r.likes.includes(me); if (on) { r.likes.push(me); await mark(env, me, k); } else r.likes = without(r.likes, me);
+      await env.KV.put(k, JSON.stringify(r)); await index(env, d, r.likes.length); if (on) await notify(env, d.u, { type: 'dish', from: me, fromName: user.name, act: d.id, actName: d.n });
+      return json(req, { likes: r.likes.length, liked: on });
+    }
+    if (p === '/social/dishes' && req.method === 'GET') {
+      const S = url.searchParams, scope = S.get('scope') || 'all', F = await getF(env, me), off = num(S.get('off'), 1000), norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (scope === 'friends') {
+        const ids = (await Promise.all(F.friends.slice(0, 100).map(async u => cut(F, u) ? [] : ((await env.KV.get('du:' + u, 'json')) || []).slice(0, 10)))).flat(), L = [];
+        for (const id of ids.slice(0, 200)) { const d = await env.KV.get('d:' + id, 'json'); if (await seeDish(env, me, d)) L.push(d); }
+        return json(req, { list: await Promise.all(L.sort((a, b) => b.t - a.t).slice(0, 60).map(async d => dishCard(await dishOut(env, me, d)))), more: false });
+      }
+      const w = norm(S.get('q')).split(' ').filter(Boolean).slice(0, 6), when = MEALS.includes(S.get('when')) ? S.get('when') : '', wk = when[0] === 'm' ? when.slice(0, 2) : when[0];
+      let L = (await pubList(env)).filter(d => !cut(F, d.u) && (!when || String(d.w || '').split(',').includes(wk)) && w.every(x => norm(d.n).includes(x)));
+      // les plus aimés d'abord, avec un coup de pouce aux nouveaux pour qu'ils aient leur chance
+      if (S.get('sort') !== 'new') { const sc = d => ((d.l || 0) + 1) / Math.pow((Date.now() - d.t) / 864e5 + 2, .6); L = L.slice().sort((a, b) => sc(b) - sc(a)); }
+      const out = []; let i = off; for (; i < L.length && out.length < 24; i++) { const d = L[i]; if ((await getPriv(env, d.u)).banned) continue; out.push({ id: d.id, u: d.u, by: await nameOf(env, d.u), n: d.n, kcal: d.k || 0, p: d.p || 0, min: d.m || 0, ph: d.ph || '', likes: d.l || 0 }); }
+      return json(req, { list: out, more: i < L.length, next: i });
+    }
+    { const m = p.match(/^\/social\/dish\/([0-9a-f]{24})$/);
+      if (m && req.method === 'GET') { const d = await env.KV.get('d:' + m[1], 'json'); if (!(await seeDish(env, me, d, user.admin))) return json(req, { error: 'Ce plat n\'est plus disponible.' }, 404); return json(req, await dishOut(env, me, d)); } }
     // ---- bloquer, signaler, modérer ----
     if ((p === '/social/block' || p === '/social/unblock') && req.method === 'POST') {
       const o = String(body.u || '').toLowerCase().replace(/^@/, ''); if (o === me || !UNAME.test(o) || !(await getUser(env, o))) return json(req, { error: 'Pseudo introuvable.' }, 404);
@@ -661,7 +774,7 @@ export default {
       return json(req, { ok: true, rel: relOf(A, o) });
     }
     if (p === '/social/report' && req.method === 'POST') {
-      const o = String(body.u || '').toLowerCase(), type = ['user', 'act', 'comment'].includes(body.type) ? body.type : 'user';
+      const o = String(body.u || '').toLowerCase(), type = ['user', 'act', 'comment', 'dish'].includes(body.type) ? body.type : 'user';
       const reason = String(body.reason || '').trim().slice(0, 60), x = UNAME.test(o) ? await getUser(env, o) : null;
       if (!x || o === me) return json(req, { error: 'Pseudo introuvable.' }, 404); if (!reason) return json(req, { error: 'Choisis une raison.' }, 400);
       if (await limited(env, 'rep:' + me, 20, 86400)) return json(req, { error: 'Tu as déjà envoyé beaucoup de signalements aujourd\'hui.' }, 429);
@@ -670,7 +783,9 @@ export default {
         const own = String(body.owner || ''), id = String(body.id || ''); if (!UNAME.test(own) || !(await canSee(env, me, own))) return json(req, { error: 'Commentaire introuvable.' }, 404);
         const r = await env.KV.get('r:' + own + ':' + id, 'json'), c = r && r.comments.find(y => y.id === body.cid && y.u === o); if (!c) return json(req, { error: 'Commentaire introuvable.' }, 404);
         Object.assign(R, { owner: own, id, cid: c.id, txt: c.txt });
-      } else if (type === 'act') { if (!(await canSee(env, me, o))) return json(req, { error: 'Séance introuvable.' }, 404); const a = (await actsOf(env, o, 500)).find(y => y.id === String(body.id || '')); if (!a) return json(req, { error: 'Séance introuvable.' }, 404); Object.assign(R, { owner: o, id: a.id, txt: a.name }); }
+      } else if (type === 'act') { if (!(await canSee(env, me, o))) return json(req, { error: 'Séance introuvable.' }, 404); const a = (await actsOf(env, o, 500)).find(y => y.id === String(body.id || '')); if (!a) return json(req, { error: 'Séance introuvable.' }, 404); Object.assign(R, { owner: o, id: a.id, txt: [a.name, a.txt].filter(Boolean).join(' · '), ph: a.ph || [] }); }
+      else if (type === 'dish') { const d = PHID.test(body.id) ? await env.KV.get('d:' + body.id, 'json') : null; if (!(await seeDish(env, me, d)) || d.u !== o) return json(req, { error: 'Plat introuvable.' }, 404); Object.assign(R, { owner: o, id: d.id, txt: d.n, ph: d.ph ? [d.ph] : [] }); }
+      if (type === 'dish' || type === 'act') { if (await countReport(env, type, o, R.id, me)) { await setHidden(env, type, o, R.id, true); R.auto = true; } }
       await env.KV.put('rep:' + R.t + ':' + rnd(4), JSON.stringify(R));
       const adm = await env.KV.get('meta:admin'); if (adm) await notify(env, adm, { type: 'report', from: me, fromName: user.name, txt: reason });
       return json(req, { ok: true });
@@ -684,6 +799,18 @@ export default {
       if (!user.admin) return json(req, { error: 'réservé à l\'administrateur' }, 403);
       const rid = String(body.rid || ''), r = /^rep:/.test(rid) ? await env.KV.get(rid, 'json') : null; if (!r) return json(req, { error: 'Signalement introuvable.' }, 404);
       if (body.act === 'delete' && r.type === 'comment') { const k = 'r:' + r.owner + ':' + r.id, x = await env.KV.get(k, 'json'); if (x) { x.comments = x.comments.filter(c => c.id !== r.cid); await env.KV.put(k, JSON.stringify(x)); } }
+      if (r.type === 'dish' || r.type === 'act') {
+        const rc = 'rc:' + r.type + ':' + r.u + ':' + r.id;
+        if (body.act === 'delete') {
+          if (r.type === 'dish') { const d = await env.KV.get('d:' + r.id, 'json'); if (d) await dropDish(env, d); }
+          else { await setHidden(env, 'act', r.u, r.id, true); for (const id of r.ph || []) if (PHID.test(id)) await env.KV.delete('ph:' + r.u + ':' + id); }
+          const raw = (await env.KV.get('p:' + r.u, 'json')) || {}; await env.KV.put('p:' + r.u, JSON.stringify({ ...raw, strikes: (raw.strikes || 0) + 1 }));
+          await notify(env, r.u, { type: 'removed', from: me, txt: r.reason, actName: r.txt }); await env.KV.delete(rc);
+        }
+        // « Ignorer » : le contenu est jugé correct, il revient et ne sera plus masqué tout seul
+        if (body.act === 'dismiss') { await setHidden(env, r.type, r.u, r.id, false); await env.KV.put(rc, JSON.stringify({ by: [], ok: true })); }
+        if (body.act === 'delete' || body.act === 'dismiss') for (const k of (await env.KV.list({ prefix: 'rep:' })).keys) { const x = await env.KV.get(k.name, 'json'); if (x && x.type === r.type && x.id === r.id && x.u === r.u) await env.KV.delete(k.name); }
+      }
       if (body.act === 'ban' || body.act === 'unban') {
         const x = await getUser(env, r.u); if (x && x.admin) return json(req, { error: 'Impossible de suspendre l\'administrateur.' }, 400);
         if (x) await env.KV.put('p:' + r.u, JSON.stringify({ ...(await getPriv(env, r.u)), banned: body.act === 'ban' }));

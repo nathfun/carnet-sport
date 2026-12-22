@@ -535,6 +535,7 @@ struct V3Tools: View {
         ("Alimentation", [("🍎", "Nutrition", "Ta journée, tes repas et l'eau", "tool:nutri"),
                           ("📷", "Scanner", "Le code-barres d'un produit, deux notes", "tool:scan"),
                           ("🍳", "Recettes", "Des idées à tes portions", "tool:rec"),
+                          ("👩‍🍳", "Plats des membres", "Découvre, crée et partage tes plats", "tool:plats"),
                           ("🔥", "Calories", "Objectif, dépense, répartition et projection", "tool:cal"),
                           ("📈", "Bilan et analyses", "Ta vraie dépense et tes graphiques", "tool:bilan"),
                           ("❤️", "Mes goûts", "Régime, temps, ce que tu n'aimes pas", "tool:prefs")]),
@@ -552,7 +553,7 @@ struct V3Tools: View {
                                 if i > 0 { V3Divider(inset: 62) }
                                 Button {
                                     if locked(r.3) { buy = true; return }
-                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.nutGoal); case "tool:scan": push(.scanner); case "tool:rec": push(.recipes); case "tool:bilan": push(.nutReview); case "tool:prefs": push(.nutPrefs); case "tool:coach": push(.coach); default: open(r.3) }
+                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:plats": push(.plats); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.nutGoal); case "tool:scan": push(.scanner); case "tool:rec": push(.recipes); case "tool:bilan": push(.nutReview); case "tool:prefs": push(.nutPrefs); case "tool:coach": push(.coach); default: open(r.3) }
                                 } label: {
                                     V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2, trailing: locked(r.3) ? "Premium" : "")
                                 }.buttonStyle(V3PressStyle())

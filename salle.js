@@ -21,6 +21,9 @@ const T = {
 };
 const CHAIN = { 'On Air': 'grande', 'Basic-Fit': 'grande', 'Fitness Park': 'grande', 'Neoness': 'grande', 'CMG Sports Club': 'grande', 'Keep Cool': 'club', "L'Orange Bleue": 'club', 'Magic Form': 'club', 'Episod': 'studio', 'Salle de mon école': 'ecole', 'Salle indépendante': 'club', 'Chez moi': 'maison' };
 
+/* Marques de machines annoncées par les enseignes elles-mêmes (sites Basic-Fit et Life Fitness, présentation des clubs On Air de Bordeaux). Les autres : non trouvé, donc rien d'affiché. */
+const BRANDS = { 'On Air': 'Hammer Strength, Life Fitness, Technogym, Gym80 et Eleiko', 'Basic-Fit': 'Matrix et Technogym' };
+const EXTRA = { 'On Air': 'sac battle' };
 /* ---------- ce que demande chaque exercice ---------- */
 const ID = { hack: 'hack', pendsq: 'hack', vsq: 'hack', beltsq: 'hack', mhip: 'hipth', rowt: 'plaques', rameur: 'rameur', rameurfrac: 'rameur', skierg: 'skierg', airbike: 'airbike', velosalle: 'cardio', tapisinc: 'cardio', elliptique: 'cardio', tapiscourse: 'cardio', tapisfrac: 'cardio', velofrac: 'cardio', spinning: 'cardio', stepper: 'stepper', stairmaster: 'stepper', sledpush: 'traineau', sledpull: 'traineau', tract: 'tractions', tractsup: 'tractions', tractneutre: 'tractions', leg: 'tractions', toes: 'tractions', windshield: 'tractions', hang: 'tractions', dips: 'dips', genoux: 'dips', lomb: 'banc45', obliquesbanc: 'banc45', ghr: 'ghd', legcurlballon: 'ballon', wallball: 'medball', platepinch: 'halteres', pompes: 'halteres', wristroller: 'petit', gripper: 'petit', corde: 'petit', roue: 'petit', landmine: 'landmine,barre', landpress: 'landmine,barre', landminerot: 'landmine,barre', squeezep: 'halteres,banc', bench: 'barre,banc' };
 const BASE = { M: 'machines', S: 'smith', P: 'poulies', H: 'halteres', B: 'barre', K: 'kettlebell', E: 'elastique', C: '' };
@@ -64,14 +67,14 @@ function issues() {
 /* ---------- passerelle avec l'app ---------- */
 function view() {
   const s = cfg() || {}, k = cur(), uses = new Map(); for (const e of LIB) for (const x of need(e.id)) uses.set(x, (uses.get(x) || 0) + 1);
-  return { set: !!k, sure: !!s.sure, chain: String(s.chain || ''), club: String(s.club || ''), kind: T[CHAIN[s.chain] || 'club'][0], can: LIB.filter(e => ok(e.id)).length, total: LIB.length,
+  return { set: !!k, sure: !!s.sure, chain: String(s.chain || ''), club: String(s.club || ''), kind: T[CHAIN[s.chain] || 'club'][0], brands: BRANDS[s.chain] || '', can: LIB.filter(e => ok(e.id)).length, total: LIB.length,
     groups: KIT.map(([t, L]) => ({ t, items: L.map(([key, n, e]) => ({ k: key, n, e, on: !!k?.has(key), x: uses.get(key) || 0 })) })), issues: issues() };
 }
 const write = o => { S().set.salle = o; C().save(); };
 function setChain(a) {
   const chain = String(a.chain || '').trim().slice(0, 60), club = String(a.club || '').trim().slice(0, 80), s = cfg(); if (!chain) throw new Error('Choisis ta salle');
   // même enseigne : on garde le matériel déjà corrigé
-  if (s?.kit && s.chain === chain) write({ ...s, club }); else write({ chain, club, kit: T[CHAIN[chain] || 'club'][1].split(' '), sure: false });
+  if (s?.kit && s.chain === chain) write({ ...s, club }); else write({ chain, club, kit: (T[CHAIN[chain] || 'club'][1] + (EXTRA[chain] ? ' ' + EXTRA[chain] : '')).split(' '), sure: false });
   return view();
 }
 function toggle(a) { const k = String(a.k); if (!KEYS.has(k)) throw new Error('Matériel inconnu'); const s = cfg() || { chain: '', club: '' }, L = new Set(s.kit || T.club[1].split(' ')); a.on ? L.add(k) : L.delete(k); write({ ...s, kit: [...L], sure: true }); return view(); }

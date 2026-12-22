@@ -197,7 +197,7 @@ final class V3Store: ObservableObject {
     @Published var videos: [String: URL] = [:]
     struct ASet: Decodable, Hashable { let t: String; let kg: Double; let r: Double }
     struct AEx: Decodable { let n: String; let sets: [ASet]; let vol: Double }
-    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var ex: [AEx]?; var cmp: Cmp? }
+    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var hide: Bool?; var pub: ActPub?; var ex: [AEx]?; var cmp: Cmp? }
     struct HistItem: Decodable, Identifiable { let id, name, kind: String; let at: Double; let sub: String }
     struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
     struct Split: Decodable { let km, sec, hr, elev: Double }

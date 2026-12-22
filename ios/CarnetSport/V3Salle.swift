@@ -10,7 +10,7 @@ struct SalleIssue: Decodable, Identifiable {
 struct Salle: Decodable {
     struct Item: Decodable { let k, n, e: String; let on: Bool; let x: Int }
     struct Group: Decodable { let t: String; let items: [Item] }
-    let set, sure: Bool; let chain, club, kind: String; let can, total: Int
+    let set, sure: Bool; let chain, club, kind: String; var brands: String?; let can, total: Int
     let groups: [Group]; let issues: [SalleIssue]
     var title: String { chain.isEmpty ? "Ma salle" : club.isEmpty ? chain : "\(chain) · \(club)" }
 }
@@ -51,20 +51,21 @@ struct V3SallePage: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(d.title).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-                    Text(d.sure ? "Matériel réglé par toi" : "Liste type : \(d.kind.lowercased())").font(.footnote).foregroundStyle(.secondary)
+                    Text(d.sure ? "Réglé par toi" : "Réglé d'après l'enseigne").font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Button("Changer") { pick = true }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(d.can)").v3Rounded(38, .bold).contentTransition(.numericText())
-                Text("exercices faisables sur \(d.total)").font(.subheadline).foregroundStyle(.secondary)
+                Text(d.chain.isEmpty || d.chain == "Chez moi" ? "exercices adaptés à ton matériel" : "exercices adaptés à ta salle \(d.chain)").font(.subheadline).foregroundStyle(.secondary)
             }
             GeometryReader { g in
                 Capsule().fill(V3C.fill).overlay(alignment: .leading) {
                     Capsule().fill(V3C.accentGradient).frame(width: max(0, g.size.width * CGFloat(d.can) / CGFloat(max(d.total, 1))))
                 }
             }.frame(height: 8)
+            if let b = d.brands, !b.isEmpty { Label("Machines chez \(d.chain) : \(b)", systemImage: "dumbbell").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if !d.sure {
                 Text("Je ne connais pas ton club en détail : c'est un point de départ. Coche ou décoche plus bas ce qui est différent chez toi.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button { run("sallesure") } label: { Text("La liste est bonne").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 42) }

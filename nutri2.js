@@ -359,8 +359,36 @@ function forYou() {
   return { name, hello: h < 5 ? 'Bonne nuit' : h < 18 ? 'Bonjour' : 'Bonsoir', list: out.sort((x, y) => y.w - x.w).slice(0, 3).map(({ e, t, s, go }) => ({ e, t, s, go })) };
 }
 
+/* ---------- mes plats et ceux que j'ai enregistrés (S.plats) ---------- */
+const hexid = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return [...a].map(x => x.toString(16).padStart(2, '0')).join(''); };
+/* Valeurs d'une part, calculées depuis les ingrédients. */
+function platCalc(a) { const it = (a.items || []).map(x => ({ f: find(String(x.id)), g: nb(x.g, 5000) })).filter(x => x.f && x.g), s = sum(it.map(x => per(x.f, x.g))), por = clamp(r0(nb(a.por, 20)) || 1, 1, 20); return { kcal: r0(s.kcal / por), p: r0(s.p / por), g: r0(s.g / por), l: r0(s.l / por), w: r0(it.reduce((x, y) => x + y.g, 0) / por) }; }
+const platOut = p => ({ id: String(p.id), srv: String(p.srv || ''), u: String(p.u || ''), by: String(p.by || ''), mine: !!p.mine, vis: String(p.vis || 'me'), n: String(p.n || ''), ph: String(p.ph || ''), min: r0(+p.min || 0), por: r0(+p.por || 1), kcal: r0(+p.kcal || 0), p: r0(+p.p || 0), g: r0(+p.g || 0), l: r0(+p.l || 0), w: r0(+p.w || 0), when: (p.when || []).map(String), items: (p.items || []).map(x => ({ id: String(x.id || ''), n: String(x.n || ''), g: +x.g || 0 })), steps: (p.steps || []).map(String) });
+const plats = () => ({ list: (S().plats || []).map(platOut) });
+function platSave(a) {
+  const s = S(), d = a.d || {}, n = String(d.n || '').trim().slice(0, 60); if (n.length < 3) return { err: 'Donne un nom à ton plat.' };
+  const mine = !!d.mine, items = (d.items || []).slice(0, 30).map(x => ({ id: String(x.id || ''), n: String(x.n || '').slice(0, 60), g: r0(nb(x.g, 5000)) })).filter(x => x.g && x.n); if (!items.length) return { err: 'Ajoute au moins un ingrédient.' };
+  s.plats ||= []; let o = s.plats.find(p => (d.id && p.id === d.id) || (d.srv && p.srv === d.srv)); if (!o && s.plats.length >= 400) return { err: 'Tu as atteint 400 plats.' };
+  const calc = mine && items.some(x => find(x.id)) ? platCalc({ items, por: d.por }) : { kcal: r0(nb(d.kcal, 4000)), p: r0(nb(d.p, 400)), g: r0(nb(d.g, 600)), l: r0(nb(d.l, 400)), w: r0(nb(d.w, 5000)) };
+  const v = { srv: String(d.srv || ''), u: String(d.u || ''), by: String(d.by || '').slice(0, 40), mine, vis: ['public', 'friends', 'me'].includes(d.vis) ? d.vis : 'me', n, ph: /^[0-9a-f]{24}$/.test(d.ph) ? d.ph : '', min: r0(nb(d.min, 600)), por: clamp(r0(nb(d.por, 20)) || 1, 1, 20), when: (d.when || []).filter(x => SHARE[x]), items, steps: (d.steps || []).slice(0, 15).map(x => String(x).trim().slice(0, 400)).filter(Boolean), ...calc };
+  if (o) Object.assign(o, v); else { o = { id: hexid(), t: Date.now(), ...v }; s.plats.unshift(o); } C().save(); return { plat: platOut(o) };
+}
+function platDel(a) { const s = S(), n = (s.plats || []).length; s.plats = (s.plats || []).filter(p => p.id !== a.id && !(a.srv && p.srv === a.srv)); C().save(); return { ok: s.plats.length < n }; }
+/* « J'ai mangé ça » : le plat devient un aliment à moi, avec sa part, pour pouvoir le corriger dans la journée. */
+function platEat(a) {
+  const d = a.d || {}, w = nb(d.w, 5000) || 300, s = S(), id = 'd' + String(d.srv || d.id || hexid()).replace(/[^0-9a-z]/gi, '').slice(0, 24), k = 100 / w, cap = (v, m) => r1(Math.min(nb(v, 5000) * k, m)); s.foods ||= [];
+  const f = { id, n: String(d.n || 'Plat').slice(0, 60), e: '🍽️', brand: d.by && !d.mine ? 'Plat de ' + String(d.by).slice(0, 40) : 'Mon plat', pl: '1 part', pg: r0(w), kcal: cap(d.kcal, 900), p: cap(d.p, 100), g: cap(d.g, 100), l: cap(d.l, 100), su: 0, ags: 0, fi: 0, sel: 0, t: Date.now() };
+  const o = s.foods.find(x => x.id === id); o ? Object.assign(o, f) : s.foods.push(f); const q = clamp(nb(a.q, 10) || 1, .25, 10); return add(Date.now(), a.meal, [{ id, g: w * q }]);
+}
+/* Ce qui ne va pas avec mes goûts ou mon régime. Une recette de membre peut nommer un ingrédient autrement : c'est une aide, pas une garantie. */
+function platCheck(a) {
+  const P = prefs(), W = { viande: /poulet|dinde|b[oœ]e?uf|porc|jambon|lardon|bacon|veau|agneau|canard|saucis|chorizo|steak|viande|merguez/, poisson: /saumon|thon|cabillaud|poisson|crevette|sardine|maquereau|truite|colin|moule|crabe|surimi|anchois/, porc: /porc|jambon|lardon|bacon|chorizo|saucis|andouil/, lait: /\blait\b(?! (de |d.)?(coco|soja|amande|avoine|riz))|fromage|yaourt|skyr|beurre(?! de cacahu)|cr[eè]me|mozza|parmesan|feta|emmental|ricotta|whey/, gluten: /\bbl[eé]|p[aâ]tes|pain|farine|semoule|boulgour|couscous|tortilla|wrap|pita|biscuit|avoine|seitan|nouille/, coque: /noix|amande|noisette|cajou|pistache|p[eé]can/, oeuf: /[oœ]e?ufs?\b|omelette|mayonnaise/ };
+  const L = []; for (const n of a.names || []) { const x = String(n).toLowerCase(), hit = P.no.some(y => norm(y) === norm(n)) || P.diet.flatMap(d => AVOID[d]).some(k => W[k] && W[k].test(x)); if (hit) L.push(String(n)); } return { list: [...new Set(L)] };
+}
+
 /* ---------- passerelle ---------- */
 const API = {
+  plats: () => plats(), platsave: a => platSave(a), platdel: a => platDel(a), plateat: a => platEat(a), platcalc: a => platCalc(a), platcheck: a => platCheck(a),
   day: a => dayView(+a.t), add: a => add(+a.t, a.meal, a.items), edit: a => edit(+a.t, +a.i, +a.at, +a.g), del: a => edit(+a.t, +a.i, +a.at, 0),
   usual: a => usual(+a.t, String(a.meal)), search: a => ({ list: search(a.q) }), food: a => { const f = find(String(a.id)); return { food: f ? out(f) : null }; }, code: a => byCode(a.code), preview: a => ({ food: out({ ...a.food, id: 'x', src: 'Open Food Facts' }) }), save: a => saveFood(a.food || {}), hide: a => hideFood(String(a.id)), alt: a => alt(a.q),
   water: a => { const s = S(), k = key(+a.t || Date.now()); s.water ||= {}; s.water[k] = clamp((s.water[k] || 0) + (+a.d > 0 ? 1 : -1), 0, 40); C().save(); return { n: s.water[k] }; },
@@ -369,7 +397,7 @@ const API = {
   goal: () => goalView(), setgoal: a => setGoal(a), review: () => review(), apply: a => applyReview(!!a.keep), around: () => around(), recipes: a => recipes(a), prefs: () => prefsView(), setprefs: a => setPrefs(a), stats: a => stats(a.n), foryou: () => forYou(), courses: () => courses(), coursesadd: a => coursesAdd(a.items),
   coursesok: a => { const x = (S().courses || [])[+a.i]; if (x) { x.ok = !x.ok; C().save(); } return courses(); }, coursesclear: a => { const s = S(); s.courses = a.all ? [] : (s.courses || []).filter(x => !x.ok); C().save(); return courses(); }
 };
-const WRITES = new Set(['add', 'edit', 'del', 'save', 'hide', 'water', 'savemeal', 'delmeal', 'setgoal', 'setprefs', 'apply', 'coursesadd', 'coursesok', 'coursesclear']);
+const WRITES = new Set(['platsave', 'platdel', 'plateat', 'add', 'edit', 'del', 'save', 'hide', 'water', 'savemeal', 'delmeal', 'setgoal', 'setprefs', 'apply', 'coursesadd', 'coursesok', 'coursesclear']);
 Object.assign(N, { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => WRITES.has(fn), find, day: dayView,
   // l'accueil et la recherche rapide lisent les mêmes chiffres
   full() { const d = dayView(Date.now()); return { kcal: d.kcal, p: d.p, g: d.g, l: d.l, tk: d.tk, tp: d.tp, tg: d.tg, tl: d.tl, water: d.water, rows: d.meals.flatMap(m => m.rows.map(r => ({ n: r.n, e: r.e, g: r.w, kcal: r.kcal, m: m.k }))) }; },

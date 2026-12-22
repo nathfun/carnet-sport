@@ -4,7 +4,7 @@ let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log((c ? '  ok  ' 
 const DAY = 864e5, d0 = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return +d; })(), back = n => { const d = new Date(d0); d.setDate(d.getDate() - n); return +d; };
 function app(S, body = { w: 80, h: 180, age: 30 }, plan = []) {
   S = { log: [], program: [], body: { weights: [] }, tools: {}, ...S }; const w = { VIEWS: { plannedToday: () => plan, plansAll: () => [] } }; w.window = w;
-  Object.assign(w, { document: { addEventListener() {}, getElementById: () => null }, console, setTimeout, CARNET: { S: () => S, body: () => body, save() {}, allEx: () => new Map([['sq', { n: 'Squat' }]]) } });
+  Object.assign(w, { crypto: globalThis.crypto, document: { addEventListener() {}, getElementById: () => null }, console, setTimeout, CARNET: { S: () => S, body: () => body, save() {}, allEx: () => new Map([['sq', { n: 'Squat' }]]) } });
   vm.createContext(w); for (const f of ['nutri.js', 'ciqual.js', 'nutri2.js']) { if (f === 'nutri2.js') vm.runInContext(fs.readFileSync('tools.js', 'utf8').match(/const NEAT = [\s\S]*?const GOAL = .*\n/)[0] + fs.readFileSync('tools.js', 'utf8').match(/function calCalc[\s\S]*?\n}\n/)[0] + 'window.CAL_CALC=calCalc;', w); vm.runInContext(fs.readFileSync(f, 'utf8'), w); }
   return { S, n: (f, a) => JSON.parse(JSON.stringify(w.NUTRI.call(f, a))), N: w.NUTRI };
 }
@@ -52,4 +52,11 @@ g = A.n('goal'); ok('trois objectifs et projection', g.alts.prise.kcal > g.alts.
 ok('fonction inconnue refusée', (() => { try { A.n('constructor'); return false; } catch { return true; } })()); ok('courses', (A.n('coursesadd', { items: [{ id: 'f1', g: 100 }, { id: 'f1', g: 50 }] }).list[0].g === 150));
 A.n('add', { t: back(1), meal: 'soir', items: [{ id: 'f1', g: 120 }] }); let U = A.n('usual', { meal: 'soir' }); ok('habituels et « comme hier »', U.list[0].g0 > 0 && U.last && U.list.length >= 6, U.last);
 A.n('savemeal', { n: 'Mon midi', items: [{ id: 'f1', g: 150 }] }); ok('repas enregistré', A.n('usual', { meal: 'midi' }).saved[0].n === 'Mon midi');
+{ const B = app({}), it = ['riz', 'saumon'].map(q => ({ ...B.n('search', { q }).list[0], g: 150 })).map(x => ({ id: x.id, n: x.n, g: 150 }));
+  ok('plat vide refusé', B.n('platsave', { d: { n: 'ab', items: it } }).err && B.n('platsave', { d: { n: 'Mon bol', items: [] } }).err);
+  const c = B.n('platcalc', { items: it, por: 2 }), v = B.n('platsave', { d: { mine: true, n: 'Mon bol', items: it, por: 2, kcal: 9999, when: ['midi', 'zz'], steps: ['Cuire'] } }).plat; ok('une part calculée depuis les ingrédients', v.kcal === c.kcal && c.w === 150 && v.kcal > 100 && v.when.length === 1, [c, v]);
+  B.n('plateat', { d: v, meal: 'midi', q: 2 }); const J = B.n('day', {}); ok('mangé : ajouté à la journée', Math.abs(J.kcal - 2 * v.kcal) <= 12, [J.kcal, v.kcal]);
+  B.n('platsave', { d: { srv: 'f'.repeat(24), u: 'lea', by: 'Léa', n: 'Plat de Léa', items: [{ n: 'Pâtes', g: 200 }], kcal: 700, p: 30, g: 80, l: 20, w: 400 } }); B.n('platsave', { d: { srv: 'f'.repeat(24), n: 'Plat de Léa', items: [{ n: 'Pâtes', g: 200 }], kcal: 700 } }); ok('enregistré une seule fois', B.n('plats').list.length === 2 && B.n('plats').list[0].kcal === 700);
+  B.n('setprefs', { diet: ['vege', 'lait'] }); ok('alerte régime', B.n('platcheck', { names: ['Saumon fumé', 'Riz', 'Lait de coco', 'Beurre de cacahuète', 'Crème'] }).list.join() === 'Saumon fumé,Crème', B.n('platcheck', { names: ['Saumon fumé', 'Riz', 'Lait de coco', 'Beurre de cacahuète', 'Crème'] }).list);
+  B.n('platdel', { srv: 'f'.repeat(24) }); ok('plat retiré', B.n('plats').list.length === 1); }
 console.log(bad ? bad + ' échec(s)' : 'tout passe'); process.exit(bad ? 1 : 0);

@@ -209,6 +209,7 @@ struct V3RecipesPage: View {
     var body: some View {
         V3Page(title: "Recettes") {
             if let d, d.left.kcal > 50 { Text(nut.hide ? "\(Fmt.num(d.left.p, 0)) g de protéines à placer aujourd'hui" : "Il te reste \(Fmt.num(d.left.kcal, 0)) kcal et \(Fmt.num(d.left.p, 0)) g de protéines aujourd'hui").font(.subheadline).foregroundStyle(.secondary) }
+            NavigationLink(value: V3Route.plats) { V3Row(leading: Text("👩‍🍳").font(.system(size: 26)), title: "Plats des membres", subtitle: "Découvre-les ou publie les tiens").v3Card(20) }.buttonStyle(V3PressStyle())
             V3Pills(options: NutC.meals, selected: when) { when = $0 }
             V3Pills(options: Self.tags, selected: tag) { tag = $0 }
             NavigationLink(value: V3Route.nutPrefs) {

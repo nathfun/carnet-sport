@@ -541,6 +541,8 @@ function command(m) {
     else if(a==='rename'){ const t=String(m.v||'').trim().slice(0,40); if(t) p.name=t; }
     else if(a==='add'){ press({act:'pickex',id:String(m.v),target:'program',si:String(S.program.indexOf(p))}); }
     c.save(); c.render(); sync(); return; }
+  // texte et photos pour le fil d'actu (la note privée reste à part)
+  if(m.op==='actpub'){ const l=S.log.find(x=>String(x.id)===String(m.value)); if(l){ const txt=String(m.txt||'').trim().slice(0,500), ph=(Array.isArray(m.ph)?m.ph:[]).map(String).filter(x=>/^[0-9a-f]{24}$/.test(x)).slice(0,4), nm=String(m.name||'').trim().slice(0,80); if(nm) l.name=nm; if(txt||ph.length) l.pub={txt,ph}; else delete l.pub; l.hide=!!m.hide; if(!l.hide) delete l.hide; c.save(); c.render(); sync(); window.SYNC?.run?.(); } command({op:'analysis',value:m.value}); return; }
   if(m.op==='exo'){ post('exo',exoDetail(String(m.value))); return; }
   if(m.op==='analysis'){ const l=S.log.find(x=>String(x.id)===String(m.value)); if(!l){ post('analysis',{id:String(m.value)}); return; }
     if((l.kind==='run'||l.kind==='bike') && window.ACT?.detail){ (async()=>{ const D=await window.ACT.detail(l); if(!D||!D.s){ return; }
@@ -563,7 +565,7 @@ function command(m) {
     })(); }
     const dur=Math.round(((l.end||l.start)-l.start)/6e4);
     post('analysis',{id:String(l.id),name:l.name||'Séance',kind:kindOf(l),start:+l.start,minutes:dur,km:+l.km||0,sec:+l.sec||0,elev:+l.elev||0,hr:+(l.hr||l.avgHr||0),
-      cmp:(l.kind==='run'||l.kind==='bike')&&l.km&&l.sec?cmpOf(l):null,kcal:+(l.kcal||0),vol:Math.round(+l.vol||0),prs:(l.prs||[]).map(String),feel:String(l.feel||''),note:String(l.note||''),
+      cmp:(l.kind==='run'||l.kind==='bike')&&l.km&&l.sec?cmpOf(l):null,kcal:+(l.kcal||0),vol:Math.round(+l.vol||0),prs:(l.prs||[]).map(String),feel:String(l.feel||''),note:String(l.note||''),hide:!!l.hide,pub:{txt:String(l.pub?.txt||''),ph:(l.pub?.ph||[]).map(String)},
       ex:(l.ex||[]).map(x=>({n:x.n||c.allEx().get(x.id)?.n||'',sets:(x.sets||[]).filter(z=>z.ok!==false).map(z=>({t:z.t||'',kg:+z.kg||0,r:+(z.r||0)})),
         vol:Math.round((x.sets||[]).filter(z=>z.t!=='e').reduce((a,z)=>a+(+z.kg||0)*(+z.r||0),0))}))}); return; }
   if(m.op==='history'){ const L=S.log.filter(l=>!l.hide||l.src==='indoor').sort((a,b)=>b.start-a.start).slice(0,400).map(l=>({id:String(l.id),name:l.name||'Séance',kind:kindOf(l),at:+l.start,

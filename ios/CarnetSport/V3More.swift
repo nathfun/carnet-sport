@@ -10,6 +10,7 @@ struct V3AnalysisSheet: View {
     @ObservedObject var store = V3Store.shared
     @ObservedObject var ui = PhoneUI.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var publish = false
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -22,6 +23,12 @@ struct V3AnalysisSheet: View {
                                 if let t = a.start { Text(Date(timeIntervalSince1970: t / 1000).formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "fr_FR")))).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
+                        if let t = a.pub?.txt, !t.isEmpty { Text(t).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true) }
+                        if let ph = a.pub?.ph, !ph.isEmpty { SPhotoStrip(u: store.data?.user.handle ?? "", ids: ph) }
+                        Button { publish = true } label: {
+                            Label(a.hide == true ? "Masquée du fil · Modifier" : a.pub?.txt.isEmpty == false || a.pub?.ph.isEmpty == false ? "Modifier ma publication" : "Ajouter des photos et un texte", systemImage: a.hide == true ? "eye.slash" : "camera")
+                                .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46)
+                        }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
                         if let r = store.routes[id] { V3ActivityDetail(r: r) }
                         else { LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                             if let m = a.minutes, m > 0 { V3Tile(emoji: "⏱️", value: Fmt.minutes(m), label: "durée") }
@@ -64,6 +71,7 @@ struct V3AnalysisSheet: View {
         }
         .preferredColorScheme(V3C.scheme)
         .onAppear { ui.command("analysis", id) }
+        .sheet(isPresented: $publish) { if let a = store.analysis[id] { SActEditor(id: id, name: a.name ?? "Séance", pub: a.pub ?? ActPub(txt: "", ph: []), hide: a.hide ?? false) } }
     }
 }
 
