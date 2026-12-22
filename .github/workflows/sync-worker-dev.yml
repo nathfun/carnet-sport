@@ -58,7 +58,7 @@ jobs:
           if [ -n "$AK" ]; then printf '%s' "$AK" | tr -d '[:space:]' | wrangler secret put ANTHROPIC_API_KEY; echo "COACH_IA=branché"; else echo "COACH_IA=pas de clé"; fi
       - name: Essai réel du coach (seulement si demandé)
         if: contains(github.event.head_commit.message, '[essai-ia]')
-        env: { AK: "${{ secrets.ANTHROPIC_API_KEY }}" }
+        env: { AK: "${{ secrets.ANTHROPIC_API_KEY }}", ESSAI: "${{ contains(github.event.head_commit.message, '[hors-sujet]') && 'hors' || '' }}" }
         run: '[ -z "$AK" ] || node ../tests/coach-reel.mjs'
       - name: Le coach répond-il sur le serveur déployé ?
         env: { SK: "${{ secrets.SYNC_KEY }}" }
