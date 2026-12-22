@@ -80,6 +80,8 @@ struct V3NutPrefsPage: View {
             Text(d.left == d.total ? "recettes pour toi" : "recettes te correspondent, sur \(d.total)").foregroundStyle(.secondary)
         }
         if d.left < 12 { Text("Ça fait peu de choix. Enlève un filtre si tu peux.").font(.footnote).foregroundStyle(.secondary) }
+        // Sans ce bouton, quelqu'un qui n'a rien à cocher reverrait toujours la question sur l'accueil.
+        if !d.set { Button { set([:]) } label: { Label("Je mange de tout", systemImage: "checkmark") }.buttonStyle(V3PrimaryStyle(height: 50)) }
         V3Header("Ce que je ne mange pas")
         V3Flow(spacing: 8) { ForEach(Self.diets, id: \.0) { x in chip("\(x.1) \(x.2)", d.diet.contains(x.0)) { set(["diet": flip(d.diet, x.0)]) } } }
         if d.diet.contains(where: { ["gluten", "lait", "coque", "oeuf"].contains($0) }) {
