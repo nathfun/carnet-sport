@@ -66,6 +66,7 @@ jobs:
           sleep 8
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
           for P in status admin; do echo "COACH_$P $(curl -s -m 20 -w ' HTTP %{http_code}' -H "Authorization: Bearer $SK" "https://carnet-sport-sync-dev.$SUB.workers.dev/coach/$P" | jq -Rc 'sub("\"users\":\\[[^]]*\\]";"")' | cut -c1-300)"; done
+      # Le mot de passe vient du secret TEST_ADMIN_PASS, à supprimer après usage.
       - name: Compte admin de test (seulement si demandé)
         if: contains(github.event.head_commit.message, '[admin-test]')
         env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.TEST_ADMIN_PASS }}" }
