@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-// MARK: - Plats des membres : créer, publier, découvrir (serveur : /social/dish…, moteur : nutri2.js)
+// MARK: - Plats des membres : fiche et création (serveur : /social/dish…, moteur : nutri2.js, liste : V3RecipesPage)
 
 struct PItem: Codable, Hashable { var id: String?; var n: String; var g: Double }
 struct Plat: Decodable, Identifiable, Hashable {
@@ -15,102 +15,30 @@ struct Plat: Decodable, Identifiable, Hashable {
          "when": when ?? [], "items": (items ?? []).map { ["id": $0.id ?? "", "n": $0.n, "g": $0.g] as [String: Any] }, "steps": steps ?? []]
     }
 }
-struct PlatCard: Decodable, Identifiable, Hashable { let id, u, by, n: String; let kcal, p, min: Double; let ph: String; var likes: Int }
+struct PlatCard: Decodable, Identifiable, Hashable {
+    let id, u, by, n: String; let kcal, p, min: Double; let ph: String; var likes: Int
+    /// it : ingrédients (serveur) ; le reste est ajouté par le moteur (doublon enregistré, dessin, alerte de goûts).
+    var it: [String]?; var srv: String?; var mine: Bool?; var saved: Bool?; var art: Int?; var warn: [String]?
+    var dict: [String: Any] { ["id": id, "u": u, "by": by, "n": n, "kcal": kcal, "p": p, "min": min, "ph": ph, "likes": likes, "it": it ?? []] }
+}
+/// Une ligne de la liste commune : une recette de l'app ou un plat de membre.
+struct MixRow: Decodable, Identifiable { var r: NutRecipe?; var c: PlatCard?; var id: String { c.map { "c" + $0.id } ?? "r\(r?.i ?? -1)" } }
+struct MixRes: Decodable { let left: NutRecipes.Left; let filtered: Bool; let list: [MixRow] }
 struct PlatFeed: Decodable { let list: [PlatCard]; let more: Bool; var next: Int? }
 struct PlatBox: Decodable { let list: [Plat] }
 struct PlatRes: Decodable { var plat: Plat?; var err: String? }
 struct PlatCalc: Decodable, Equatable { let kcal, p, g, l, w: Double }
 
-struct V3PlatsPage: View {
-    @ObservedObject private var nut = Nut.shared
-    @State private var tab = 0
-    @State private var q = ""
-    @State private var when = ""
-    @State private var fresh = false
-    @State private var feed: [PlatCard]?
-    @State private var next = 0
-    @State private var more = false
-    @State private var mine: [Plat] = []
-    @State private var err = ""
-    @State private var create = false
-    @State private var open: Plat?
-    @State private var openCard: PlatCard?
-    @State private var stamp = 0
-    private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible())]
-    var body: some View {
-        V3Page(title: "Plats des membres") {
-            V3Segment(options: ["Découvrir", "Amis", "Mes plats"], selected: $tab)
-            if tab == 0 {
-                HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Chercher un plat", text: $q).submitLabel(.search) }.padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
-                V3Pills(options: [("", "Tous")] + NutC.meals, selected: when) { when = $0 }
-                HStack { Text(fresh ? "Les plus récents" : "Les plus aimés en ce moment").font(.footnote).foregroundStyle(.secondary); Spacer(); Button(fresh ? "Voir les plus aimés" : "Voir les récents") { fresh.toggle() }.font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft) }.padding(.horizontal, 4)
-            }
-            if tab == 2 { own } else { grid }
-            if !err.isEmpty { VStack(spacing: 10) { Text(err).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center); Button("Réessayer") { stamp += 1 }.foregroundStyle(V3C.accentSoft) }.frame(maxWidth: .infinity).padding(.vertical, 12) }
-        }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { create = true } label: { Image(systemName: "plus") }.accessibilityLabel("Créer un plat") } }
-        .task(id: "\(tab)|\(q)|\(when)|\(fresh)|\(stamp)|\(nut.rev)") {
-            if tab == 0, !q.isEmpty { try? await Task.sleep(nanoseconds: 350_000_000); if Task.isCancelled { return } }
-            await load(reset: true)
-        }
-        .sheet(isPresented: $create) { PlatEditor(plat: nil) { stamp += 1; tab = 2 } }
-        .sheet(item: $open) { p in PlatSheet(start: p, card: nil) { stamp += 1 } }
-        .sheet(item: $openCard) { c in PlatSheet(start: nil, card: c) { stamp += 1 } }
-    }
-    @ViewBuilder var grid: some View {
-        if let feed {
-            if feed.isEmpty {
-                VStack(spacing: 12) {
-                    Text("🍽️").font(.system(size: 40))
-                    Text(tab == 1 ? "Tes amis n'ont pas encore partagé de plat." : q.isEmpty && when.isEmpty ? "Aucun plat pour l'instant. Publie le premier !" : "Aucun plat trouvé.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button("Créer un plat") { create = true }.buttonStyle(V3PrimaryStyle(height: 48))
-                }.frame(maxWidth: .infinity).padding(24).v3Card()
-            }
-            LazyVGrid(columns: cols, spacing: 12) {
-                ForEach(feed) { c in Button { openCard = c } label: { tile(n: c.n, u: c.u, ph: c.ph, dish: c.id, kcal: c.kcal, p: c.p, sub: "@\(c.u)", likes: c.likes) }.buttonStyle(V3PressStyle()) }
-            }
-            if more { Button("Voir plus") { Task { await load(reset: false) } }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity).frame(height: 48).v3Card(24) }
-        } else if err.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
-    }
-    @ViewBuilder var own: some View {
-        Button { create = true } label: { Label("Créer un plat", systemImage: "plus") }.buttonStyle(V3PrimaryStyle(height: 50))
-        if mine.isEmpty { Text("Crée tes plats ou enregistre ceux des autres : ils restent ici, même sans réseau.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24).v3Card() }
-        LazyVGrid(columns: cols, spacing: 12) {
-            ForEach(mine) { p in
-                Button { open = p } label: { tile(n: p.n, u: (p.u ?? "").isEmpty ? me : p.u!, ph: p.ph ?? "", dish: p.remote, kcal: p.kcal ?? 0, p: p.p ?? 0, sub: p.mine == true ? (p.vis == "public" ? "🌍 Tout le monde" : p.vis == "friends" ? "👥 Mes amis" : "🔒 Pour moi") : "de \(p.by ?? "")", likes: nil) }.buttonStyle(V3PressStyle())
-            }
-        }
-    }
-    private var me: String { V3Store.shared.data?.user.handle ?? "" }
-    func tile(n: String, u: String, ph: String, dish: String, kcal: Double, p: Double, sub: String, likes: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PlatImage(u: u, ph: ph, dish: dish).frame(height: 120).frame(maxWidth: .infinity)
-                .overlay(alignment: .bottomTrailing) { if let likes, likes > 0 { Label("\(likes)", systemImage: "heart.fill").font(.caption.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.55), in: Capsule()).padding(8) } }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(n).font(.system(size: 15, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
-                Text(nut.hide ? "\(Fmt.num(p, 0)) g de protéines" : "\(Fmt.num(kcal, 0)) kcal · \(Fmt.num(p, 0)) g prot.").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }.padding(11)
-        }.background(V3C.card).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-    func load(reset: Bool) async {
-        if tab == 2 { mine = (await nut.get(PlatBox.self, "plats"))?.list ?? []; err = ""; return }
-        if reset { feed = nil; next = 0 }; err = ""
-        var c = URLComponents(); c.queryItems = [URLQueryItem(name: "scope", value: tab == 1 ? "friends" : "all"), URLQueryItem(name: "q", value: q), URLQueryItem(name: "when", value: when), URLQueryItem(name: "sort", value: fresh ? "new" : "top"), URLQueryItem(name: "off", value: "\(next)")]
-        do {
-            let r = try await Social.shared.get(PlatFeed.self, "/social/dishes?" + (c.percentEncodedQuery ?? "")); if Task.isCancelled { return }
-            let had = Set((feed ?? []).map(\.id)); feed = (feed ?? []) + r.list.filter { !had.contains($0.id) }; more = r.more; next = r.next ?? 0
-        } catch { if !Task.isCancelled { err = error.localizedDescription } }
-    }
-}
-
-/// Photo d'un plat, ou un fond doux s'il n'en a pas.
+/// Photo d'un plat ; sans photo, le dessin de l'app qui lui ressemble le plus.
 struct PlatImage: View {
     let u: String
     let ph: String
     var dish = ""
+    var art = -1
     var body: some View {
-        if ph.isEmpty { ZStack { Rectangle().fill(V3C.accentGradient).opacity(0.35); Text("🍽️").font(.system(size: 38)) } } else { SPhotoView(u: u, id: ph, dish: dish) }
+        if !ph.isEmpty { SPhotoView(u: u, id: ph, dish: dish) }
+        else if art >= 0 { Color.clear.overlay { Image("plat-\(art)").resizable().scaledToFill() }.clipped() }
+        else { ZStack { Rectangle().fill(V3C.accentGradient).opacity(0.35); Text("🍽️").font(.system(size: 38)) } }
     }
 }
 
@@ -127,6 +55,7 @@ struct PlatSheet: View {
     @State private var q = 1.0
     @State private var saved = false
     @State private var warn: [String] = []
+    @State private var art = -1
     @State private var err = ""
     @State private var busy = false
     @State private var report: SReportTarget?
@@ -161,7 +90,7 @@ struct PlatSheet: View {
     }
     func content(_ d: Plat) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            PlatImage(u: (d.u ?? "").isEmpty ? me : d.u!, ph: d.ph ?? "", dish: d.remote).frame(height: 240).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            PlatImage(u: (d.u ?? "").isEmpty ? me : d.u!, ph: d.ph ?? "", dish: d.remote, art: art).frame(height: 240).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(d.n).font(.system(size: 26, weight: .bold)).fixedSize(horizontal: false, vertical: true)
                 Text([d.mine == true ? "Ton plat" : "Par \(d.by ?? "") · @\(d.u ?? "")", (d.min ?? 0) > 0 ? "\(Int(d.min!)) min" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
@@ -199,7 +128,9 @@ struct PlatSheet: View {
     func load() async {
         let local = (await nut.get(PlatBox.self, "plats"))?.list ?? []
         if let start { d = start; saved = start.mine != true }
-        let rid = card?.id ?? start?.remote ?? ""
+        else if let c = card, let l = local.first(where: { $0.id == c.id }) { d = l; saved = l.mine != true }   // plat gardé sur le téléphone
+        // plat local : son identifiant serveur (vide s'il n'est pas partagé) ; carte d'un membre : son identifiant direct
+        let rid = d?.remote ?? card?.id ?? ""
         if !rid.isEmpty {
             saved = local.contains { $0.srv == rid && $0.mine != true }
             do {
@@ -208,9 +139,9 @@ struct PlatSheet: View {
                 d = r
             } catch { if d == nil { err = error.localizedDescription } }
         }
-        if let d, let w = await nut.get(WarnBox.self, "platcheck", ["names": (d.items ?? []).map(\.n)]) { warn = w.list }
+        if let d, let w = await nut.get(WarnBox.self, "platcheck", ["n": d.n, "names": (d.items ?? []).map(\.n)]) { warn = d.mine == true ? [] : w.list; art = w.art ?? -1 }
     }
-    struct WarnBox: Decodable { let list: [String] }
+    struct WarnBox: Decodable { let list: [String]; var art: Int? }
     func like() {
         guard let x = d else { return }; UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         struct L: Decodable { let likes: Int; let liked: Bool }

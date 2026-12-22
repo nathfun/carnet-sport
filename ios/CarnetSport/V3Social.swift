@@ -1211,7 +1211,7 @@ struct SNotifsPage: View {
                     V3Group {
                         ForEach(Array(s.notifs.enumerated()), id: \.offset) { i, n in
                             if i > 0 { V3Divider(inset: 64) }
-                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : n.type == "dish" ? V3Route.plats : n.type == "removed" ? V3Route.legal : V3Route.person(n.from ?? "")) {
+                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : n.type == "dish" ? V3Route.recipes : n.type == "removed" ? V3Route.legal : V3Route.person(n.from ?? "")) {
                                 HStack(alignment: .top, spacing: 12) {
                                     SAvatar(name: n.fromName ?? n.from ?? "?", size: 36, u: n.from)
                                     VStack(alignment: .leading, spacing: 2) {

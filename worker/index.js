@@ -292,12 +292,14 @@ function readDish(b) {
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|fr|net|io|shop|store)\b/i.test(all)) return { error: 'Les liens ne sont pas autorisés dans un plat.' };
   return { d };
 }
+/* Coupe un texte à n octets : les métadonnées d'une clé sont limitées à 1024. */
+const clipB = (s, n) => { let o = '', c = 0; for (const ch of s) { c += new TextEncoder().encode(ch).length; if (c > n) break; o += ch; } return o; };
 const dpKey = d => 'dp:' + String(9999999999999 - d.t).padStart(13, '0') + ':' + d.id;
 let pubCache = { t: 0, L: [] };
 async function index(env, d, likes) {
   pubCache.t = 0;
   if (d.vis !== 'public' || d.hidden) return env.KV.delete(dpKey(d));
-  await env.KV.put(dpKey(d), '1', { metadata: { u: d.u, n: d.n, k: d.kcal, p: d.p, m: d.min, w: d.when.map(x => x[0] === 'm' ? x.slice(0, 2) : x[0]).join(','), ph: d.ph, l: likes } });
+  await env.KV.put(dpKey(d), '1', { metadata: { u: d.u, n: clipB(d.n, 200), k: d.kcal, p: d.p, m: d.min, w: d.when.map(x => x[0] === 'm' ? x.slice(0, 2) : x[0]).join(','), ph: d.ph, l: likes, i: clipB(d.items.map(x => x.n).join('|'), 420) } });
 }
 /* Les 1000 plats publics les plus récents, gardés 30 s en mémoire : lister coûte cher, lire est gratuit. */
 async function pubList(env) {
@@ -315,7 +317,7 @@ async function dropDish(env, d) {
   if (d.ph) await env.KV.delete('ph:' + d.u + ':' + d.ph);
   await Promise.all([env.KV.delete('d:' + d.id), env.KV.delete(dpKey(d)), env.KV.delete('r:' + d.u + ':d_' + d.id), env.KV.put('du:' + d.u, JSON.stringify(without((await env.KV.get('du:' + d.u, 'json')) || [], d.id)))]); pubCache.t = 0;
 }
-const dishCard = d => ({ id: d.id, u: d.u, by: d.by, n: d.n, kcal: d.kcal, p: d.p, min: d.min, ph: d.ph, likes: d.likes });
+const dishCard = d => ({ id: d.id, u: d.u, by: d.by, n: d.n, kcal: d.kcal, p: d.p, min: d.min, ph: d.ph, likes: d.likes, it: d.items.map(x => x.n) });
 const dishOut = async (env, me, d) => { const r = await dishR(env, d); return { ...d, by: await nameOf(env, d.u), likes: r.likes.length, liked: r.likes.includes(me), mine: d.u === me }; };
 /* Modération sans intervention : au 3e signalement de personnes différentes, le contenu est masqué en attendant une décision. */
 async function countReport(env, type, o, id, by) {
@@ -746,17 +748,17 @@ export default {
       return json(req, { likes: r.likes.length, liked: on });
     }
     if (p === '/social/dishes' && req.method === 'GET') {
-      const S = url.searchParams, scope = S.get('scope') || 'all', F = await getF(env, me), off = num(S.get('off'), 1000), norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const S = url.searchParams, scope = S.get('scope') || 'all', F = await getF(env, me), off = num(S.get('off'), 1000), min = num(S.get('min'), 1000), norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       if (scope === 'friends') {
         const ids = (await Promise.all(F.friends.slice(0, 100).map(async u => cut(F, u) ? [] : ((await env.KV.get('du:' + u, 'json')) || []).slice(0, 10)))).flat(), L = [];
         for (const id of ids.slice(0, 200)) { const d = await env.KV.get('d:' + id, 'json'); if (await seeDish(env, me, d)) L.push(d); }
         return json(req, { list: await Promise.all(L.sort((a, b) => b.t - a.t).slice(0, 60).map(async d => dishCard(await dishOut(env, me, d)))), more: false });
       }
       const w = norm(S.get('q')).split(' ').filter(Boolean).slice(0, 6), when = MEALS.includes(S.get('when')) ? S.get('when') : '', wk = when[0] === 'm' ? when.slice(0, 2) : when[0];
-      let L = (await pubList(env)).filter(d => !cut(F, d.u) && (!when || String(d.w || '').split(',').includes(wk)) && w.every(x => norm(d.n).includes(x)));
+      let L = (await pubList(env)).filter(d => !cut(F, d.u) && (!when || String(d.w || '').split(',').includes(wk)) && (d.l || 0) >= min && w.every(x => norm(d.n + ' ' + (d.i || '')).includes(x)));
       // les plus aimés d'abord, avec un coup de pouce aux nouveaux pour qu'ils aient leur chance
       if (S.get('sort') !== 'new') { const sc = d => ((d.l || 0) + 1) / Math.pow((Date.now() - d.t) / 864e5 + 2, .6); L = L.slice().sort((a, b) => sc(b) - sc(a)); }
-      const out = []; let i = off; for (; i < L.length && out.length < 24; i++) { const d = L[i]; if ((await getPriv(env, d.u)).banned) continue; out.push({ id: d.id, u: d.u, by: await nameOf(env, d.u), n: d.n, kcal: d.k || 0, p: d.p || 0, min: d.m || 0, ph: d.ph || '', likes: d.l || 0 }); }
+      const out = []; let i = off; for (; i < L.length && out.length < 24; i++) { const d = L[i]; if ((await getPriv(env, d.u)).banned) continue; out.push({ id: d.id, u: d.u, by: await nameOf(env, d.u), n: d.n, kcal: d.k || 0, p: d.p || 0, min: d.m || 0, ph: d.ph || '', likes: d.l || 0, it: String(d.i || '').split('|').filter(Boolean) }); }
       return json(req, { list: out, more: i < L.length, next: i });
     }
     { const m = p.match(/^\/social\/dish\/([0-9a-f]{24})$/);

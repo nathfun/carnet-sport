@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dessine les 90 plats de l'app à partir de leurs ingrédients (illustrations originales).
+"""Dessine les plats de l'app à partir de leurs ingrédients (illustrations originales).
 Usage : python3 tools/plats.py  →  ios/CarnetSport/Assets.xcassets/Plats/plat-<n>.imageset"""
 import json, math, os, random, subprocess, shutil, sys
 from playwright.sync_api import sync_playwright
@@ -148,9 +148,11 @@ def draw(r):
     d = D(r['i'] * 7 + 3); n = r['n']; low = n.lower(); I = [x[0] for x in sorted(r['it'], key=lambda x: -x[1])]; V = [x for x in I if x not in SKIP]; b = BG[r['i'] % 6]
     d.add(f'<rect width="{W}" height="{H}" fill="url(#t)"/>'); [d.pa(f'M0 {y}C{W/3} {y+d.u(-9,9):.0f} {W*2/3} {y+d.u(-9,9):.0f} {W} {y}', 'none', 'rgba(255,255,255,.035)', 3) for y in range(30, H, 46)]
     sweet = any(x in I for x in ("Flocons d'avoine", 'Skyr nature', 'Fromage blanc 0 %', 'Petits suisses 0 %', 'Graines de chia', 'Muesli'))
-    if low.startswith(('shake', 'smoothie soja')):
-        c = ('#7b4a30', '#a87352') if 'Cacao' in I else ('#f6b23c', '#ffd685') if 'Mangue' in I else ('#f1dcae', '#fff3d4'); glass(d, *c, [x for x in V if x not in ('Skyr nature', "Flocons d'avoine")])
-    elif 'burger' in low and 'maison' in low: burger(d, V)
+    if low.startswith(('shake', 'smoothie')) and 'bowl' not in low:
+        c = ('#7b4a30', '#a87352') if 'Cacao' in I else ('#f6b23c', '#ffd685') if 'Mangue' in I else ('#f0808a', '#ffc2c6') if 'Fraises' in I else ('#f1dcae', '#fff3d4'); glass(d, *c, [x for x in V if x not in ('Skyr nature', "Flocons d'avoine")])
+    elif 'burger' in low and 'maison' in low:
+        k0 = len(d.o); burger(d, V)
+        if r['i'] >= 90: c = ('#d79a4e', '#f0bd72') if 'Blanc de poulet cuit' in V else ('#6d6234', '#94864a'); d.o[k0:] = [o.replace('#5e3320', c[0]).replace('#7c4a30', c[1]) for o in d.o[k0:]]
     elif 'pancakes' in low:
         cx, cy, R = plate(d)
         for k in range(4): d.el(cx + 4 * (k % 2), cy + 34 - k * 17, 118, 104, '#a96a2c'); d.el(cx + 4 * (k % 2), cy + 30 - k * 17, 116, 101, '#e6b063')
@@ -158,17 +160,17 @@ def draw(r):
     elif low.startswith(('tartines', 'croque', 'pain,')) or 'jambon, œuf' in low or low.startswith('omelette et pain') or low.startswith('sardines'):
         T = [x for x in V if x not in ('Pain complet', 'Salade verte')]
         for s, a in ((-1, -7), (1, 6)):
-            x, y = W / 2 + s * 128, H / 2 + 4; bread(d, x, y, 226, 250, a); sp = {'Beurre de cacahuète': '#c08444', 'Ricotta': '#fffaf0', 'Avocat': '#bcd677'}.get(next((q for q in T if q in ('Beurre de cacahuète', 'Ricotta', 'Avocat')), ''), None)
+            x, y = W / 2 + s * 128, H / 2 + 4; bread(d, x, y, 226, 250, a); sp = {'Houmous': '#dcb877', 'Beurre de cacahuète': '#c08444', 'Ricotta': '#fffaf0', 'Avocat': '#bcd677'}.get(next((q for q in T if q in ('Beurre de cacahuète', 'Ricotta', 'Avocat', 'Houmous')), ''), None)
             if sp: d.rc(x, y - 3, 182, 200, sp, a, 60); [d.pa('M-30 0C-10-14 10 14 30 0', 'none', 'rgba(255,255,255,.3)', 4, x + d.u(-50, 50), y + d.u(-70, 70), d.u(0, 180)) for _ in range(6)]
-            scatter(d, [q for q in T if q not in ('Beurre de cacahuète', 'Ricotta', 'Avocat')], x, y, 74, 86, .66)
-    elif 'pizza' in low: cx, cy, R = flat(d); d.el(cx, cy, R + 16, R + 13, '#d5452c'); d.el(cx, cy, R + 8, R + 5, '#e35a3a'); scatter(d, ['Mozzarella', 'Jambon blanc', 'Champignons de Paris', 'Tomate'], cx, cy, R - 12, R - 14, .9)
+            scatter(d, [q for q in T if q not in ('Beurre de cacahuète', 'Ricotta', 'Avocat', 'Houmous')], x, y, 74, 86, .66)
+    elif 'pizza' in low: cx, cy, R = flat(d); d.el(cx, cy, R + 16, R + 13, '#d5452c'); d.el(cx, cy, R + 8, R + 5, '#e35a3a'); scatter(d, [x for x in V if x != 'Pain pita'] if r['i'] >= 90 else ['Mozzarella', 'Jambon blanc', 'Champignons de Paris', 'Tomate'], cx, cy, R - 12, R - 14, .9)
     elif any(x in low for x in ('wrap', 'fajitas', 'quesadilla', 'pita')): cx, cy, R = flat(d); scatter(d, [x for x in V if x in ('Salade verte', 'Chou rouge')], cx, cy, R * .95, R * .82, 1.3); scatter(d, [x for x in V if x not in ('Tortilla', 'Pain pita', 'Pain complet', 'Salade verte', 'Chou rouge')], cx, cy, R * .95, R * .82, 1.15)
     elif 'houmous' in low: cx, cy, R = plate(d); d.el(cx - 10, cy - 10, 92, 84, '#dcb877'); d.pa('M-60 6C-40-50 50-50 54 4 40 50-30 44-26 8-16-14 20-10 16 8', 'none', '#f0d7a4', 13, cx - 10, cy - 10); [G['Pois chiches cuits'][1](d, cx - 20 + k * 16, cy - 12 + (k % 2) * 12, 0) for k in range(3)]; [stick('#f58a2a', '#ffb871', 88, 15)(d, cx + 96 + (k % 3) * 20 - 20, cy - 84 + k * 27, 62) for k in range(7)]
     elif low.startswith(('omelette', 'shakshuka')):
         cx, cy = W / 2 - 40, H / 2 + 4; R = 190; d.add(f'<ellipse cx="{cx+10}" cy="{cy+20}" rx="{R+8}" ry="{R+4}" fill="rgba(0,0,0,.45)" filter="url(#b)"/>'); d.rc(cx + 300, cy, 260, 40, '#26262b', 0, 18); d.el(cx, cy, R + 8, R + 8, '#1f1f24'); d.el(cx, cy - 2, R, R, '#34343b'); sh = 'shak' in low; d.el(cx, cy, R - 14, R - 16, '#c93f22' if sh else '#f7c945'); d.el(cx - 8, cy - 8, R - 36, R - 40, '#dc5532' if sh else '#fbd866')
         scatter(d, [x for x in V if x not in ('Œuf entier cuit', 'Pain complet')] + (['Œuf entier cuit'] if sh else []), cx, cy, R * .66, R * .64, .75 if not sh else 1)
     elif low.startswith(('pomme et', 'œufs durs', 'galettes', 'pois chiches g')): cx, cy, R = plate(d); [wedge(d, x, cx, cy, R, -1.9 + k * 6.283 / len(V[:3]), -1.9 + (k + 1) * 6.283 / len(V[:3]), 1.7 if len(V) < 3 else 1) for k, x in enumerate(V[:3])]
-    elif sweet and not any(x in I for x in GRAINS):
+    elif sweet and 'velouté' not in low and not any(x in I for x in GRAINS):
         cr = '#c9a07a' if 'Cacao' in I and "Flocons d'avoine" in I else '#ecd8b2' if low.startswith(('porridge', 'petit-déj', 'overnight')) else '#f7b7c4' if 'smoothie' in low else '#fdfaf3'
         cx, cy, R = bowl(d, r['i'], cr); [d.pa(f'M{-R*.6:.0f} 0C{-R*.2:.0f} {-d.u(18,40):.0f} {R*.2:.0f} {d.u(18,40):.0f} {R*.6:.0f} 0', 'none', 'rgba(255,255,255,.45)', 8, cx + d.u(-20, 20), cy + d.u(-R*.6, R*.6), d.u(-20, 20)) for _ in range(7)]
         if cr in ('#ecd8b2', '#c9a07a'): [grain(['#f7e8c8', '#dcbf8c'] if cr == '#ecd8b2' else ['#dcb893', '#b38660'], 17, 12)(d, cx + math.cos(t := d.u(0, 6.28)) * (q := R * .95 * math.sqrt(d.u(0, 1))), cy + math.sin(t) * q, 0) for _ in range(190)]
@@ -179,11 +181,11 @@ def draw(r):
             elif x in ('Graines de chia', 'Cacao'): scatter(d, [x], cx, cy, R * .85, R * .85)
             else: wedge(d, x, cx, cy, R, -2.6 + k * 6.283 / m, -2.6 + (k + .92) * 6.283 / m, 1 if m > 1 else 1.7)
     else:
-        soup = '#e98a2c' if 'butternut' in low else '#c98a3c' if 'dahl' in low else '#a8843e' if 'soupe de lent' in low else '#e2b45c' if 'soupe' in low or 'curry' in low else ''
-        pl = any(x in low for x in ('gratin', 'parmentier', 'farcie', 'purée', 'rumsteck', 'truite', 'filet', 'cabillaud', 'saumon, patate')); cx, cy, R = plate(d) if pl else bowl(d, r['i'], soup or '#efe4cf'); R = R + 14 if pl else R
+        soup = '#e98a2c' if 'butternut' in low else '#c98a3c' if 'dahl' in low else '#a8843e' if 'soupe de lent' in low else '#8fae4c' if 'brocoli' in low and 'velouté' in low else '#d9512f' if 'velouté de tomate' in low else '#ea8f36' if 'velouté de car' in low else '#d3dba0' if 'velouté' in low else '#b5432f' if 'soupe de haricots' in low else '#c8a05a' if 'miso' in low else '#e2b45c' if 'soupe' in low or 'curry' in low else ''
+        pl = any(x in low for x in ('gratin', 'parmentier', 'farcie', 'purée', 'rumsteck', 'truite', 'filet', 'cabillaud', 'saumon, p', 'steak haché', 'poulet rôti', 'dinde, purée', 'farcis')); cx, cy, R = plate(d) if pl else bowl(d, r['i'], soup or '#efe4cf'); R = R + 14 if pl else R
         base = next((x for x in I if x in GRAINS), None) if not soup else None; rest = [x for x in V if x != base]
         if 'gratin' in low or 'parmentier' in low:
-            d.rc(cx, cy, 430, 300, '#b5532f', 0, 40); d.rc(cx, cy, 400, 270, '#f7d98d', 0, 30); [d.el(cx + d.u(-180, 180), cy + d.u(-115, 115), d.u(12, 30), d.u(8, 18), d.v('#e9b04a', '#fbe6a8', '#d18f35', '#f3c765'), d.u(0, 180)) for _ in range(95)]; scatter(d, [x for x in V if x in ('Chou-fleur', 'Jambon blanc', 'Carotte crue')], cx, cy, 150, 95, .8); [shred(['#fbdc7c', '#f2c24c'], 26, 5)(d, cx + d.u(-170, 170), cy + d.u(-110, 110), 0) for _ in range(60)]; return d.o, b
+            d.rc(cx, cy, 430, 300, '#b5532f', 0, 40); d.rc(cx, cy, 400, 270, '#f7d98d', 0, 30); [d.el(cx + d.u(-180, 180), cy + d.u(-115, 115), d.u(12, 30), d.u(8, 18), d.v('#e9b04a', '#fbe6a8', '#d18f35', '#f3c765'), d.u(0, 180)) for _ in range(95)]; scatter(d, [x for x in V if (x not in ('Emmental', 'Mozzarella') and x not in GRAINS if r['i'] >= 90 else x in ('Chou-fleur', 'Jambon blanc', 'Carotte crue'))][:3], cx, cy, 150, 95, .8); [shred(['#fbdc7c', '#f2c24c'], 26, 5)(d, cx + d.u(-170, 170), cy + d.u(-110, 110), 0) for _ in range(60)]; return d.o, b
         if soup: [d.pa(f'M{-R*.5:.0f} 0C{-R*.2:.0f}-26 {R*.2:.0f} 26 {R*.5:.0f} 0', 'none', 'rgba(255,255,255,.22)', 7, cx + d.u(-30, 30), cy + d.u(-R*.6, R*.6), d.u(-25, 25)) for _ in range(7)]
         if base: fill(d, base, cx, cy, R)
         if 'Pain complet' in rest: rest.remove('Pain complet'); crou = True

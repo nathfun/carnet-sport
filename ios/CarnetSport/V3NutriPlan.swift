@@ -201,45 +201,138 @@ struct NutRecipes: Decodable { struct Left: Decodable { let kcal, p: Double }; l
 struct V3RecipesPage: View {
     @ObservedObject private var nut = Nut.shared
     @State private var when = NutC.mealNow()
-    @State private var tag = ""
-    @State private var d: NutRecipes?
+    @State private var src = ""
+    @State private var tags: Set<String> = []
+    @State private var fresh = false
+    @State private var q = ""
+    @State private var d: MixRes?
+    /// Plats des membres : ceux qui ont assez de « j'aime » pour « Tout », ou la page en cours de « Membres » et « Amis ».
+    @State private var mem: [PlatCard] = []
+    @State private var next = 0
+    @State private var more = false
+    @State private var err = ""
     @State private var open: NutRecipe?
+    @State private var plat: PlatCard?
+    @State private var create = false
     @State private var list = false
-    static let tags: [(String, String)] = [("", "Pour moi"), ("f", "❤️ Préférées"), ("r", "15 min ou moins"), ("e", "Pas cher"), ("v", "Végé")]
+    @State private var stamp = 0
+    static let sources: [(String, String)] = [("", "Tout"), ("f", "❤️ Préférées"), ("members", "Membres"), ("friends", "Amis"), ("mine", "Mes plats")]
+    static let tagNames: [(String, String)] = [("r", "15 min ou moins"), ("e", "Pas cher"), ("v", "Végé")]
+    /// Nombre de « j'aime » à partir duquel un plat de membre rejoint la liste « Tout ».
+    static let minLikes = 3
     var body: some View {
         V3Page(title: "Recettes") {
             if let d, d.left.kcal > 50 { Text(nut.hide ? "\(Fmt.num(d.left.p, 0)) g de protéines à placer aujourd'hui" : "Il te reste \(Fmt.num(d.left.kcal, 0)) kcal et \(Fmt.num(d.left.p, 0)) g de protéines aujourd'hui").font(.subheadline).foregroundStyle(.secondary) }
-            NavigationLink(value: V3Route.plats) { V3Row(leading: Text("👩‍🍳").font(.system(size: 26)), title: "Plats des membres", subtitle: "Découvre-les ou publie les tiens").v3Card(20) }.buttonStyle(V3PressStyle())
-            V3Pills(options: NutC.meals, selected: when) { when = $0 }
-            V3Pills(options: Self.tags, selected: tag) { tag = $0 }
-            NavigationLink(value: V3Route.nutPrefs) {
-                HStack(spacing: 10) {
-                    Image(systemName: "heart.text.square").font(.system(size: 20)).foregroundStyle(V3C.accentSoft)
-                    Text(d?.filtered == true ? "Triées selon tes goûts" : "Dis-moi ce que tu aimes, je trie pour toi").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
-                    Spacer(); Text("Modifier").font(.footnote).foregroundStyle(.secondary); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                }.padding(.horizontal, 16).frame(minHeight: 50).v3Card(20)
-            }.buttonStyle(V3PressStyle())
-            if let d {
-                if d.list.isEmpty { Text(tag == "f" ? "Touche le cœur d'une recette pour la garder ici." : "Aucune recette avec ces filtres.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24).v3Card() }
-                ForEach(Array(d.list.enumerated()), id: \.element.id) { _, r in Button { open = r } label: { card(r) }.buttonStyle(V3PressStyle()) }
-                Text("Les portions sont calculées pour toi, d'après tes repères et ce que tu as déjà mangé.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
-            } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+            HStack(spacing: 10) {
+                HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Un plat ou un ingrédient", text: $q).submitLabel(.search); if !q.isEmpty { Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }.buttonStyle(.plain).accessibilityLabel("Effacer") } }.padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
+                filterMenu
+            }
+            ScrollView(.horizontal) { HStack(spacing: 8) { ForEach(Self.sources, id: \.0) { s in sourceChip(s.0, s.1) } } }.scrollIndicators(.hidden)
+            if q.isEmpty && src != "mine" { V3Pills(options: NutC.meals, selected: when) { when = $0 } }
+            if src.isEmpty { prefsRow }
+            content
         }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { list = true } label: { Image(systemName: "checklist") }.accessibilityLabel("Liste de courses") } }
-        .task(id: "\(when)\(tag)\(nut.rev)") { d = await nut.get(NutRecipes.self, "recipes", ["when": when, "tag": tag]) }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button { list = true } label: { Image(systemName: "checklist") }.accessibilityLabel("Liste de courses") }
+            ToolbarItem(placement: .topBarTrailing) { Button { create = true } label: { Image(systemName: "plus") }.accessibilityLabel("Créer un plat") }
+        }
+        .task(id: "\(when)|\(src)|\(tags.sorted().joined())|\(fresh)|\(q)|\(stamp)|\(nut.rev)") {
+            if !q.isEmpty { try? await Task.sleep(nanoseconds: 300_000_000); if Task.isCancelled { return } }
+            await load()
+        }
         .sheet(item: $open) { r in NRecipeSheet(r: r, meal: when) }
+        .sheet(item: $plat) { c in PlatSheet(start: nil, card: c) { stamp += 1 } }
+        .sheet(isPresented: $create) { PlatEditor(plat: nil) { src = "mine"; stamp += 1 } }
         .sheet(isPresented: $list) { NShoppingSheet() }
     }
+    @ViewBuilder var content: some View {
+        if let d {
+            if d.list.isEmpty { emptyCard }
+            LazyVStack(spacing: 16) {
+                ForEach(d.list) { x in
+                    if let r = x.r { Button { open = r } label: { card(r) }.buttonStyle(V3PressStyle()) }
+                    else if let c = x.c { Button { plat = c } label: { card(c) }.buttonStyle(V3PressStyle()) }
+                }
+            }
+            if more, src == "members" { Button("Voir plus") { Task { await fetch(reset: false); await mix() } }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity).frame(height: 48).v3Card(24) }
+            if !err.isEmpty { VStack(spacing: 8) { Text(err).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center); Button("Réessayer") { stamp += 1 }.foregroundStyle(V3C.accentSoft) }.frame(maxWidth: .infinity) }
+            if src.isEmpty { Text("Les portions des recettes sont calculées pour toi. Celles des membres sont affichées pour une part.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
+        } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+    }
+    var emptyCard: some View {
+        VStack(spacing: 12) {
+            Text(!q.isEmpty ? "Rien trouvé pour « \(q) »." : src == "f" ? "Touche le cœur d'une recette, ou enregistre le plat d'un membre, pour le garder ici." : src == "friends" ? "Tes amis n'ont pas encore partagé de plat." : src == "members" ? "Aucun plat de membre ici pour l'instant. Publie le premier !" : src == "mine" ? "Crée ton premier plat : photo, ingrédients, et les calories se calculent toutes seules." : "Aucune recette avec ces filtres.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            if src != "f" { Button("Créer un plat") { create = true }.buttonStyle(V3PrimaryStyle(height: 48)) }
+        }.frame(maxWidth: .infinity).padding(24).v3Card()
+    }
+    var filterMenu: some View {
+        Menu {
+            Section("Filtres") { ForEach(Self.tagNames, id: \.0) { t in Button { if tags.contains(t.0) { tags.remove(t.0) } else { tags.insert(t.0) } } label: { if tags.contains(t.0) { Label(t.1, systemImage: "checkmark") } else { Text(t.1) } } } }
+            if src == "members" { Section("Ordre") { Button { fresh = false } label: { if fresh { Text("Les plus aimés") } else { Label("Les plus aimés", systemImage: "checkmark") } }; Button { fresh = true } label: { if fresh { Label("Les plus récents", systemImage: "checkmark") } else { Text("Les plus récents") } } } }
+            if !tags.isEmpty { Button("Retirer les filtres", role: .destructive) { tags = [] } }
+        } label: {
+            Image(systemName: tags.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(tags.isEmpty ? V3C.ink : V3C.accent).frame(width: 44, height: 44).v3Glass(Circle(), interactive: true)
+        }.accessibilityLabel("Filtres")
+    }
+    var prefsRow: some View {
+        NavigationLink(value: V3Route.nutPrefs) {
+            HStack(spacing: 10) {
+                Image(systemName: "heart.text.square").font(.system(size: 20)).foregroundStyle(V3C.accentSoft)
+                Text(d?.filtered == true ? "Triées selon tes goûts" : "Dis-moi ce que tu aimes, je trie pour toi").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
+                Spacer(); Text("Modifier").font(.footnote).foregroundStyle(.secondary); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }.padding(.horizontal, 16).frame(minHeight: 50).v3Card(20)
+        }.buttonStyle(V3PressStyle())
+    }
+    func sourceChip(_ k: String, _ t: String) -> some View {
+        Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.snappy) { src = k; d = nil } } label: {
+            Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(src == k ? Color.white : V3C.ink).background(Capsule().fill(src == k ? V3C.accent : V3C.fill))
+        }.buttonStyle(.plain).accessibilityAddTraits(src == k ? .isSelected : [])
+    }
+    func badge(_ t: String) -> some View { Text(t).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 11).padding(.vertical, 6).background(.black.opacity(0.6), in: Capsule()).padding(10) }
     func card(_ r: NutRecipe) -> some View {
         VStack(spacing: 0) {
             NDish(i: r.i, height: 160)
-                .overlay(alignment: .topTrailing) { if r.fav { Image(systemName: "heart.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(V3C.accent, in: Circle()).padding(10) } }
-                .overlay(alignment: .bottomLeading) { if !r.why.isEmpty { Text(r.why).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 11).padding(.vertical, 6).background(.black.opacity(0.6), in: Capsule()).padding(10) } }
+                .overlay(alignment: .topTrailing) { if r.fav { heart } }
+                .overlay(alignment: .bottomLeading) { if !r.why.isEmpty { badge(r.why) } }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) { Text(r.n).font(.system(size: 18, weight: .bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Spacer(); Text("\(r.min) min").font(.subheadline).foregroundStyle(.secondary) }
                 HStack { if !nut.hide { Text("\(Fmt.num(r.kcal, 0)) kcal").v3Rounded(15).foregroundStyle(V3C.ink) }; Spacer(); NMacroText(p: r.p, g: r.g, l: r.l) }
             }.padding(16)
         }.v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+    var heart: some View { Image(systemName: "heart.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(V3C.accent, in: Circle()).padding(10) }
+    func card(_ c: PlatCard) -> some View {
+        let me = V3Store.shared.data?.user.handle ?? "", dish = (c.srv ?? "").isEmpty ? c.id : c.srv!
+        return VStack(spacing: 0) {
+            PlatImage(u: c.u.isEmpty ? me : c.u, ph: c.ph, dish: dish, art: c.art ?? -1).frame(height: 160).frame(maxWidth: .infinity)
+                .overlay(alignment: .topTrailing) { if c.saved == true { heart } else if c.likes > 0 { badge("♥ \(c.likes)") } }
+                .overlay(alignment: .bottomLeading) { badge(c.mine == true ? "Ton plat" : "par @\(c.u)") }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) { Text(c.n).font(.system(size: 18, weight: .bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Spacer(); if c.min > 0 { Text("\(Int(c.min)) min").font(.subheadline).foregroundStyle(.secondary) } }
+                HStack { if !nut.hide { Text("\(Fmt.num(c.kcal, 0)) kcal").v3Rounded(15).foregroundStyle(V3C.ink) }; Spacer(); Text("P \(Fmt.num(c.p, 0)) g").v3Rounded(14).foregroundStyle(NutC.p) }
+                if let w = c.warn, !w.isEmpty, c.mine != true { Label("Contient : \(w.joined(separator: ", ").lowercased())", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(NutC.mid).lineLimit(1) }
+            }.padding(16)
+        }.v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+    func mix() async {
+        let a: [String: Any] = ["when": when, "src": src == "friends" ? "members" : src, "tag": tags.sorted().joined(), "q": q, "members": mem.map(\.dict)]
+        if let v = await nut.get(MixRes.self, "mix", a), !Task.isCancelled { d = v }
+    }
+    func load() async {
+        err = ""; let social = src == "members" || src == "friends"
+        // les recettes de l'app s'affichent tout de suite, même sans réseau ; les plats des membres s'ajoutent ensuite
+        if !social { if src != "" { mem = [] }; await mix(); if src != "" { return } }
+        await fetch(reset: true); if Task.isCancelled { return }; await mix()
+    }
+    func fetch(reset: Bool) async {
+        if reset { next = 0 }
+        var c = URLComponents(); c.queryItems = [URLQueryItem(name: "scope", value: src == "friends" ? "friends" : "all"), URLQueryItem(name: "q", value: q), URLQueryItem(name: "when", value: q.isEmpty ? when : ""), URLQueryItem(name: "sort", value: fresh && src == "members" ? "new" : "top"), URLQueryItem(name: "off", value: "\(next)")]
+        // une recherche dans « Tout » trouve aussi les plats récents, sans attendre les « j'aime »
+        if src.isEmpty && q.isEmpty { c.queryItems?.append(URLQueryItem(name: "min", value: "\(Self.minLikes)")) }
+        do {
+            let r = try await Social.shared.get(PlatFeed.self, "/social/dishes?" + (c.percentEncodedQuery ?? "")); if Task.isCancelled { return }
+            let had = Set(reset ? [] : mem.map(\.id)); mem = (reset ? [] : mem) + r.list.filter { !had.contains($0.id) }; more = r.more; next = r.next ?? 0
+        } catch { if !Task.isCancelled { if reset { mem = [] }; more = false; if src == "members" || src == "friends" { err = error.localizedDescription } } }
     }
 }
 
