@@ -264,9 +264,9 @@ function summary(l, sh, stripped = false) {
   if (!stripped) { if (tx && !bad(tx)) o.txt = tx; if (ph.length) o.ph = ph; }
   return o;
 }
-async function actsOf(env, owner, n = 30) {
+async function actsOf(env, owner, n = 30, keep = null) {
   const st = await env.KV.get(stKey(owner), 'json'), priv = await getPriv(env, owner);
-  const log = ((st && st.data && st.data.log) || []).slice().sort((a, b) => b.start - a.start);
+  const log = ((st && st.data && st.data.log) || []).filter(l => !keep || keep(l)).sort((a, b) => b.start - a.start || (a.id < b.id ? -1 : 1));
   const out = []; for (const l of log) { const s = summary(l, priv.share, (priv.hid || []).includes(l.id)); if (s) out.push(s); if (out.length >= n) break; }
   return out;
 }
@@ -697,10 +697,23 @@ export default {
       return json(req, { ok: true, rel: relOf(A, o) });
     }
     if (p === '/social/feed' && req.method === 'GET') {
-      const f = await getF(env, me), people = [...new Set([me, ...f.friends, ...f.following])], all = [];
-      for (const u of people) { if (u !== me && !(await canSee(env, me, u))) continue; const acts = await actsOf(env, u, 15); const n = await nameOf(env, u); for (const a of acts) all.push({ ...a, owner: u, ownerName: n }); }
-      all.sort((a, b) => b.start - a.start);
-      const page = all.slice(0, 40);
+      /* n séances par page ; at + k désignent la dernière déjà reçue. Sans n (ancienne app) : les 40 dernières. */
+      const f = await getF(env, me), people = [...new Set([me, ...f.friends, ...f.following])], q = url.searchParams;
+      const size = Math.min(60, Math.max(1, parseInt(q.get('n'), 10) || 40)), at = +q.get('at') || 0, k = q.get('k') || '';
+      const old = Date.now() - 30 * 864e5; // les pages suivantes s'arrêtent à 30 jours : le fil a une vraie fin
+      const keep = o => at ? l => l.start >= old && (l.start < at || (l.start === at && o + '/' + l.id > k)) : null;
+      const all = [], todo = people.slice();
+      /* 8 personnes à la fois : bien plus rapide qu'une par une, sans charger tous les carnets en mémoire. */
+      await Promise.all(Array.from({ length: 8 }, async () => {
+        for (let u; (u = todo.shift());) {
+          if (u !== me && !(await canSee(env, me, u))) continue;
+          const [acts, n] = await Promise.all([actsOf(env, u, q.get('n') ? size : 15, keep(u)), nameOf(env, u)]);
+          for (const a of acts) all.push({ ...a, owner: u, ownerName: n });
+        }
+      }));
+      const key = a => a.owner + '/' + a.id;
+      all.sort((a, b) => b.start - a.start || (key(a) < key(b) ? -1 : 1));
+      const page = all.slice(0, size);
       return json(req, await Promise.all(page.map(async a => { const r = (await env.KV.get('r:' + a.owner + ':' + a.id, 'json')) || { likes: [], comments: [] }; return { ...a, likes: r.likes.length, liked: r.likes.includes(me), comments: r.comments.length }; })));
     }
     const pm = p.match(/^\/social\/profile\/([a-z0-9_.-]{3,20})$/);

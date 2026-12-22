@@ -52,12 +52,18 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
     @Published var gymPeople: [SPerson] = []
     @Published var notifs: [SNotif] = []
     @Published var loaded = false
+    /// Le fil arrive par pages de 15. `end` : il n'y a plus rien à charger.
+    @Published var end = false
+    @Published var moreFailed = false
+    private var loadingMore = false
+    private var feedTurn = 0
+    static let page = 15
     @Published var error: String?
     @Published var openProfile: String?
     @Published var avatars: [String: UIImage] = [:]
     @Published var pros: Set<String> = []
     private var asked: Set<String> = []
-    func reset() { feed = []; me = nil; gymPeople = []; notifs = []; loaded = false; avatars = [:]; pros = []; asked = [] }
+    func reset() { feed = []; end = false; moreFailed = false; feedTurn += 1; me = nil; gymPeople = []; notifs = []; loaded = false; avatars = [:]; pros = []; asked = [] }
     /// Photo de profil d'une autre personne (une fois par session, puis en cache).
     func loadAvatar(_ u: String) {
         guard !u.isEmpty, !asked.contains(u) else { return }
@@ -106,15 +112,35 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
     var fresh: Int { notifs.filter { $0.fresh == true }.count + (me?.incoming.count ?? 0) }
 
     func refresh() async {
+        // On recharge autant de séances qu'il y en a déjà, pour ne pas faire sauter la page.
+        let size = min(60, max(Self.page, feed.count))
+        feedTurn += 1; let turn = feedTurn
         do {
-            async let f = get([SAct].self, "/social/feed")
+            async let f = get([SAct].self, "/social/feed?n=\(size)")
             async let m = get(SMe.self, "/social/me")
             async let n = get([SNotif].self, "/notifs")
             let (ff, mm, nn) = try await (f, m, n)
-            feed = ff; me = mm; notifs = nn; error = nil; loaded = true
+            if turn == feedTurn { feed = ff; end = ff.count < size; moreFailed = false }
+            me = mm; notifs = nn; error = nil; loaded = true
             if !UserDefaults.standard.bool(forKey: "avatarSent"), let img = ProfilePhoto.shared.image { await uploadAvatar(img) }
             if mm.privacy.gym != nil, let g = try? await get(SGymRes.self, "/social/gym") { gymPeople = g.people } else { gymPeople = [] }
         } catch { self.error = error.localizedDescription; loaded = true }
+    }
+    /// La suite du fil, demandée quand on approche du bas.
+    func more() async {
+        guard loaded, !end, !loadingMore, let last = feed.last else { return }
+        loadingMore = true; moreFailed = false
+        defer { loadingMore = false }
+        let turn = feedTurn
+        var c = URLComponents(); c.path = "/social/feed"
+        c.queryItems = [.init(name: "n", value: "\(Self.page)"), .init(name: "at", value: "\(last.start)"), .init(name: "k", value: last.key)]
+        do {
+            let next = try await get([SAct].self, c.string ?? "/social/feed")
+            guard turn == feedTurn else { return } // le fil a été rechargé entre-temps
+            let had = Set(feed.map(\.key))
+            let fresh = next.filter { !had.contains($0.key) }
+            feed += fresh; end = next.count < Self.page || fresh.isEmpty
+        } catch { if turn == feedTurn { moreFailed = true } }
     }
     func reloadMe() async { if let m = try? await get(SMe.self, "/social/me") { me = m } }
 
@@ -323,7 +349,7 @@ struct SFeedSection: View {
                     Text(e).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 20)
                 } else if !s.loaded {
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
-                } else if shown.filter({ $0.owner != d.user.handle }).isEmpty {
+                } else if s.end || (s.me?.friends.isEmpty == true && s.me?.following.isEmpty == true), shown.filter({ $0.owner != d.user.handle }).isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "person.2.fill").font(.system(size: 30)).foregroundStyle(V3C.accentSoft)
                         Text(filter == 0 ? "Ajoute des amis pour voir leurs séances ici." : "Rien ici pour l'instant.").multilineTextAlignment(.center).foregroundStyle(.secondary)
@@ -332,7 +358,11 @@ struct SFeedSection: View {
                 }
                 // Les cartes ne se dessinent qu'en arrivant à l'écran.
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(shown, id: \.key) { a in SFeedCard(a: a, mine: a.owner == d.user.handle) }
+                    let list = shown, near = list.dropLast(4).last?.key
+                    ForEach(list, id: \.key) { a in
+                        SFeedCard(a: a, mine: a.owner == d.user.handle).onAppear { if a.key == near { Task { await s.more() } } }
+                    }
+                    if s.loaded, !s.feed.isEmpty { bottom(list.isEmpty) }
                 }
             }
             .task { if !s.loaded { await s.refresh() } }
@@ -343,6 +373,23 @@ struct SFeedSection: View {
                     if let g { Task { await s.savePrivacy(["gym": ["chain": g.chain, "club": g.club]]); await s.refresh() } }
                 }
             }
+        }
+    }
+}
+
+extension SFeedSection {
+    /// Bas du fil : la suite arrive toute seule, puis une vraie fin.
+    @ViewBuilder func bottom(_ empty: Bool) -> some View {
+        if s.moreFailed {
+            Button { Haptic.select(); Task { await s.more() } } label: { Label("Pas de connexion. Réessayer", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 48) }
+                .buttonStyle(.plain).foregroundStyle(V3C.accentSoft)
+        } else if !s.end {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 16).task(id: s.feed.count) { await s.more() }
+        } else if !empty {
+            VStack(spacing: 4) {
+                Image(systemName: "checkmark.circle").font(.system(size: 24)).foregroundStyle(V3C.accentSoft)
+                Text("Tu es à jour").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
+            }.frame(maxWidth: .infinity).padding(.vertical, 18).accessibilityElement(children: .combine)
         }
     }
 }
