@@ -53,7 +53,7 @@ struct V3PremiumIntro: View {
     @State private var consent = false
     @State private var busy = false
     private let tones = ["direct", "doux", "tech"]
-    private enum Kind: Hashable { case hello, before, during, after, chat, food, me }
+    enum Kind: Hashable { case hello, before, during, after, chat, food, me }
     private var pages: [Kind] { ai.open ? [.hello, .before, .during, .after, .chat, .food, .me] : [.hello, .before, .during, .after, .food, .me] }
     private var last: Bool { page >= pages.count - 1 }
     var body: some View {
