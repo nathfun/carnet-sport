@@ -290,7 +290,7 @@ struct V3GeneratorPage: View {
             q("Ton niveau", "", V3Pills(options: [("debutant", "Débutant"), ("inter", "Quelques mois"), ("confirme", "Plus d'un an")], selected: level) { level = $0 })
             daysPicker
             q("Durée d'une séance", "", V3Pills(options: [45, 60, 75, 90].map { ("\($0)", "\($0) min") }, selected: "\(dur)") { dur = Int($0) ?? 60 })
-            q("Ton matériel", "Les machines guident le mouvement : plus sûr quand on s'entraîne seul.", V3Pills(options: [("machines", "⚙️ Machines et poulies"), ("all", "🏋️ Tout (haltères, barres…)")], selected: eq) { eq = $0 })
+            q("Ton matériel", (store.data?.lib.contains { $0.ok == false } == true ? "Seuls les exercices faisables dans ta salle seront choisis. " : "") + "Les machines guident le mouvement : plus sûr quand on s'entraîne seul.", V3Pills(options: [("machines", "⚙️ Machines et poulies"), ("all", "🏋️ Tout (haltères, barres…)")], selected: eq) { eq = $0 })
             q("Zones prioritaires", "Facultatif : une série et un exercice de plus pour ces zones.", multi(["Pecs", "Dos", "Épaules", "Bras", "Jambes", "Fessiers", "Abdos"].map { ($0, $0) }, $prio))
             q("Des douleurs ?", "Les exercices qui les sollicitent le plus sont écartés. En cas de douleur, demande l'avis d'un médecin.", multi([("genoux", "Genoux"), ("dos", "Bas du dos"), ("épaules", "Épaules")], $pain))
         } else if kind == "run" {

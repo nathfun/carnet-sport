@@ -136,7 +136,13 @@ struct V3: Decodable {
     struct MonthR: Decodable { let name: String; let gym, gymPrev: Int; let vol, volPrev: Double; let prs: Int; let run, bike: Double; let minutes: Int; let weeks: [Double]; let w0, w1: Double }
     struct WeekR: Decodable { let gym: Int; let run, bike: Double; let minutes: Int; let vol: Double; let goal: Int }
     struct PV: Decodable { var run: PView?; var bike: PView?; var gym: PView?; var month: MonthR?; var week: WeekR? }
-    struct LibEx: Decodable, Identifiable, Hashable { let id, n, m, eq: String }
+    struct LibEx: Decodable, Identifiable, Hashable {
+        let id, n, m, eq: String
+        /// Faisable avec le matériel de sa salle (vrai si aucune salle n'est réglée) ; z : zone à surligner pour les étirements.
+        var ok: Bool?; var z: String?
+        var zone: String { (z ?? "").isEmpty ? m : z! }
+        static let muscles = ["Pecs", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Avant-bras", "Cardio", "Mobilité"]
+    }
     var pv = PV()
     var lib: [LibEx] = []
     var cal: [String: CalDay] = [:]

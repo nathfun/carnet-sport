@@ -34,8 +34,8 @@ const SCHEME = { muscle: { s: [4, '6-8', 150], c: [3, '8-10', 120], i: [3, '10-1
 const rk = (p, t) => { const i = p.indexOf(t); return i < 0 ? 9 : i; };
 function genGym(o) {
   const n = o.days.length, splits = n <= 2 ? ['FB', 'FB'] : n === 3 ? (o.level === 'debutant' ? ['FB', 'FB', 'FB'] : ['Push', 'Pull', 'Legs']) : n === 4 ? ['Haut', 'Bas', 'Haut', 'Bas'] : ['Push', 'Pull', 'Legs', 'Haut', 'Bas'];
-  const nex = { 45: 5, 60: 6, 75: 7, 90: 8 }[o.dur] || 6, EQ = o.eq === 'machines' ? ['M', 'S', 'P'] : ['M', 'S', 'P', 'H', 'B', 'C', 'K'];
-  const lib = LIB().filter(e => EQ.includes(e.eq) && e.t !== 'd' && !o.pain.some(p => PAIN[p] && PAIN[p].test(e.n)));
+  const nex = { 45: 5, 60: 6, 75: 7, 90: 8 }[o.dur] || 6, SL = window.SALLE, guided = !SL || SL.guided(), EQ = !guided ? ['H', 'B', 'C', 'E', 'K', 'P'] : o.eq === 'machines' ? ['M', 'S', 'P'] : ['M', 'S', 'P', 'H', 'B', 'C', 'K'];
+  const lib = LIB().filter(e => EQ.includes(e.eq) && e.t !== 'd' && !(SL && (SL.HARD.has(e.id) || !SL.ok(e.id))) && !o.pain.some(p => PAIN[p] && PAIN[p].test(e.n)));
   const prioM = o.prio.flatMap(p => PRIO[p] || []), used = new Map(), letters = {};
   return splits.map((sp, si) => {
     let slots = SPLITS[sp].slice(0, nex);
@@ -53,7 +53,7 @@ function genGym(o) {
     }
     letters[sp] = (letters[sp] || 0) + 1;
     const same = splits.filter(x => x === sp).length;
-    return { id: 'g' + Date.now().toString(36) + si, name: SPLITNAME[sp].split(' (')[0] + (same > 1 ? ' ' + 'ABCDE'[letters[sp] - 1] : ''), sub: SPLITNAME[sp] + ' · programme personnalisé', ex, day: o.days[si] };
+    return { id: 'g' + Date.now().toString(36) + si, name: SPLITNAME[sp].split(' (')[0] + (same > 1 ? ' ' + 'ABCDE'[letters[sp] - 1] : ''), sub: SPLITNAME[sp] + (SL?.name() ? ' · adapté à ' + SL.name() : ' · programme personnalisé'), ex, day: o.days[si] };
   });
 }
 

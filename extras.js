@@ -61,7 +61,7 @@ window.PROG = {
     if (h.length < 4) return null;
     const last3 = h.slice(-3), before = Math.max(...h.slice(0, -3));
     if (Math.max(...last3) > before * 1.005) return null;
-    const m = C().metaOf(id), alt = (window.LIBRARY || []).filter(e => e.id !== id && e.m === m.m && (e.eq === 'M' || e.eq === 'S' || e.eq === 'P') && e.sets >= 3).slice(0, 2);
+    const m = C().metaOf(id), alt = (window.LIBRARY || []).filter(e => e.id !== id && window.SALLE?.ok(e.id) !== false && e.m === m.m && (e.eq === 'M' || e.eq === 'S' || e.eq === 'P') && e.sets >= 3).slice(0, 2);
     return { alt, msg: `Pas de progrès depuis 3 séances. Deux pistes : baisse de 10 % et remonte en 2 semaines, ou change de variante${alt.length ? ' (' + alt.map(a => a.n).join(', ') + ')' : ''}.` };
   },
   stagnantList() { const ids = [...new Set(gymLog().slice(-12).flatMap(s => (s.ex || []).map(e => e.id)))]; return ids.map(id => ({ id, s: this.stagnant(id) })).filter(x => x.s); }

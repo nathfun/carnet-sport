@@ -122,10 +122,11 @@ struct V3ExercisePicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var muscle = "Tous"
     @State private var query = ""
+    @AppStorage("libMine") private var mine = true
     @Namespace private var ns
     var body: some View {
-        let muscles = ["Tous"] + ["Pecs", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Avant-bras"].filter { m in d.lib.contains { $0.m == m } }
-        let list = d.lib.filter { (muscle == "Tous" || $0.m == muscle) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
+        let muscles = ["Tous"] + V3.LibEx.muscles.filter { m in d.lib.contains { $0.m == m } }
+        let list = d.lib.filter { (!mine || $0.ok != false) && (muscle == "Tous" || $0.m == muscle) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -141,11 +142,12 @@ struct V3ExercisePicker: View {
                             }
                         }
                     }
+                    if d.lib.contains(where: { $0.ok == false }) { V3SalleChip(on: $mine) }
                     LazyVStack(spacing: 0) {
                         ForEach(list) { e in
                             Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); pick(e); dismiss() } label: {
                                 HStack(spacing: 12) {
-                                    BodyPair(muscles: [e.m], height: 34).frame(width: 42, height: 42).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                    BodyPair(muscles: [e.zone], height: 34).frame(width: 42, height: 42).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(2)
                                         Text([e.m, e.eq].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)

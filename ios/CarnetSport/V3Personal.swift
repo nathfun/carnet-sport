@@ -48,6 +48,7 @@ struct V3ForYouSection: View {
         case "recipes": push(.recipes)
         case "bilan": push(.nutReview)
         case "prefs": push(.nutPrefs)
+        case "salle": push(.salle)
         default: goTab(go)
         }
     }

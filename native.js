@@ -256,7 +256,7 @@ function perfViews(){
       vol:Math.round(wkL.reduce((a,l)=>a+(+l.vol||0),0)),goal:+S.set.goal||1};
   }
   // bibliothèque d'exercices
-  const lib=[...c.allEx().values()].map(e=>{const m=c.metaOf(e.id)||{}; return {id:String(e.id),n:e.n||'',m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||m.eq||'')};}).filter(e=>e.n).sort((a,b)=>a.n.localeCompare(b.n,'fr'));
+  const lib=[...c.allEx().values()].map(e=>{const m=c.metaOf(e.id)||{}; return {id:String(e.id),n:e.n||'',m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||m.eq||''),ok:window.SALLE?.ok(e.id)!==false,z:String(m.z||'')};}).filter(e=>e.n).sort((a,b)=>a.n.localeCompare(b.n,'fr'));
   return {pv:out,lib};
 }
 async function sendAcct(){ const c=C(), S=c.S(), Y=window.SYNC, on=!!Y?.on?.(), cf=Y?.cfg?.()||{}, u=cf.user||{}, P=window.PROFILE; let st=null;
@@ -336,7 +336,7 @@ async function sendMediaList(){ try{ await C().media.ready(); const ids=new Set(
   post('medialist',{ids:[...ids].filter(x=>x!=='body'&&!x.startsWith('act:'))}); }catch(_){ post('medialist',{ids:[]}); } }
 // fiche complète d'un exercice pour la bibliothèque native
 function exInfo(id){ const c=C(), S=c.S(), m=c.metaOf(id)||{}, R=c.REC().get(id), h=exHistN(id), last=h.at(-1);
-  const kind={s:'Force',c:'Polyarticulaire',i:'Isolation',a:'Abdos',d:'Cardio'}[m.k]||'';
+  const kind={s:'Force',c:'Polyarticulaire',i:'Isolation',a:'Abdos',d:'Cardio',e:'Étirement'}[m.k]||'';
   return {id:String(id),n:String(m.n||c.allEx().get(id)?.n||''),m:String(m.m||''),eq:String((window.EQUIP||{})[m.eq]||''),kind,
     scheme:m.sets?`${m.sets} × ${m.reps}`:'',rest:+m.rest||0,tip:String(m.tip||''),guide:String(S.guides?.[id]||''),q:String(m.q||m.n||''),
     rec:R?{kg:+R.kg||0,r:+R.r||1,e1:Math.round((+R.e1||0)*10)/10,t:+R.t||0}:null,count:h.length,
@@ -570,7 +570,7 @@ function command(m) {
       sub:kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg · ${Math.round(((l.end||l.start)-l.start)/6e4)} min${l.prs?.length?' · '+l.prs.length+' PR':''}`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km${l.sec?' · '+Math.round(l.sec/60)+' min':''}`}));
     post('history',{list:L}); return; }
   /* Nutrition V3 : une question, une réponse (voir API dans nutri2.js). */
-  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const data=window.NUTRI.call(fn,m.a); post('nut',{rid,ok:true,data}); if(window.NUTRI.writes(fn)) sync(); }catch(e){ post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}); } return; }
+  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('salle')?window.SALLE:window.NUTRI, data=M.call(fn,m.a); post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }catch(e){ post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}); } return; }
   if(m.op==='nsearch'){ post('nsearch',{list:window.NUTRI?.search?.(m.value)||[]}); return; }
   if(m.op==='eat'){ const g=Math.round(+m.g); if(g>0&&g<3000) window.NUTRI?.add?.(String(m.value),g); c.render(); sync(); return; }
   if(m.op==='addphoto'){ (async()=>{ try{ const b=await (await fetch(String(m.value))).blob(); await c.media.ready(); await c.media.tx(st=>st.add({ex:'body',private:true,blob:b,type:b.type||'image/jpeg',t:Date.now()})); c.toast('Photo ajoutée'); c.render(); sendPhotos(); }catch(_){ c.toast('Photo non enregistrée'); } })(); return; }

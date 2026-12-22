@@ -27,7 +27,7 @@ struct V3ExCard: View {
     var hasDemo: Bool { store.media[e.id] != nil || store.videos[e.id] != nil }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            V3ExMedia(id: e.id, muscle: e.m, bodyHeight: 92)
+            V3ExMedia(id: e.id, muscle: e.zone, bodyHeight: 92)
                 .frame(height: 128).frame(maxWidth: .infinity).clipped()
                 .overlay(alignment: .topLeading) {
                     if hasDemo { Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 22).background(.black.opacity(0.45), in: Circle()).padding(8) }
@@ -54,6 +54,7 @@ struct V3ExerciseSheet: View {
     @State private var noteLoaded = false
     @State private var busy = false
     @State private var error = ""
+    @State private var other: V3.LibEx?
     @FocusState private var noteFocus: Bool
     @Environment(\.dismiss) private var dismiss
     var info: V3.ExInfo? { store.exinfo[e.id] }
@@ -63,7 +64,7 @@ struct V3ExerciseSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    V3ExMedia(id: e.id, muscle: e.m, bodyHeight: 220)
+                    V3ExMedia(id: e.id, muscle: e.zone, bodyHeight: 220)
                         .frame(height: 300).frame(maxWidth: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                         .overlay(alignment: .bottomTrailing) { mediaMenu.padding(12) }
@@ -88,6 +89,7 @@ struct V3ExerciseSheet: View {
                         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
                     }
                     noteCard
+                    V3SalleAlts(id: e.id) { other = $0 }
                     stats
                     if let p = info?.inProgram, !p.isEmpty {
                         Text("📋 Dans tes modèles : " + p.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
@@ -110,6 +112,7 @@ struct V3ExerciseSheet: View {
         .onChange(of: info?.guide) { _, g in if !noteLoaded, let g { note = g; noteLoaded = true } }
         .onChange(of: item) { _, it in if let it { load(it) } }
         .onDisappear { saveNote() }
+        .sheet(item: $other) { o in V3ExerciseSheet(e: o).presentationDragIndicator(.visible) }
     }
 
     func chip(_ t: String, _ c: Color) -> some View {

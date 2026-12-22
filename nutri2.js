@@ -353,6 +353,7 @@ function forYou() {
   if (eaten.length >= 5) { const P = eaten.reduce((x, y) => x + y.p, 0) / eaten.length, T = needs().p; if (P < T - 12) { const top = stats(30).tops[0]; push(75, '🥚', `Il te manque environ ${r0((T - P) / 5) * 5} g de protéines par jour`, top ? `Tu aimes ${top.n.toLowerCase()} : une portion de plus et c'est presque réglé.` : 'Regarde les recettes riches en protéines.', 'recipes'); } else if (P >= T * .95) push(40, '💪', 'Tes protéines sont au rendez-vous', `${r0(P)} g par jour en moyenne ces deux semaines.`, 'bilan'); }
   // idée de repas à son goût
   if (h >= 10 && h < 21 && (eaten.length >= 2 || prefs().set)) { const w = h < 14 ? 'midi' : h < 17 ? 'collation' : 'soir', r = recipes({ when: w }).list[0]; if (r) push(55, r.e, (w === 'midi' ? 'Ce midi : ' : w === 'soir' ? 'Ce soir : ' : 'Une collation : ') + r.n, r.why || `${r.p} g de protéines, ${r.min} minutes.`, 'recipes'); }
+  const sl = window.SALLE?.hint?.(); if (sl) push(sl.w, sl.e, sl.t, sl.s, 'salle');
   if (!prefs().set) push(gym.length < 3 ? 60 : 30, '🍽️', 'Dis-moi ce que tu aimes manger', 'Tes recettes et tes idées de repas s\'adapteront à toi.', 'prefs');
   if (gym.length < 3) push(20, '🌱', 'On apprend à se connaître', `Encore ${3 - gym.length} séance${gym.length < 2 ? 's' : ''} et je commence à repérer tes habitudes.`, 'program');
   return { name, hello: h < 5 ? 'Bonne nuit' : h < 18 ? 'Bonjour' : 'Bonsoir', list: out.sort((x, y) => y.w - x.w).slice(0, 3).map(({ e, t, s, go }) => ({ e, t, s, go })) };

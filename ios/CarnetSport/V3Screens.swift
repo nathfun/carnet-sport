@@ -506,6 +506,10 @@ struct V3Program: View {
                     Button { push(.generator) } label: {
                         Label("Créer un programme personnalisé", systemImage: "sparkles").foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 52)
                     }
+                    V3Divider()
+                    Button { push(.salle) } label: {
+                        Label("Ma salle et mon matériel", systemImage: "mappin.and.ellipse").foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 52)
+                    }
                 }
         }
     }

@@ -740,18 +740,20 @@ struct SEditProfile: View {
 struct SGymPicker: View {
     let current: SGym?
     let onboarding: Bool
+    /// Réglage du matériel seulement : rien n'est publié sur le profil.
+    var local = false
     let done: (SGym?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var chain = ""
     @State private var club = ""
     @State private var custom = ""
     @State private var q = ""
-    static let chains = ["On Air", "Basic-Fit", "Fitness Park", "Keep Cool", "L'Orange Bleue", "Neoness", "Magic Form", "CMG Sports Club", "Episod", "Salle de mon école", "Salle indépendante"]
+    static let chains = ["On Air", "Basic-Fit", "Fitness Park", "Keep Cool", "L'Orange Bleue", "Neoness", "Magic Form", "CMG Sports Club", "Episod", "Salle de mon école", "Salle indépendante", "Chez moi"]
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Pour retrouver les gens de ta salle et, bientôt, les machines de ton club. Tu pourras changer plus tard.")
+                    Text(local ? "Les exercices s'adapteront au matériel. Ce réglage reste privé." : "Pour retrouver les gens de ta salle et adapter les exercices à son matériel. Tu pourras changer plus tard.")
                         .foregroundStyle(.secondary)
                     HStack(spacing: 8) { Image(systemName: "magnifyingglass"); TextField("Chercher une chaîne", text: $q) }
                         .padding(.horizontal, 14).frame(height: 42).v3Glass(Capsule(), interactive: true)
@@ -768,7 +770,7 @@ struct SGymPicker: View {
                             Button { chain = q } label: { HStack { Text("Utiliser « \(q) »").foregroundStyle(V3C.accentSoft); Spacer() }.padding(.horizontal, 16).frame(minHeight: 50) }.buttonStyle(.plain)
                         }
                     }
-                    if !chain.isEmpty {
+                    if !chain.isEmpty, chain != "Chez moi" {
                         V3Header("Club")
                         TextField("Ville ou nom du club (ex. Bordeaux Bastide)", text: $club)
                             .padding(.horizontal, 16).frame(height: 50).v3Card()
@@ -780,7 +782,7 @@ struct SGymPicker: View {
             .navigationTitle("Ta salle").navigationBarTitleDisplayMode(.large)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    Button("Continuer") { done(SGym(chain: chain, club: club.trimmingCharacters(in: .whitespaces))); dismiss() }
+                    Button("Continuer", action: finish)
                         .buttonStyle(V3PrimaryStyle(height: 52)).disabled(chain.isEmpty).opacity(chain.isEmpty ? 0.5 : 1)
                     if onboarding { Button("Passer cette étape") { done(nil); dismiss() }.foregroundStyle(.secondary) }
                 }.padding(.horizontal, 16).padding(.bottom, 8)
@@ -789,6 +791,14 @@ struct SGymPicker: View {
         }
         .onAppear { chain = current?.chain ?? ""; club = current?.club ?? "" }
         .interactiveDismissDisabled(onboarding)
+    }
+    func finish() {
+        let home = chain == "Chez moi", g = SGym(chain: chain, club: home ? "" : club.trimmingCharacters(in: .whitespaces))
+        if local { done(g) } else {
+            Task { await Nut.shared.act("salleset", ["chain": g.chain, "club": g.club]) }
+            done(home ? nil : g)   // « Chez moi » règle le matériel, mais n'est jamais publié comme une salle
+        }
+        dismiss()
     }
 }
 

@@ -293,6 +293,7 @@ struct V3ExerciseLibrary: View {
     @State private var query = ""
     @State private var picked: V3.LibEx?
     @State private var gear: Set<String> = []
+    @AppStorage("libMine") private var mine = true
     @ObservedObject var ui = PhoneUI.shared
     /// Familles de matériel pour le filtre.
     static let gears: [(String, String, [String])] = [
@@ -300,9 +301,9 @@ struct V3ExerciseLibrary: View {
         ("libres", "Poids libres", ["Haltères", "Barre", "Kettlebell"]), ("corps", "Poids du corps", ["Poids du corps"]), ("elastique", "Élastique", ["Élastique"])]
     private var gearEq: Set<String> { Set(Self.gears.filter { gear.contains($0.0) }.flatMap { $0.2 }) }
     @Namespace private var chipNS
-    private var muscles: [String] { ["Tous"] + ["Pecs", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Avant-bras"].filter { m in d.lib.contains { $0.m == m } } }
+    private var muscles: [String] { ["Tous"] + V3.LibEx.muscles.filter { m in d.lib.contains { $0.m == m } } }
     private var list: [V3.LibEx] {
-        d.lib.filter { (muscle == "Tous" || $0.m == muscle) && (gear.isEmpty || gearEq.contains($0.eq)) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
+        d.lib.filter { (!mine || $0.ok != false) && (muscle == "Tous" || $0.m == muscle) && (gear.isEmpty || gearEq.contains($0.eq)) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -348,6 +349,12 @@ struct V3ExerciseLibrary: View {
                             if !gear.isEmpty { Text("\(gear.count)").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white).frame(width: 18, height: 18).background(V3C.accent, in: Circle()).offset(x: 4, y: -4) }
                         }
                 }.menuActionDismissBehavior(.disabled)
+            }
+            HStack(spacing: 8) {
+                if d.lib.contains(where: { $0.ok == false }) { V3SalleChip(on: $mine) }
+                NavigationLink(value: V3Route.salle) {
+                    Label("Ma salle", systemImage: "mappin.and.ellipse").font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 34).foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule())
+                }.buttonStyle(.plain)
             }
             if !gear.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
