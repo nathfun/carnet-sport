@@ -779,6 +779,17 @@ async function health({entries=[],weights=[],comp=[],owner}) {
   } catch(e) { post('importResult',{message:'Import interrompu. '+e.message}); }
 }
 
+/* meilleure série de la dernière fois, rappelée sur la montre ; gardée en mémoire tant que le journal ne change pas */
+let lastMemo = { k: null, m: new Map() };
+function lastBest(id) {
+  const c = C(), L = c.S().log, k = L.length + '|' + (L.at(-1)?.id || '');
+  if (lastMemo.k !== k) lastMemo = { k, m: new Map() };
+  if (!lastMemo.m.has(id)) {
+    const b = (c.lastSets?.(id) || []).filter(x => x.t !== 'e' && x.ok !== false && parseInt(x.r) > 0).sort((a, b) => (+b.kg || 0) - (+a.kg || 0) || (+b.r || 0) - (+a.r || 0))[0];
+    lastMemo.m.set(id, b ? (+b.kg ? String(+b.kg).replace('.', ',') + ' × ' + parseInt(b.r) : parseInt(b.r) + ' rép.') : '');
+  }
+  return lastMemo.m.get(id);
+}
 function compact(p, live) {
   return {
     sid: String(live ? p.sid || '' : p.id), name: p.name || 'Séance',
@@ -788,8 +799,9 @@ function compact(p, live) {
       skipped: e.state === 'skip',
       sets: e.sets.map(s => ({
         kg: String(s.kg ?? ''), r: String(parseInt(s.r || s.hint || e.reps) || 10),
-        t: s.t || '', ok: !!s.ok
-      }))
+        t: s.t || '', ok: !!s.ok, ...(s.ok && s.at ? { at: s.at } : {})
+      })),
+      last: lastBest(e.id)
     }))
   };
 }
@@ -886,6 +898,7 @@ function receive(events) {
       set.r = m.reps;
       e.state = 'todo';
       press({act:'ck', j:String(m.row)});
+      if (set.ok) set.at = m.at;
       if (d.rest) d.rest.since = m.at;
     } else if (m.action === 'move' && e) {
       d.cur = m.index;
@@ -1044,7 +1057,21 @@ async function thumbnail(id,groups,color) {
     .replace('</svg>',`<style>.mbody{fill:#62646a}.mbody line{stroke:#62646a;stroke-linecap:round}.mz{fill:#bcbec4;stroke:#252324;stroke-width:1}.hot{fill:${accent}}</style></svg>`);
   return raster('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),true);
 }
-window.CARNET_NATIVE = { thumbnail, templateEditor, action, receive, command, health };
+// Image d'un exercice pour la montre : photo ou GIF (première image), sinon le mannequin cadré sur le muscle travaillé.
+const BUST = { Pecs: '14 2 72 112', 'Épaules': '14 2 72 112', Biceps: '14 2 72 112', Abdos: '14 2 72 112', 'Avant-bras': '14 2 72 112', Dos: '122 2 72 112', Triceps: '122 2 72 112', Quadriceps: '14 98 72 112', Ischios: '122 98 72 112', Fessiers: '122 98 72 112', Mollets: '122 98 72 112' };
+async function watchImage(id, color) {
+  const c = C(), draw = (url, w, h, cover) => new Promise(ok => { const img = new Image(); img.onerror = () => ok(null); img.onload = () => { try { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const k = (cover ? Math.max : Math.min)(w / img.naturalWidth, h / img.naturalHeight), a = img.naturalWidth * k, b = img.naturalHeight * k, x = cv.getContext('2d'); if (cover) { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); } x.drawImage(img, (w - a) / 2, (h - b) / 2, a, b); ok(cv.toDataURL('image/png').split(',')[1]); } catch (_) { ok(null); } }; img.src = url; });
+  if (!c.allEx().has(id)) return null;
+  await c.media.ready();
+  const it = (await c.media.list(id)).find(m => m.blob?.type.startsWith('image/'));
+  if (it) { const u = URL.createObjectURL(it.blob); try { const d = await draw(u, 184, 200, true); if (d) return { d, photo: true }; } finally { URL.revokeObjectURL(u); } }
+  const m = c.metaOf(id)?.m || '', hot = /^#[0-9a-f]{6}$/i.test(color) ? color : '#ff5a1f';
+  const svg = window.bodySvg([m].filter(x => window.BODY_MUSCLES.includes(x))).replace(/viewBox="[^"]*"/, BUST[m] ? `viewBox="${BUST[m]}" width="129" height="200"` : 'viewBox="0 0 208 216" width="192" height="200"').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')
+    .replace('</svg>', `<style>.mbody{fill:#5d6066}.mbody line{stroke:#5d6066;stroke-linecap:round}.mz{fill:#aeb1b8;stroke:#1b1a1c;stroke-width:1}.hot{fill:${hot}}</style></svg>`);
+  const d = await draw('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), BUST[m] ? 129 : 192, 200, false);
+  return d ? { d, photo: false } : null;
+}
+window.CARNET_NATIVE = { thumbnail, watchImage, templateEditor, action, receive, command, health };
 if (on) {
   document.documentElement.classList.add('native');
   const sheet = document.getElementById('sheet');

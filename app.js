@@ -657,7 +657,7 @@ document.addEventListener('click', async ev => {
     case 'settings': settingsSheet(); break;
     case 'start': if (!S.draft) start(b.dataset.sid); break;
     case 'pick': { const i = +b.dataset.i; D.cur = i; D.rest = null; if (D.ex[i].state !== 'todo') D.ex[i].state = 'todo'; save(); render(); const el = document.querySelectorAll('.ex')[i]; el && el.scrollIntoView({ block: 'start', behavior: 'smooth' }); break; }
-    case 'ck': { const j = +b.dataset.j, s = cur.sets[j]; s.ok = !s.ok; s.pr = false;
+    case 'ck': { const j = +b.dataset.j, s = cur.sets[j]; s.ok = !s.ok; s.pr = false; if (s.ok) s.at = Date.now(); else delete s.at;
       if (s.ok) {
         if (!s.r) s.r = String(parseInt(s.t === 'e' && s.hint ? s.hint : cur.reps) || '');
         const nx = cur.sets[j + 1]; if (nx && nx.kg === '') nx.kg = s.kg;

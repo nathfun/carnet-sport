@@ -72,12 +72,16 @@ struct WorkoutState: Codable, Equatable {
 struct WristSet: Codable, Equatable {
     var kg, r, t: String
     var ok: Bool
+    /// Heure de validation (ms).
+    var at: Double?
 }
 struct WristExercise: Codable, Equatable {
     var id, n, reps: String
     var rest: Double
     var sets: [WristSet]
     var skipped: Bool
+    /// Meilleure série de la dernière séance, « 24 × 10 ».
+    var last: String?
 }
 struct WristPlan: Codable, Equatable {
     var sid, name: String

@@ -45,6 +45,11 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
 
     func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) { handle(context) }
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) { handle(message) }
+    /// La montre demande l'image d'un exercice.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        guard let id = message["image"] as? String else { handle(message); replyHandler([:]); return }
+        DispatchQueue.main.async { NativeBridge.shared.watchImage(id) { data, photo in replyHandler(data.map { ["data": $0, "photo": photo] } ?? [:]) } }
+    }
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) { handle(userInfo) }
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
