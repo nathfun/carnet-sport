@@ -426,16 +426,16 @@ struct V3CaloriesPage: View {
     }
 
     func gauge(_ r: R) -> some View {
-        let scale = max(r.tdee, r.kcal) * 1.08
+        let scale = max(r.tdee, r.kcal, 1) * 1.08
         return VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geo in
                 let W = geo.size.width
                 ZStack(alignment: .leading) {
                     Capsule().fill(V3C.fill)
                     HStack(spacing: 2) {
-                        Rectangle().fill(V3C.accent).frame(width: W * r.bmr / scale)
-                        Rectangle().fill(Color.blue).frame(width: W * r.neat / scale)
-                        Rectangle().fill(V3C.green).frame(width: W * r.sport / scale)
+                        Rectangle().fill(V3C.accent).frame(width: max(0, W * r.bmr / scale))
+                        Rectangle().fill(Color.blue).frame(width: max(0, W * r.neat / scale))
+                        Rectangle().fill(V3C.green).frame(width: max(0, W * r.sport / scale))
                     }.clipShape(Capsule())
                     Rectangle().fill(V3C.ink).frame(width: 3, height: 22).offset(x: min(W - 3, W * r.kcal / scale))
                 }

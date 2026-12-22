@@ -360,7 +360,7 @@ struct V3ZoneCard: View {
                             Text(i < names.count ? names[i] : "").font(.caption.weight(.semibold))
                             Text(range(i)).font(.caption2).foregroundStyle(.secondary)
                         }.frame(width: 96, alignment: .leading)
-                        GeometryReader { g in Capsule().fill(cs[min(i, cs.count - 1)].opacity(0.85)).frame(width: max(4, g.size.width * CGFloat(s / mx))) }.frame(height: 10)
+                        GeometryReader { g in Capsule().fill(cs[min(i, cs.count - 1)].opacity(0.85)).frame(width: max(4, g.size.width * CGFloat(s / max(mx, 0.0001)))) }.frame(height: 10)
                         VStack(alignment: .trailing, spacing: 0) {
                             Text("\(Int((s / tot * 100).rounded())) %").v3Rounded(14, .bold)
                             Text(v3hms(s)).font(.caption2).foregroundStyle(.secondary)

@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 private let fr = Locale(identifier: "fr_FR")
 
@@ -262,7 +263,7 @@ struct V3Story: View {
                         ForEach(0..<ss.count, id: \.self) { i in
                             GeometryReader { g in
                                 Capsule().fill(.white.opacity(0.3))
-                                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: g.size.width * (i < page ? 1 : i == page ? progress : 0)) }
+                                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: g.size.width * (i < page ? 1 : i == page ? min(1, max(0, progress)) : 0)) }
                             }.frame(height: 3)
                         }
                     }

@@ -82,7 +82,7 @@ struct V3TourOverlay: View {
                             .allowsHitTesting(false)
                     }
                     bubble(s, i: i)
-                        .frame(width: min(g.size.width - 32, 380))
+                        .frame(width: max(0, min(g.size.width - 32, 380)))
                         .position(x: g.size.width / 2, y: bubbleY(hole, size: g.size))
                 }
                 .transition(.opacity)
