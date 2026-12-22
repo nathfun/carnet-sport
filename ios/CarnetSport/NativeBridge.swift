@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import HealthKit
 import Network
+import SwiftUI
 
 /// Fait le lien entre l'app web (native.js) et l'iPhone : notifications, Live Activity, montre.
 final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
@@ -69,6 +70,23 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
               url.path == Self.appURL.path, let data = try? JSONSerialization.data(withJSONObject:payload),
               let json = String(data:data,encoding:.utf8) else { return }
         webView.evaluateJavaScript("window.CARNET_NATIVE?.\(function)?.(\(json))")
+    }
+
+    /// Image d'un exercice pour la montre : ta photo si tu en as une, sinon le mannequin. Réduite pour passer en Bluetooth.
+    func watchImage(_ id: String, _ done: @escaping (Data?, Bool) -> Void) {
+        guard pageReady else { return done(nil, false) }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        UIColor(V3C.palette.accent).getRed(&r, green: &g, blue: &b, alpha: nil)
+        let c = { (v: CGFloat) in Int((min(1, max(0, v)) * 255).rounded()) }
+        let hex = String(format: "#%02x%02x%02x", c(r), c(g), c(b))
+        webView.callAsyncJavaScript("return await window.CARNET_NATIVE.watchImage(id, color)", arguments: ["id": id, "color": hex], in: nil, in: .page) { res in
+            guard case .success(let v) = res, let o = v as? [String: Any], let s = o["d"] as? String, let raw = Data(base64Encoded: s), let img = UIImage(data: raw) else { return done(nil, false) }
+            let photo = o["photo"] as? Bool ?? false, k = min(1, 200 / max(img.size.width, img.size.height))
+            let size = CGSize(width: img.size.width * k, height: img.size.height * k), f = UIGraphicsImageRendererFormat()
+            f.scale = 1; f.opaque = photo
+            let small = UIGraphicsImageRenderer(size: size, format: f).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+            done(photo ? small.jpegData(compressionQuality: 0.7) : small.pngData(), photo)
+        }
     }
 
     // MARK: messages venant de native.js

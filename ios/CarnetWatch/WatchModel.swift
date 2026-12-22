@@ -53,6 +53,22 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         WKInterfaceDevice.current().play(.click)
     }
 
+    /// Aller directement à un exercice.
+    func go(to i: Int) {
+        guard let id = state.workoutID else { return }
+        enqueue(WristEvent(owner: state.owner ?? "", id: id, action: "move", index: i))
+        WKInterfaceDevice.current().play(.click)
+    }
+
+    /// Demande à l'iPhone l'image d'un exercice. Sans iPhone à portée, la montre garde ce qu'elle a.
+    func askImage(_ id: String, _ done: @escaping (Data, Bool) -> Void) {
+        guard WCSession.default.activationState == .activated, WCSession.default.isReachable else { return }
+        WCSession.default.sendMessage(["image": id], replyHandler: { r in
+            guard let d = r["data"] as? Data else { return }
+            DispatchQueue.main.async { done(d, r["photo"] as? Bool ?? false) }
+        }, errorHandler: nil)
+    }
+
     func pulse(_ value: Double,kcal:Double?) {
         let now = Date().timeIntervalSince1970
         guard let id = state.workoutID, value > 0, now - lastPulse >= 5 else { return }

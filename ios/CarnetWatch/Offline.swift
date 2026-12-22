@@ -40,6 +40,7 @@ extension WorkoutState {
         guard event.action == "validate", let j = event.row, p.ex[i].sets.indices.contains(j),
               !p.ex[i].sets[j].ok else { return }
         p.ex[i].sets[j].ok = true
+        p.ex[i].sets[j].at = event.at
         p.ex[i].sets[j].kg = event.kg ?? ""
         p.ex[i].sets[j].r = event.reps ?? ""
         current = p
