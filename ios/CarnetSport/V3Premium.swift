@@ -304,6 +304,7 @@ struct V3PremiumPage: View {
                 if !pro.error.isEmpty { Text(pro.error).font(.footnote).foregroundStyle(.secondary) }
             }
             V3ProStarLegend().padding(.horizontal, 16)
+            if pro.unlocked { Button { CoachUI.shared.intro = true } label: { V3Row(leading: V3ProStar(size: 22).frame(width: 26), title: "Revoir la présentation", subtitle: "Tout ce que Premium débloque").v3Card(22) }.buttonStyle(V3PressStyle()) }
             if store.data?.user.admin == true {
                 V3Header("Test (toi seul le vois)")
                 Toggle(isOn: Binding(get: { pro.asFree }, set: { pro.asFree = $0; Task { await pro.refresh() } })) {

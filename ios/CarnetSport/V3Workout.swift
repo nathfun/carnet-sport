@@ -61,9 +61,13 @@ struct V3Workout: View {
                     }
                     lastTime
                     sets
-                    if let t = tip { CoachTipCard(tip: t).transition(.opacity.combined(with: .move(edge: .bottom))) }
+                    if let t = tip {
+                        CoachTipCard(tip: t).transition(.opacity.combined(with: .move(edge: .bottom)))
+                        V3Hint(key: "phrase", title: "Il ne parle que si c'est utile", text: "Un record, une charge à ajuster, un repos trop court. Ça marche même sans réseau.")
+                    }
                     if pro.unlocked && ai.open {
-                        Button { chat = true } label: { HStack(spacing: 8) { Image(systemName: "bubble.left.and.text.bubble.right"); Text("Demander au coach"); V3ProStar(size: 13) }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+                        V3Hint(key: "seance", title: "Ton coach est avec toi", text: "Fatigué, pressé, un exercice qui te gêne ? Demande-lui en pleine séance : il voit ce que tu viens de faire.", down: true)
+                        Button { V3Hints.shared.done("seance"); chat = true } label: { HStack(spacing: 8) { Image(systemName: "bubble.left.and.text.bubble.right"); Text("Demander au coach"); V3ProStar(size: 13) }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
                             .buttonStyle(.plain).padding(.horizontal, 4)
                     }
                     Button { noteText = w.note; note = true } label: {

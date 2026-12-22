@@ -19,6 +19,19 @@ struct V3Layer: View {
     @AppStorage("v3Accent") private var accentKey = "orange"
     @AppStorage("v3Light") private var lightMode = false
     @ObservedObject private var coachUI = CoachUI.shared
+    @ObservedObject private var pro = Premium.shared
+    /// Première fois avec Premium : on présente ce qui vient de s'ouvrir, jamais par-dessus autre chose.
+    func offerIntro(_ wait: Double = 1.6) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            guard pro.unlocked, let d = store.data, !d.user.handle.isEmpty, !V3Hints.shared.seen("premium"), !showWorkout, !webOnly, tour.index == nil, launch == 0, coachUI.ended == nil, !coachUI.intro else { return }
+            // Compte tout neuf : la visite guidée démarre 3 secondes après l'arrivée, elle passe d'abord.
+            guard Date().timeIntervalSince(shownAt) > 3.6 else { offerIntro(2); return }
+            // Une autre fenêtre est ouverte : on réessaiera à la prochaine occasion.
+            let root = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.rootViewController
+            guard root?.presentedViewController == nil else { if wait < 6 { offerIntro(wait + 1.5) }; return }
+            coachUI.intro = true
+        }
+    }
     @State private var launch = 0          // 0 rien, 1 le cercle grandit, 2 plein écran, 3 il s'efface
     @State private var launchName = ""
     @State private var launchSub = "C'est parti 💪"
@@ -92,7 +105,7 @@ struct V3Layer: View {
             if launch != 0 { V3LaunchOverlay(phase: launch, name: launchName, sub: launchSub).allowsHitTesting(launch != 3) }
         }
         .overlay { if tour.index != nil && !showWorkout { V3TourOverlay() } }
-        .sheet(item: $coachUI.ended) { V3EndSheet(id: $0.id).presentationDragIndicator(.visible) }
+        .modifier(CoachHost(workout: showWorkout, offer: { offerIntro($0) }))
         .onChange(of: tour.index) { _, i in
             guard let i else { return }
             let t = V3Tour.steps[i].tab

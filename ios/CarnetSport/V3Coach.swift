@@ -47,6 +47,8 @@ struct CoachEnd: Decodable {
 @MainActor final class CoachUI: ObservableObject {
     static let shared = CoachUI()
     @Published var ended: IDBox?
+    /// Présentation de Premium, une fois par compte.
+    @Published var intro = false
     func finished(_ id: String) {
         guard !id.isEmpty else { return }
         // Le temps que l'écran de séance se referme.
@@ -107,6 +109,7 @@ struct CoachBriefCard: View {
     let why: () -> Void
     @State private var busy = false
     var body: some View {
+        VStack(spacing: 10) {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 7) {
                 CoachWho(sub: "Pour \(b.name), aujourd'hui").padding(.bottom, 7)
@@ -124,6 +127,8 @@ struct CoachBriefCard: View {
             }.padding(16)
         }
         .v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        V3Hint(key: "brief", title: "Ton coach a préparé ta séance", text: "« Commencer » lance la séance avec ces charges déjà remplies. « Pourquoi ? » t'explique chaque choix.")
+        }
     }
 }
 struct CoachBriefSheet: View {
@@ -232,7 +237,7 @@ struct CoachDayBody: View {
                         .fixedSize(horizontal: false, vertical: true).padding(16).v3Card(22)
                 }
                 if writing { HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Ton coach écrit son analyse…").font(.footnote).foregroundStyle(.secondary) }.padding(.horizontal, 4) }
-                if !d.next.isEmpty { next(d) }
+                if !d.next.isEmpty { next(d); V3Hint(key: "analyse", title: "La suite est déjà prête", text: "Ces charges seront remplies la prochaine fois. Quand un bouton « Appliquer » apparaît, rien ne change tant que tu ne l'as pas touché.") }
                 if ai.open { ask(d) }
                 Text(d.ia == true ? "Les chiffres sont calculés par l'app. Le texte est écrit par une IA et ne remplace pas un médecin." : "Calculé sur ton iPhone à partir de tes séries. Ces conseils ne remplacent pas un médecin.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
             }
@@ -446,7 +451,14 @@ struct V3CoachPage: View {
             else if let d {
                 if ai.open {
                     Button { chat = true } label: { V3Row(leading: CoachMark(), title: "Parler à ton coach", subtitle: "Une douleur, un doute, un changement de programme", pro: true).padding(.vertical, 4).v3Card(22) }.buttonStyle(V3PressStyle())
+                } else if !ai.problem.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Discussion indisponible", systemImage: "bubble.left.and.exclamationmark.bubble.right").font(.subheadline.weight(.semibold))
+                        Text(ai.problem).font(.footnote).foregroundStyle(.secondary)
+                        Button("Réessayer") { Task { await ai.load(true) } }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                    }.fixedSize(horizontal: false, vertical: true).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
                 }
+                V3Hint(key: "suivi", title: "Tout est rangé ici", text: "Chaque analyse, chaque bilan et chaque conseil, avec ce que tu en as fait. L'icône en haut à droite règle son ton et ce qu'il sait de toi.")
                 if let g = d.graph { graph(g) }
                 if !d.adv.isEmpty {
                     V3Header("Ses conseils")

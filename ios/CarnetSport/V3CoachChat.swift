@@ -23,13 +23,19 @@ struct CoachLog: Decodable {
 @MainActor final class CoachAI: ObservableObject {
     static let shared = CoachAI()
     @Published var st: CoachSt?
+    /// Pourquoi la discussion n'est pas là. Vide quand tout va bien, ou tant qu'on n'a pas encore demandé.
+    @Published var problem = ""
     private var at = Date.distantPast
     /// L'IA est branchée et ouverte à ce compte. Sinon l'app n'en parle pas du tout.
     var open: Bool { st?.ready == true && st?.allowed == true }
     func load(_ force: Bool = false) async {
         guard force || st == nil || Date().timeIntervalSince(at) > 600 else { return }
         at = Date()
-        if let v = try? await Nut.shared.call(CoachSt.self, "coachiastatus", wait: 20) { st = v } else { at = .distantPast }
+        do {
+            let v = try await Nut.shared.call(CoachSt.self, "coachiastatus", wait: 20); st = v
+            let who = V3Store.shared.data?.user.handle ?? ""
+            problem = !v.ready ? "La discussion n'est pas encore branchée sur le serveur." : !v.allowed ? "La discussion n'est pas encore ouverte pour @\(who). Pendant les tests, l'administrateur autorise chaque compte dans Outils, Coach, Réglages." : ""
+        } catch { at = .distantPast; if st == nil { problem = error.localizedDescription } }
     }
     func consent(_ on: Bool, health: Bool, food: Bool) async throws { st = try await Nut.shared.call(CoachSt.self, "coachiaok", ["on": on, "health": health, "food": food], wait: 25) }
 }
