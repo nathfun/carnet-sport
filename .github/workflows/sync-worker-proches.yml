@@ -1,0 +1,52 @@
+name: Déployer le serveur PROCHES
+# Vraies données de tes proches : ce serveur n'a volontairement aucune option d'effacement.
+# Il ne se met à jour que quand on avance la branche « proches ».
+on:
+  workflow_dispatch:
+  push:
+    branches: [proches]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tests
+        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1
+      - name: Installer wrangler
+        run: npm i -g wrangler@3
+      - name: Configuration
+        run: |
+          sed -i 's/^name = "carnet-sport-sync"/name = "carnet-sport-sync-proches"/' wrangler.toml
+          find_id() { wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-proches")) | .id' | head -1; }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then wrangler kv namespace create carnet-sync-proches; ID=$(find_id); fi
+          [ -n "$ID" ] || { echo "::error::Impossible de créer la base des proches"; exit 1; }
+          sed -i "s/__KV_ID__/$ID/" wrangler.toml
+          printf '\n[vars]\nPROCHES = "1"\nCOACH_OPEN = "1"\nCOACH_CAP = "5"\n' >> wrangler.toml
+      - name: Déployer
+        run: wrangler deploy
+      - name: Clés
+        env:
+          SK: ${{ secrets.SYNC_KEY }}
+          AK: ${{ secrets.ANTHROPIC_API_KEY_PROCHES || secrets.ANTHROPIC_API_KEY }}
+          RK: ${{ secrets.RESEND_KEY }}
+          MF: ${{ secrets.MAIL_FROM }}
+        run: |
+          put() { [ -z "$2" ] || printf '%s' "$2" | wrangler secret put "$1"; }
+          put SYNC_KEY "$SK"; put ANTHROPIC_API_KEY "$(printf '%s' "$AK" | tr -d '[:space:]')"; put RESEND_KEY "$RK"; put MAIL_FROM "$MF"
+      - name: Compte administrateur (la première fois)
+        env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.PROCHES_ADMIN_PASS }}" }
+        run: |
+          sleep 10
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-proches.$SUB.workers.dev"
+          if [ -n "$NP" ]; then jq -n '{u: "nathan", name: "Nathan", pass: env.NP, key: env.SK}' | curl -s -m 20 -o /dev/null -w 'PROCHES compte admin : HTTP %{http_code} (200 = créé, 409 = existe déjà)\n' -X POST -H 'Content-Type: application/json' --data-binary @- "$B/auth/claim"
+          else echo "PROCHES compte admin : secret PROCHES_ADMIN_PASS absent"; fi
+          echo "PROCHES inscription sans code : $(curl -s -m 20 -X POST -H 'Content-Type: application/json' -d '{"u":"intrus","name":"x","pass":"12345678","email":"x@example.com"}' "$B/auth/register")"
+          echo "PROCHES statut : $(curl -s -m 20 "$B/auth/status")"

@@ -2,8 +2,18 @@ import SwiftUI
 import AuthenticationServices
 
 /// Adresse du serveur de comptes (le serveur de test pour l'app de test).
+/// Version « Proches » : tout est inclus, sans achat, avec un code d'invitation.
+enum AppMode {
+    #if CARNET_PROCHES
+    static let proches = true
+    #else
+    static let proches = false
+    #endif
+}
 enum AntaresServer {
-    #if CARNET_TEST
+    #if CARNET_PROCHES
+    static let base = "https://carnet-sport-sync-proches.nathanbouvier45.workers.dev"
+    #elseif CARNET_TEST
     static let base = "https://carnet-sport-sync-dev.nathanbouvier45.workers.dev"
     #else
     static let base = "https://carnet-sport-sync.nathanbouvier45.workers.dev"

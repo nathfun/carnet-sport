@@ -124,7 +124,7 @@ struct V3AccountPage: View {
         if a.on {
             V3Group {
                 V3ActionRow(icon: "arrow.triangle.2.circlepath", title: "Synchroniser maintenant", busy: busy == "save") { act("save") }; V3Divider(inset: 58)
-                V3ActionRow(icon: "person.badge.plus", title: "Inviter un ami", busy: busy == "invite") { busy = "invite"; ui.command("acctx", "invite") }; V3Divider(inset: 58)
+                if !AppMode.proches || store.data?.user.admin == true { V3ActionRow(icon: "person.badge.plus", title: AppMode.proches ? "Inviter un proche" : "Inviter un ami", busy: busy == "invite") { busy = "invite"; ui.command("acctx", "invite") }; V3Divider(inset: 58) }
                 NavigationLink(value: V3Route.security) {
                     HStack(spacing: 14) {
                         Image(systemName: "key").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)

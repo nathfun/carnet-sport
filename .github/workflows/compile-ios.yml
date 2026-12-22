@@ -1,0 +1,30 @@
+name: Compiler l'app iPhone et montre
+# Vérifie que tout compile, sans signer ni publier. Seulement si le message du commit contient [compile].
+on:
+  workflow_dispatch:
+  push:
+    branches: ['v2/**']
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compile]')
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ spec: proches.yml, proj: AntaresProches, conf: Release }, { spec: preview.yml, proj: CarnetTest, conf: Debug }] }
+    defaults: { run: { working-directory: ios } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodebuild -version && xcodegen generate --spec ${{ matrix.spec }}
+      - name: Compiler
+        run: |
+          set -o pipefail
+          xcodebuild -project ${{ matrix.proj }}.xcodeproj -scheme CarnetSport -configuration ${{ matrix.conf }} -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/log.txt 2>&1 && R=0 || R=$?
+          grep -E "error:|\*\* BUILD" /tmp/log.txt | sort -u | head -60 | sed 's/^/XC /'
+          exit $R
+      - name: Contenu de l'app
+        run: |
+          A=$(find /tmp/dd/Build/Products -maxdepth 2 -name 'Carnet.app' | grep iphoneos | head -1); echo "XC app $A"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$A/Info.plist" | sed 's/^/XC id /'
+          find "$A" -name PrivacyInfo.xcprivacy | sed "s#$A#XC confidentialité #"; ls "$A" | grep -c '\.js$' | sed 's/^/XC fichiers js /'; du -sh "$A" | cut -f1 | sed 's/^/XC taille /'

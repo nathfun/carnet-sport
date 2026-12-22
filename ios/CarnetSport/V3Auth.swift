@@ -10,6 +10,7 @@ struct V3Auth: View {
     @State private var user = ""
     @State private var pass = ""
     @State private var pass2 = ""
+    @State private var code = ""
     @State private var by = ""
     @State private var h = ""
     @State private var w = ""
@@ -25,7 +26,7 @@ struct V3Auth: View {
     @State private var failure = false
     @State private var mode = ""
     @FocusState private var focus: Field?
-    enum Field { case name, email, user, pass, pass2 }
+    enum Field { case name, email, user, pass, pass2, code }
     private var m: String { status.mode ?? "login" }
 
     var body: some View {
@@ -35,7 +36,7 @@ struct V3Auth: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header
                     if m == "setup" { setup } else {
-                        if m == "login" || m == "register" { GoogleButton() }
+                        if (m == "login" || m == "register") && !AppMode.proches { GoogleButton() }
                         card
                         if m != "forgot" { V3ConsentLine() }
                     }
@@ -95,6 +96,7 @@ struct V3Auth: View {
                     Divider()
                     secure(m == "login" ? "Mot de passe" : "Mot de passe (8 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
                     if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }
+                    if m == "register" && AppMode.proches { Divider(); input("Code d'invitation", $code, .code, content: .oneTimeCode) }
                 }
             }
             .padding(.horizontal, 16).v3Card()
@@ -114,14 +116,14 @@ struct V3Auth: View {
         switch m {
         case "login": return !user.isEmpty && !pass.isEmpty
         case "forgot": return email.contains("@") && email.contains(".")
-        case "register": return !name.isEmpty && email.contains("@") && !user.isEmpty && pass.count >= 8 && pass == pass2
+        case "register": return !name.isEmpty && email.contains("@") && !user.isEmpty && pass.count >= 8 && pass == pass2 && (!AppMode.proches || code.filter { $0.isLetter || $0.isNumber }.count >= 6)
         default: return !user.isEmpty && pass.count >= 8
         }
     }
     func input(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
         TextField(title, text: b).textContentType(content).autocorrectionDisabled().textInputAutocapitalization(f == .name ? .words : .never)
             .focused($focus, equals: f).submitLabel(m == "forgot" ? .send : .next)
-            .onSubmit { if m == "forgot" { submit() } else { focus = f == .name ? (m == "register" ? .email : .user) : f == .email ? .user : .pass } }
+            .onSubmit { if m == "forgot" || f == .code { submit() } else { focus = f == .name ? (m == "register" ? .email : .user) : f == .email ? .user : .pass } }
             .frame(minHeight: 52)
     }
     func secure(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
@@ -246,7 +248,7 @@ struct V3Auth: View {
         if m == "forgot" { run(fields: ["au-email": email], click: "[data-au=forgot]"); return }
         var f = ["au-u": user, "au-p": pass]
         if m != "login" { f["au-name"] = name }
-        if m == "register" { f["au-p2"] = pass2; f["au-email"] = email }
+        if m == "register" { f["au-p2"] = pass2; f["au-email"] = email; if AppMode.proches { f["au-code"] = code } }
         run(fields: f, click: "[data-au=\(m)]") { pass = ""; pass2 = "" }
     }
     func click(_ selector: String) { run(fields: [:], click: selector) }

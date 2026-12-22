@@ -101,7 +101,7 @@ struct V3PremiumIntro: View {
             switch k {
             case .hello:
                 V3ProStar(size: 110).padding(.top, 40)
-                head("Bienvenue dans Premium", "Tu as maintenant un coach qui suit chacune de tes séances. Voici ce qui vient de s'ouvrir, en une minute.")
+                head(AppMode.proches ? "Tout est inclus pour toi" : "Bienvenue dans Premium", "Tu as maintenant un coach qui suit chacune de tes séances. Voici ce qui vient de s'ouvrir, en une minute.")
                 V3ProStarLegend()
             case .before:
                 sample { V3Group { CoachLoadRow(n: "Développé haltères", s: "La dernière fois 24 kg", v: "26 kg × 8", k: "up"); V3Divider(inset: 18); CoachLoadRow(n: "Développé incliné", s: "Vise 10 répétitions pour monter", v: "22 kg × 8", k: "") } }

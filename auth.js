@@ -3,7 +3,7 @@
 {
 const C = () => window.CARNET, SY = () => window.SYNC;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let mode = null, forgotSent = false, invite = null, inviter = null, claimable = null, openClaim = false, busy = false, err = '';
+let mode = null, forgotSent = false, invite = null, inviter = null, claimable = null, openClaim = false, codeOnly = false, busy = false, err = '';
 try { const q = new URLSearchParams(location.search).get('invite'); if (q) { sessionStorage.setItem('carnet-invite', q); history.replaceState(null, '', location.pathname); } invite = sessionStorage.getItem('carnet-invite'); } catch (e) { }
 
 /* ---------- programme débutant ---------- */
@@ -27,7 +27,7 @@ async function checkStatus() {
   try {
     const rr = await SY().request('/auth/status', { cache: 'no-store' });
     if (!rr.ok) { setTimeout(checkStatus, 15000); return; }
-    const r = await rr.json(); claimable = !!r.claimable; openClaim = !!r.open;
+    const r = await rr.json(); claimable = !!r.claimable; openClaim = !!r.open; codeOnly = !!r.inviteOnly;
     if (invite) { const i = await SY().request('/invite/' + encodeURIComponent(invite), { cache: 'no-store' }); const j = await i.json().catch(() => ({})); inviter = j.ok ? j.by : ''; if (!j.ok) { invite = null; sessionStorage.removeItem('carnet-invite'); } }
   } catch (e) { setTimeout(checkStatus, 15000); return; }
   if (needAuth() && !busy && !document.querySelector('.au input:focus') &&
@@ -53,6 +53,7 @@ function authHtml() {
     <label>Pseudo (visible par tes amis, sans espace)<input id="au-u" autocapitalize="off" autocomplete="username" placeholder="ex. sophie.b"></label>
     <label>Mot de passe (8 caractères minimum)<input id="au-p" type="password" autocomplete="new-password"></label>
     <label>Confirme le mot de passe<input id="au-p2" type="password" autocomplete="new-password"></label>
+    <label ${codeOnly ? '' : 'hidden'}>Code d'invitation<input id="au-code" autocapitalize="off" autocomplete="off" value="${esc(invite || '')}"></label>
     <button class="p wide" data-au="register" ${busy ? 'disabled' : ''}>${busy ? 'Création…' : 'Créer mon compte'}</button>` : ''}
     <button class="link" data-au="mode" data-v="login">J'ai déjà un compte</button></div></div>`;
   if (m === 'forgot') return `<div class="au">${head}<div class="au-card"><h1>Mot de passe oublié</h1>
@@ -105,7 +106,7 @@ document.addEventListener('click', async e => {
   busy = true; err = ''; C().render();
   try {
     const path = a === 'claim' ? '/auth/claim' : a === 'register' ? '/auth/register' : '/auth/login';
-    if (a === 'claim') body.key = SY().cfg().key; if (a === 'register') body.invite = invite;
+    if (a === 'claim') body.key = SY().cfg().key; if (a === 'register') body.invite = v('au-code') || invite;
     const r = await SY().request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
     if (a === 'register') { sessionStorage.removeItem('carnet-invite'); invite = null; }

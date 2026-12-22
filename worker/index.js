@@ -127,7 +127,10 @@ const bad = t => BAD.test(String(t || '').toLowerCase().normalize('NFD').replace
 const MINPW = 8;
 
 /* ---------- Premium ---------- */
-const isPro = x => !!(x && x.premium && x.premium.until > Date.now());
+/* Version « Proches » : tout est inclus pour chaque compte, et il faut un code d'invitation de l'administrateur pour s'inscrire. */
+const closed = env => env.PROCHES === '1';
+let FREE = false;
+const isPro = x => !!x && (FREE || !!(x.premium && x.premium.until > Date.now()));
 const PREMIUM_IDS = ['com.nathfun.premium.mensuel', 'com.nathfun.premium.annuel'];
 /* Lit l'achat signé par l'App Store. Sans vérification de la signature, n'importe qui pourrait se déclarer Premium :
    le vrai serveur refuse donc tout tant que cette vérification (certificats d'Apple) n'est pas en place.
@@ -181,6 +184,7 @@ async function deleteAccount(env, u) {
   for (const t of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + t);
   for (const id of (await env.KV.get('du:' + u, 'json')) || []) { const d = await env.KV.get('d:' + id, 'json'); if (d && d.u === u) await dropDish(env, d); }
   await wipeCoach(env, u);
+  { let cursor; do { const r = await env.KV.list({ prefix: 'fb:', cursor }); for (const k of r.keys) { const x = await env.KV.get(k.name, 'json'); if (x && x.u === u) await env.KV.delete(k.name); } cursor = r.list_complete ? null : r.cursor; } while (cursor); }
   await env.KV.delete('du:' + u); await delPrefix(env, 'ph:' + u + ':'); await delPrefix(env, 'rc:dish:' + u + ':'); await delPrefix(env, 'rc:act:' + u + ':');
   await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':');
   const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub); if (ux && ux.email) await env.KV.delete('em:' + ux.email);
@@ -367,6 +371,7 @@ export class PushTimer {
 
 export default {
   async fetch(req, env, ctx) {
+    FREE = closed(env);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
     const url = new URL(req.url), p = url.pathname.replace(/\/+$/, '') || '/';
     if (p === '/') return json(req, { ok: true, app: 'carnet-sport-sync', strava: !!env.STRAVA_CLIENT_ID });
@@ -416,7 +421,7 @@ export default {
 
     // ---- comptes : routes publiques ----
     const body = ['POST', 'PUT'].includes(req.method) && !p.startsWith('/media') ? await req.clone().json().catch(() => ({})) : {};
-    if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c, open: c && env.DEV === '1' }); }
+    if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c && !closed(env), open: c && env.DEV === '1', inviteOnly: closed(env) }); }
     if (p === '/auth/claim' && req.method === 'POST') {
       if (await env.KV.get('meta:admin')) return json(req, { error: 'Le compte administrateur existe déjà.' }, 409);
       if (env.DEV !== '1' && (!env.SYNC_KEY || !same(String(body.key || ''), env.SYNC_KEY))) return json(req, { error: 'Clé de synchro incorrecte.' }, 403);
@@ -427,9 +432,13 @@ export default {
     }
     if (p === '/auth/register' && req.method === 'POST') {
       /* Inscription libre (V2) ; un lien d'invitation reste possible pour relier à l'ami qui invite. */
-      const code = String(body.invite || ''), inv = /^[a-z0-9]{6,20}$/.test(code) ? await env.KV.get('inv:' + code, 'json') : null;
+      const code = String(body.invite || '').toLowerCase().replace(/[^a-z0-9]/g, ''), inv = /^[a-z0-9]{6,20}$/.test(code) ? await env.KV.get('inv:' + code, 'json') : null;
       const ip = req.headers.get('CF-Connecting-IP') || 'x', rk = 'rr:' + ip, n = +(await env.KV.get(rk)) || 0;
-      if (n >= 5) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
+      if (closed(env) && !(inv && inv.uses > 0 && inv.exp > Date.now())) {
+        if (await limited(env, 'ic:' + ip, 20, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans une heure.' }, 429);
+        return json(req, { error: code ? 'Ce code d\'invitation n\'est pas valable. Vérifie-le, ou demandes-en un nouveau.' : 'Il faut un code d\'invitation pour créer un compte.' }, 403);
+      }
+      if (n >= (closed(env) ? 15 : 5)) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
       const r = await createUser(env, { ...body, admin: false, needEmail: true }); if (r.error) return json(req, r, 400);
       await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
       if (inv && inv.uses > 0) {
@@ -441,12 +450,12 @@ export default {
     /* Connexion avec Google : l'app ouvre /auth/google/start, Google revient sur /auth/google/callback,
        puis on renvoie vers antares://auth?token=… que l'app récupère. */
     if (p === '/auth/google/start' && req.method === 'GET') {
-      if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return page('Connexion Google', 'La connexion avec Google n\'est pas encore activée sur ce serveur.');
+      if (closed(env) || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return page('Connexion Google', 'La connexion avec Google n\'est pas encore activée sur ce serveur.');
       const st = rnd(16); await env.KV.put('gst:' + st, '1', { expirationTtl: 600 });
       const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + '/auth/google/callback', response_type: 'code', scope: 'openid email profile', state: st, prompt: 'select_account' });
       return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q, 302);
     }
-    if (p === '/auth/google/callback' && req.method === 'GET') {
+    if (p === '/auth/google/callback' && req.method === 'GET' && !closed(env)) {
       const back = (o) => new Response(null, { status: 302, headers: { Location: 'antares://auth?' + new URLSearchParams(o) } });
       const st = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
       if (!st || !(await env.KV.get('gst:' + st))) return back({ error: 'Session expirée, réessaie.' });
@@ -563,6 +572,18 @@ export default {
       if (user.admin) return json(req, { error: 'Le compte administrateur ne peut pas être supprimé depuis l\'app.' }, 403);
       await deleteAccount(env, me); return json(req, { ok: true });
     }
+    /* « Signaler un problème » : lu par l'administrateur, effacé au bout de 180 jours ou avec le compte. */
+    if (p === '/social/feedback' && req.method === 'POST') {
+      const txt = String(body.txt || '').trim().slice(0, 2000), info = String(body.info || '').trim().slice(0, 200); if (txt.length < 3) return json(req, { error: 'Écris ce qui ne va pas.' }, 400);
+      if (await limited(env, 'fb:' + me, 15, 86400)) return json(req, { error: 'Merci, tu as déjà beaucoup écrit aujourd\'hui. Réessaie demain.' }, 429);
+      const t = Date.now(); await env.KV.put('fb:' + String(9999999999999 - t).padStart(13, '0') + ':' + rnd(6), JSON.stringify({ u: me, name: user.name, t, txt, info }), { expirationTtl: 180 * 86400 });
+      const a = await env.KV.get('meta:admin'); if (a) await notify(env, a, { type: 'feedback', from: me, fromName: user.name, txt: txt.slice(0, 140) }); return json(req, { ok: true });
+    }
+    if (p === '/social/feedbacks') {
+      if (!user.admin) return json(req, { error: 'réservé à l\'administrateur' }, 403);
+      if (req.method === 'POST') { const id = String(body.id || ''); if (!/^fb:\d{13}:[0-9a-f]{12}$/.test(id)) return json(req, { error: 'introuvable' }, 404); await env.KV.delete(id); }
+      const r = await env.KV.list({ prefix: 'fb:', limit: 100 }); return json(req, (await Promise.all(r.keys.map(async k => { const x = await env.KV.get(k.name, 'json'); return x ? { id: k.name, ...x } : null; }))).filter(Boolean));
+    }
     if (p.startsWith('/social/') && (await getPriv(env, me)).banned) return json(req, { error: 'Ton accès au social a été suspendu pour non-respect des règles. Tes séances restent accessibles.' }, 403);
     if (p === '/social/avatar' && req.method === 'POST') {
       if (body.img === null) { await env.KV.delete('av:' + me); return json(req, { ok: true }); }
@@ -577,9 +598,10 @@ export default {
     if (p === '/invite' && req.method === 'POST') {
       if (await limited(env, 'inv:' + me, 20, 3600)) return json(req, { error: 'Trop d\'invitations, réessaie plus tard.' }, 429);
       if (me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);
+      if (closed(env) && !user.admin) return json(req, { error: 'Pour l\'instant, seul l\'administrateur peut inviter.' }, 403);
       const code = rnd(5).replace(/[^a-z0-9]/g, ''), exp = Date.now() + 30 * 86400e3;
       await env.KV.put('inv:' + code, JSON.stringify({ by: me, byName: user.name, uses: 20, exp }), { expirationTtl: 30 * 86400 });
-      return json(req, { code, url: APP_URL + '?invite=' + code, exp });
+      return json(req, { code, url: APP_URL + '?invite=' + code, exp, inviteOnly: closed(env) });
     }
 
 

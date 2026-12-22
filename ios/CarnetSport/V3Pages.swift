@@ -6,7 +6,7 @@ enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
     case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security
     case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal, socBlocked, socReports, premium
-    case scanner, recipes, nutGoal, nutReview, nutTrain, nutPrefs, salle, coachMe, coachWeek(Double)
+    case scanner, recipes, nutGoal, nutReview, nutTrain, nutPrefs, salle, coachMe, coachWeek(Double), feedback, feedbacks
 }
 
 struct V3RouteView: View {
@@ -43,6 +43,8 @@ struct V3RouteView: View {
                 case .calories: V3CaloriesPage()
                 case .coach: V3CoachPage()
                 case .coachMe: V3CoachMePage()
+                case .feedback: V3FeedbackPage()
+                case .feedbacks: V3FeedbackListPage()
                 case .coachWeek(let t): V3CoachWeekPage(t: t)
                 case .generator: V3GeneratorPage()
                 case .security: V3SecurityPage()
@@ -445,8 +447,12 @@ struct V3SettingsPage: View {
             }.buttonStyle(V3PressStyle())
             NavigationLink(value: V3Route.premium) {
                 V3Row(leading: V3StarShape().fill(V3Gold.ink).frame(width: 20, height: 20).frame(width: 32, height: 32).background(V3Gold.fill, in: RoundedRectangle(cornerRadius: 9)),
-                      title: "Premium", subtitle: pro.active ? "Actif" : "Coach, alimentation avancée et thèmes exclusifs")
+                      title: AppMode.proches ? "Tout est inclus" : "Premium", subtitle: AppMode.proches ? "Tu fais partie des premiers" : pro.active ? "Actif" : "Coach, alimentation avancée et thèmes exclusifs")
             }.buttonStyle(V3PressStyle()).v3Card()
+            V3Group {
+                NavigationLink(value: V3Route.feedback) { V3Row(leading: Image(systemName: "exclamationmark.bubble").font(.system(size: 19)).foregroundStyle(V3C.accentSoft).frame(width: 32), title: "Signaler un problème", subtitle: "Un bug, une idée, une remarque") }.buttonStyle(V3PressStyle())
+                if d.user.admin == true { V3Divider(inset: 62); NavigationLink(value: V3Route.feedbacks) { V3Row(leading: Image(systemName: "tray.full").font(.system(size: 18)).foregroundStyle(V3C.accentSoft).frame(width: 32), title: "Messages reçus", subtitle: "Toi seul les vois") }.buttonStyle(V3PressStyle()) }
+            }
             V3Header("Profil sportif")
             V3Group {
                 sportsRow; V3Divider(inset: 58)

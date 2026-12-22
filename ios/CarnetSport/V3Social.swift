@@ -868,11 +868,11 @@ struct SFriendsPage: View {
                         V3Row(leading: Image(systemName: "mappin.circle.fill").font(.system(size: 26)).foregroundStyle(V3C.accent), title: "Indique ta salle", subtitle: "Pour retrouver les gens qui s'entraînent au même endroit")
                     }.buttonStyle(V3PressStyle()).v3Card()
                 }
-                V3Group {
+                if !AppMode.proches || store.data?.user.admin == true { V3Group {
                     Button { inviteLink() } label: {
-                        V3Row(leading: Image(systemName: "square.and.arrow.up.circle.fill").font(.system(size: 28)).foregroundStyle(V3C.accent), title: "Inviter un ami sur Antares", subtitle: "Un lien valable une fois")
+                        V3Row(leading: Image(systemName: "square.and.arrow.up.circle.fill").font(.system(size: 28)).foregroundStyle(V3C.accent), title: AppMode.proches ? "Inviter un proche" : "Inviter un ami sur Antares", subtitle: AppMode.proches ? "Un code pour créer un compte" : "Un lien d'invitation")
                     }.buttonStyle(V3PressStyle())
-                }
+                } }
             }
         }
         .task(id: q) {
@@ -1211,7 +1211,7 @@ struct SNotifsPage: View {
                     V3Group {
                         ForEach(Array(s.notifs.enumerated()), id: \.offset) { i, n in
                             if i > 0 { V3Divider(inset: 64) }
-                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : n.type == "dish" ? V3Route.recipes : n.type == "removed" ? V3Route.legal : V3Route.person(n.from ?? "")) {
+                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : n.type == "dish" ? V3Route.recipes : n.type == "removed" ? V3Route.legal : n.type == "feedback" ? V3Route.feedbacks : V3Route.person(n.from ?? "")) {
                                 HStack(alignment: .top, spacing: 12) {
                                     SAvatar(name: n.fromName ?? n.from ?? "?", size: 36, u: n.from)
                                     VStack(alignment: .leading, spacing: 2) {
@@ -1265,6 +1265,7 @@ struct SNotifsPage: View {
         case "follow": s = "**\(who)** s'est abonné à toi"
         case "dish": s = "**\(who)** aime ton plat \(n.actName ?? "")"
         case "removed": s = "Une publication a été retirée (\(n.actName ?? "")). Motif : \(n.txt ?? ""). Tu peux contester : voir les conditions."
+        case "feedback": s = "**\(who)** signale un problème : \(n.txt ?? "")"
         case "report": s = "**\(who)** a envoyé un signalement : \(n.txt ?? "")"
         default: s = "**\(who)**"
         }

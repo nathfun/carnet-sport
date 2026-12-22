@@ -23,11 +23,12 @@ import StoreKit
     private var admin: Bool { V3Store.shared.data?.user.admin == true }
     /// Réservé à l'administrateur : voir l'app comme quelqu'un sans abonnement. Ne peut que retirer l'accès, jamais l'ouvrir.
     @Published var asFree = UserDefaults.standard.bool(forKey: "adminAsFree") { didSet { UserDefaults.standard.set(asFree, forKey: "adminAsFree") } }
-    private var hidden: Bool { asFree && admin }
+    private var hidden: Bool { asFree && admin && !AppMode.proches }
     /// L'administrateur garde l'accès pour tester.
-    var unlocked: Bool { !hidden && (active || admin) }
+    var unlocked: Bool { !hidden && (active || admin || AppMode.proches) }
 
     func start() {
+        guard !AppMode.proches else { active = true; loading = false; return } // tout est inclus : aucun achat, rien à demander à l'App Store
         guard listener == nil else { return }
         listener = Task { @MainActor [weak self] in
             for await r in StoreKit.Transaction.updates {
@@ -47,6 +48,7 @@ import StoreKit
         loading = false
     }
     func refresh() async {
+        guard !AppMode.proches else { active = true; return }
         var found: StoreKit.Transaction?, jws = ""
         for await r in StoreKit.Transaction.currentEntitlements {
             if case .verified(let t) = r, [Self.monthlyID, Self.yearlyID].contains(t.productID), t.revocationDate == nil { found = t; jws = r.jwsRepresentation }
@@ -140,7 +142,7 @@ struct V3ProStar: View {
 /// « Cette étoile signale ce qui est inclus dans Premium. »
 struct V3ProStarLegend: View {
     var body: some View {
-        HStack(spacing: 8) { V3ProStar(size: 16).accessibilityHidden(true); Text("Cette étoile signale tout ce que Premium débloque dans l'app.").font(.footnote).foregroundStyle(.secondary) }
+        HStack(spacing: 8) { V3ProStar(size: 16).accessibilityHidden(true); Text(AppMode.proches ? "Cette étoile signale ce qui fera partie de l'abonnement plus tard. Pour toi, tout est inclus." : "Cette étoile signale tout ce que Premium débloque dans l'app.").font(.footnote).foregroundStyle(.secondary) }
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -279,8 +281,15 @@ struct V3PremiumPage: View {
     private var product: Product? { pro.plan == Premium.yearlyID ? pro.yearly : pro.monthly }
     private var day: String { guard let d = pro.until else { return "" }; let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "d MMMM yyyy"; return f.string(from: d) }
     var body: some View {
-        V3Page(title: "Premium") {
-            if pro.active {
+        V3Page(title: AppMode.proches ? "Tout est inclus" : "Premium") {
+            if AppMode.proches {
+                VStack(alignment: .leading, spacing: 10) {
+                    V3ProStar(size: 34)
+                    Text("Merci d'être parmi les premiers").font(.title2.weight(.bold))
+                    Text("Tu as toute l'app, sans rien payer : le coach, l'alimentation avancée et les thèmes. En échange, dis-moi ce qui te plaît et ce qui coince.").foregroundStyle(.secondary)
+                    NavigationLink(value: V3Route.feedback) { Text("Donner mon avis") }.buttonStyle(V3PrimaryStyle(height: 50)).padding(.top, 6)
+                }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+            } else if pro.active {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(pro.plan == Premium.yearlyID ? "Premium annuel" : "Premium mensuel").font(.subheadline.weight(.bold))
                     if let p = product { Text("\(p.displayPrice) par \(pro.plan == Premium.yearlyID ? "an" : "mois")").v3Rounded(28, .heavy).padding(.top, 8) }
@@ -304,8 +313,8 @@ struct V3PremiumPage: View {
                 if !pro.error.isEmpty { Text(pro.error).font(.footnote).foregroundStyle(.secondary) }
             }
             V3ProStarLegend().padding(.horizontal, 16)
-            if pro.unlocked { Button { CoachUI.shared.intro = true } label: { V3Row(leading: V3ProStar(size: 22).frame(width: 26), title: "Revoir la présentation", subtitle: "Tout ce que Premium débloque").v3Card(22) }.buttonStyle(V3PressStyle()) }
-            if store.data?.user.admin == true {
+            if pro.unlocked { Button { CoachUI.shared.intro = true } label: { V3Row(leading: V3ProStar(size: 22).frame(width: 26), title: "Revoir la présentation", subtitle: AppMode.proches ? "Le coach, l'alimentation et le reste" : "Tout ce que Premium débloque").v3Card(22) }.buttonStyle(V3PressStyle()) }
+            if store.data?.user.admin == true && !AppMode.proches {
                 V3Header("Test (toi seul le vois)")
                 Toggle(isOn: Binding(get: { pro.asFree }, set: { pro.asFree = $0; Task { await pro.refresh() } })) {
                     VStack(alignment: .leading, spacing: 2) { Text("Voir l'app sans Premium").font(.system(size: 16, weight: .semibold)); Text("Comme quelqu'un qui n'est pas ou plus abonné. Un thème exclusif repasse à l'orange.").font(.footnote).foregroundStyle(.secondary) }

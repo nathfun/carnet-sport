@@ -4,3 +4,4 @@ ios/**/*.entitlements
 ios/build/
 xcuserdata/
 .DS_Store
+ios/ProchesPlists/
