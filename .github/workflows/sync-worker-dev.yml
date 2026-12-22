@@ -73,7 +73,7 @@ jobs:
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
           B="https://carnet-sport-sync-dev.$SUB.workers.dev"
           ME=$(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/me")
-          echo "ADMIN_TEST pseudo=$(echo "$ME" | jq -r .u) admin=$(echo "$ME" | jq -r .admin) email=$(echo "$ME" | jq -r 'if (.email // "") == "" then "non" else "oui" end)"
+          echo "ADMIN_TEST pseudo=$(echo "$ME" | jq -r .u) admin=$(echo "$ME" | jq -r .admin) email=$(echo "$ME" | jq -r 'if (.email // "") == "" then "non" else "oui" end')"
           if [ -n "$NP" ]; then
             export U=$(echo "$ME" | jq -r .u)
             jq -n '{u: env.U, pass: env.NP}' | curl -s -m 20 -o /dev/null -w 'ADMIN_TEST nouveau mot de passe : HTTP %{http_code}\n' -X POST -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/reset"
