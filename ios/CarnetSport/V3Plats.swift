@@ -307,7 +307,7 @@ struct PlatEditor: View {
         // plat repris d'un autre appareil sans lien vers mes aliments : on garde ses valeurs
         let known = c.kcal > 0
         var v: [Double] = [c.kcal, c.p, c.g, c.l, c.w]
-        if !known, let o = plat { v = [o.kcal, o.p ?? 0, o.g ?? 0, o.l ?? 0, o.w ?? 0] }
+        if !known, let o = plat { v = [o.kcal ?? 0, o.p ?? 0, o.g ?? 0, o.l ?? 0, o.w ?? 0] }
         let its: [[String: Any]] = items.filter { $0.g > 0 }.map { x -> [String: Any] in ["id": x.id ?? "", "n": x.n, "g": x.g] }
         var b: [String: Any] = ["n": n, "ph": ph, "min": min, "por": por, "when": Array(when), "vis": vis, "steps": st, "mine": true, "u": me, "items": its]
         for (k, x) in zip(["kcal", "p", "g", "l", "w"], v) { b[k] = x }
