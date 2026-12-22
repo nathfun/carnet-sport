@@ -39,13 +39,13 @@ struct NutOK: Decodable { var ok: Bool? }
     private var waiting: [String: CheckedContinuation<Data, Error>] = [:]
     struct Err: LocalizedError { let msg: String; var errorDescription: String? { msg } }
 
-    func call<T: Decodable>(_ type: T.Type, _ fn: String, _ a: [String: Any] = [:]) async throws -> T {
+    func call<T: Decodable>(_ type: T.Type, _ fn: String, _ a: [String: Any] = [:], wait: Double = 10) async throws -> T {
         let rid = UUID().uuidString
         let data: Data = try await withCheckedThrowingContinuation { (c: CheckedContinuation<Data, Error>) in
             waiting[rid] = c
             PhoneUI.shared.command("nut", "", extra: ["rid": rid, "fn": fn, "a": a])
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
                 if let w = self.waiting.removeValue(forKey: rid) { w.resume(throwing: Err(msg: "L'app n'a pas répondu. Réessaie.")) }
             }
         }

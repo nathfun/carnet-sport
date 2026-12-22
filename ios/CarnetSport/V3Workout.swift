@@ -18,6 +18,8 @@ struct V3Workout: View {
     @State private var fiche = false
     @State private var help = false
     @ObservedObject private var pro = Premium.shared
+    @ObservedObject private var ai = CoachAI.shared
+    @State private var chat = false
     private var tip: CoachTip? { pro.unlocked ? w.coach : nil }
 
     private var current: Int? { w.sets.firstIndex { !$0.ok } }
@@ -60,6 +62,10 @@ struct V3Workout: View {
                     lastTime
                     sets
                     if let t = tip { CoachTipCard(tip: t).transition(.opacity.combined(with: .move(edge: .bottom))) }
+                    if pro.unlocked && ai.open {
+                        Button { chat = true } label: { HStack(spacing: 8) { Image(systemName: "bubble.left.and.text.bubble.right"); Text("Demander au coach"); V3ProStar(size: 13) }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+                            .buttonStyle(.plain).padding(.horizontal, 4)
+                    }
                     Button { noteText = w.note; note = true } label: {
                         Label(w.note.isEmpty ? "Ajouter une note" : w.note, systemImage: "note.text").font(.subheadline)
                             .foregroundStyle(.secondary).lineLimit(2)
@@ -85,6 +91,8 @@ struct V3Workout: View {
         .sheet(isPresented: $fiche) { V3Fiche(w: w, saveGuide: { act("guide", value: $0) }, full: { fiche = false; full() }).presentationDetents([.large]).presentationDragIndicator(.visible) }
         .sheet(isPresented: $plan) { V3Plan(w: w, go: { i in plan = false; ui.command("goex", String(i)) }, full: { plan = false; full() },
                    act: { act($0) }, tech: { ui.command("tech2", $0) }, addEx: { ui.command("addex2", $0) }) .presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $chat) { V3CoachChat(on: "workout") }
+        .task { if pro.unlocked { await ai.load() } }
         .sheet(isPresented: $note) {
             NavigationStack {
                 TextEditor(text: $noteText).padding().scrollContentBackground(.hidden)

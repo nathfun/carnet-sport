@@ -15,6 +15,7 @@ struct CoachHome: Decodable {
     var brief: CoachBrief?; var last: Last?; var week: Week?
 }
 struct CoachDay: Decodable {
+    var ia: Bool?; var follow: String?
     struct Point: Decodable, Hashable { let k, id, t, s: String }
     struct Compare: Decodable { let n, kg, pkg: String; let at: Double; let now, old: [Double] }
     struct Next: Decodable, Hashable { let n, s, v, k: String }
@@ -29,12 +30,13 @@ struct CoachFollow: Decodable {
     var graph: Graph?; let adv: [Advice]; let hist: [Entry]
 }
 struct CoachWeek: Decodable {
+    var ia: Bool?
     struct Muscle: Decodable, Hashable { let n: String; let v, o: Int }
     struct Prop: Decodable, Hashable { let k, sid: String; let d: Double; let t, s: String; let on: Bool }
     let at, to: Double; let title: String; let over: Bool; let sessions, goal: Int; let run, bike: Double; let prot: Int
     let mus: [Muscle]; let text: String; let props: [Prop]
 }
-struct CoachMe: Decodable { let tone: String; let before, during, after, sunday: Bool; let sens, obj, salle: String }
+struct CoachMe: Decodable { let tone: String; let before, during, after, sunday: Bool; let sens, pref, obj, salle: String }
 struct CoachEnd: Decodable {
     struct Meal: Decodable { let i: Int; let n, items: String; let kcal, p: Double }
     let id, name: String; let min, sets, vol, diff: Int; let prs: [String]; let flame: Int; let week: Bool
@@ -145,7 +147,12 @@ struct CoachHomeRows: View {
     let c: CoachHome
     let push: (V3Route) -> Void
     let detail: (String) -> Void
+    @ObservedObject private var ai = CoachAI.shared
+    @State private var chat = false
     var body: some View {
+        group.task { await ai.load() }.sheet(isPresented: $chat) { V3CoachChat(on: "") }
+    }
+    var group: some View {
         V3Group {
             if let w = c.week {
                 row("calendar.badge.checkmark", "Bilan de la semaine", w.t) { push(.coachWeek(w.at)) }
@@ -155,6 +162,7 @@ struct CoachHomeRows: View {
                 row("text.magnifyingglass", l.t, "\(l.name) · \(CoachC.day(l.at, "EEEE d MMMM"))") { detail(l.id) }
                 V3Divider(inset: 58)
             }
+            if ai.open { row("bubble.left.and.text.bubble.right", "Une question ?", "Il connaît tes séances et ton programme") { chat = true }; V3Divider(inset: 58) }
             row("chart.line.uptrend.xyaxis", "Mon suivi", "Tes analyses, tes bilans et ses conseils") { push(.coach) }
         }
     }
@@ -189,10 +197,16 @@ struct CoachDayBody: View {
     let id: String
     /// Change quand la personne dit comment s'est passée la séance.
     var stamp = ""
+    /// Écran de fin : on laisse le temps de dire comment ça s'est passé avant d'écrire.
+    var patient = false
     @ObservedObject private var nut = Nut.shared
+    @ObservedObject private var ai = CoachAI.shared
     @State private var d: CoachDay?
     @State private var busy = false
     @State private var error = ""
+    @State private var writing = false
+    @State private var chat = false
+    @State private var consent = false
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let d {
@@ -213,11 +227,48 @@ struct CoachDayBody: View {
                         }
                     }.padding(.horizontal, 18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
                 }
+                if let f = d.follow, !f.isEmpty {
+                    HStack(alignment: .top, spacing: 12) { Image(systemName: "checklist").foregroundStyle(V3C.accentSoft); Text(f).font(.subheadline); Spacer(minLength: 0) }
+                        .fixedSize(horizontal: false, vertical: true).padding(16).v3Card(22)
+                }
+                if writing { HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Ton coach écrit son analyse…").font(.footnote).foregroundStyle(.secondary) }.padding(.horizontal, 4) }
                 if !d.next.isEmpty { next(d) }
-                Text("Calculé sur ton iPhone à partir de tes séries. Ces conseils ne remplacent pas un médecin.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+                if ai.open { ask(d) }
+                Text(d.ia == true ? "Les chiffres sont calculés par l'app. Le texte est écrit par une IA et ne remplace pas un médecin." : "Calculé sur ton iPhone à partir de tes séries. Ces conseils ne remplacent pas un médecin.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
             }
         }
-        .task(id: "\(id)-\(stamp)-\(nut.rev)") { if let v = await nut.get(CoachDay.self, "coachday", ["id": id]) { withAnimation(.easeOut(duration: 0.2)) { d = v } } }
+        .task(id: "\(id)-\(stamp)-\(nut.rev)") { await reload() }
+        .task(id: "\(id)-\(patient)-\(ai.st?.ok == true)") {
+            await ai.load()
+            if patient { try? await Task.sleep(nanoseconds: 12_000_000_000) } else { try? await Task.sleep(nanoseconds: 500_000_000) }
+            if !Task.isCancelled { await write(false) }
+        }
+        .sheet(isPresented: $chat) { V3CoachChat(on: "day:" + id) }
+        .sheet(isPresented: $consent) { V3CoachConsent() }
+    }
+    func reload() async { if let v = await nut.get(CoachDay.self, "coachday", ["id": id]) { withAnimation(.easeOut(duration: 0.2)) { d = v } } }
+    /// L'analyse calculée est déjà à l'écran : si l'IA ne répond pas, il ne manque rien.
+    func write(_ asked: Bool) async {
+        guard ai.st?.ok == true, !writing, let v = d, v.ia != true, asked || Date().timeIntervalSince1970 * 1000 - v.at < 2.2 * 86_400_000 else { return }
+        withAnimation { writing = true }; error = ""
+        // Tâche à part : quitter l'écran ne fait pas perdre une analyse déjà payée.
+        await Task { @MainActor in
+            do { _ = try await nut.call(CoachDone.self, "coachiaday", ["id": id, "ask": asked], wait: 50) } catch { if asked { self.error = error.localizedDescription } }
+        }.value
+        await reload(); withAnimation { writing = false }
+    }
+    func ask(_ d: CoachDay) -> some View {
+        VStack(spacing: 10) {
+            if ai.st?.ok != true {
+                Button { consent = true } label: { V3Row(leading: Image(systemName: "text.bubble").font(.system(size: 19)).foregroundStyle(V3C.accentSoft).frame(width: 30), title: "Une analyse écrite pour toi", subtitle: "Ton coach peut aller plus loin, avec ton accord", pro: true).v3Card(22) }.buttonStyle(V3PressStyle())
+            } else {
+                if d.ia != true && !writing { Button { Task { await write(true) } } label: { Label("Demander son avis au coach", systemImage: "text.bubble") }.buttonStyle(CoachSoftButton()) }
+                Button { chat = true } label: {
+                    HStack { Text("Une question sur cette séance ?").foregroundStyle(.secondary); Spacer(); Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(V3C.accent, in: Circle()) }
+                        .padding(.leading, 18).padding(.trailing, 8).frame(height: 50).background(V3C.fill, in: Capsule())
+                }.buttonStyle(V3PressStyle())
+            }
+        }
     }
     func next(_ d: CoachDay) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -294,7 +345,7 @@ struct V3EndSheet: View {
                     note("flame.fill", d.flame > 0 ? "\(d.flame) semaine\(d.flame > 1 ? "s" : "") de suite" : "Ta flamme se prépare", d.week ? "Cette semaine est validée." : "Continue cette semaine pour la garder.")
                     if !d.badges.isEmpty { note("medal.fill", d.badges.count > 1 ? "\(d.badges.count) badges débloqués" : "Badge débloqué", d.badges.joined(separator: ", ")) }
                     feeling(d)
-                    if pro.unlocked { if me?.after != false && d.sets > 0 { CoachDayBody(id: id, stamp: feel) } }
+                    if pro.unlocked { if me?.after != false && d.sets > 0 { CoachDayBody(id: id, stamp: feel, patient: feel.isEmpty) } }
                     else { teaser }
                     if let m = d.meal { meal(m) }
                     if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
@@ -377,6 +428,8 @@ struct V3CoachPage: View {
     @ObservedObject private var pro = Premium.shared
     @State private var d: CoachFollow?
     @State private var seg = 0
+    @ObservedObject private var ai = CoachAI.shared
+    @State private var chat = false
     @State private var detail: IDBox?
     @State private var buy = false
     private var list: [CoachFollow.Entry] {
@@ -391,6 +444,9 @@ struct V3CoachPage: View {
         V3Page(title: "Mon suivi") {
             if !pro.unlocked { locked }
             else if let d {
+                if ai.open {
+                    Button { chat = true } label: { V3Row(leading: CoachMark(), title: "Parler à ton coach", subtitle: "Une douleur, un doute, un changement de programme", pro: true).padding(.vertical, 4).v3Card(22) }.buttonStyle(V3PressStyle())
+                }
                 if let g = d.graph { graph(g) }
                 if !d.adv.isEmpty {
                     V3Header("Ses conseils")
@@ -410,7 +466,8 @@ struct V3CoachPage: View {
             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
         }
         .toolbar { if pro.unlocked { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: V3Route.coachMe) { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Régler mon coach") } } }
-        .task(id: "\(nut.rev)-\(pro.unlocked)") { if pro.unlocked, let v = await nut.get(CoachFollow.self, "coachfollow") { d = v } }
+        .task(id: "\(nut.rev)-\(pro.unlocked)") { if pro.unlocked, let v = await nut.get(CoachFollow.self, "coachfollow") { d = v }; if pro.unlocked { await ai.load() } }
+        .sheet(isPresented: $chat) { V3CoachChat(on: "") }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
         .sheet(isPresented: $buy) { V3Paywall() }
     }
@@ -467,6 +524,8 @@ struct V3CoachWeekPage: View {
     @ObservedObject private var nut = Nut.shared
     @State private var d: CoachWeek?
     @State private var on: Set<Int> = []
+    @ObservedObject private var ai = CoachAI.shared
+    @State private var writing = false
     @State private var done = false
     @State private var error = ""
     var body: some View {
@@ -484,12 +543,21 @@ struct V3CoachWeekPage: View {
                 }
                 if !d.mus.isEmpty { muscles(d) }
                 if !d.text.isEmpty { Text(d.text).font(.system(size: 16)).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
+                if writing { HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Ton coach écrit son bilan…").font(.footnote).foregroundStyle(.secondary) } }
                 if done { Label("C'est dans ton programme", systemImage: "checkmark").font(.headline).foregroundStyle(V3C.green).padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card(22) }
                 else if !d.props.isEmpty { props(d) }
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
+                if d.ia == true { Text("Les chiffres sont calculés par l'app. Le texte est écrit par une IA et ne remplace pas un médecin.").font(.caption).foregroundStyle(.secondary) }
             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
         }
-        .task { if let v = await nut.get(CoachWeek.self, "coachweek", ["t": t + 3_600_000]) { d = v; on = Set(v.props.indices.filter { v.props[$0].on }) } else { error = "Le bilan n'a pas pu être calculé. Reviens sur cette page dans un instant." } }
+        .task { if let v = await nut.get(CoachWeek.self, "coachweek", ["t": t + 3_600_000]) { d = v; on = Set(v.props.indices.filter { v.props[$0].on }); await write(v) } else { error = "Le bilan n'a pas pu être calculé. Reviens sur cette page dans un instant." } }
+    }
+    func write(_ v: CoachWeek) async {
+        await ai.load(); guard v.ia != true, v.over, ai.st?.ok == true else { return }
+        withAnimation { writing = true }
+        await Task { @MainActor in _ = try? await nut.call(CoachDone.self, "coachiaweek", ["t": t + 3_600_000], wait: 60) }.value
+        if let n = await nut.get(CoachWeek.self, "coachweek", ["t": t + 3_600_000]) { withAnimation { d = n } }
+        withAnimation { writing = false }
     }
     func tile(_ v: String, _ u: String, _ l: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -547,6 +615,9 @@ struct V3CoachMePage: View {
     @State private var edit: String?
     @State private var text = ""
     @State private var clear = false
+    @State private var consent = false
+    @ObservedObject private var ai = CoachAI.shared
+    @ObservedObject private var store = V3Store.shared
     private let tones = ["direct", "doux", "tech"]
     var body: some View {
         V3Page(title: "Mon coach") {
@@ -558,6 +629,8 @@ struct V3CoachMePage: View {
                     NavigationLink(value: V3Route.salle) { V3Row(leading: icon("mappin.and.ellipse"), title: "Ma salle", subtitle: d.salle.isEmpty ? "À choisir" : d.salle) }.buttonStyle(V3PressStyle())
                     V3Divider(inset: 58)
                     info("bandage", "Point sensible", d.sens.isEmpty ? "Aucun" : d.sens) { text = d.sens; edit = "sens" }
+                    V3Divider(inset: 58)
+                    info("hand.thumbsup", "Tu préfères", d.pref.isEmpty ? "Rien de noté" : d.pref) { text = d.pref; edit = "pref" }
                 }
                 V3Header("Sa façon de parler")
                 V3Segment(options: ["Direct", "Encourageant", "Technique"], selected: Binding(get: { tone }, set: { i in tone = i; set(["tone": tones[i]]) }))
@@ -568,23 +641,33 @@ struct V3CoachMePage: View {
                     toggle("Après la séance", "Une analyse", "after", d.after); V3Divider(inset: 18)
                     toggle("Le dimanche", "Le bilan de la semaine", "sunday", d.sunday)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Tout est calculé sur ton iPhone", systemImage: "lock.fill").font(.subheadline.weight(.semibold))
-                    Text("Aucune donnée n'est envoyée à une intelligence artificielle.").font(.footnote).foregroundStyle(.secondary)
-                }.fixedSize(horizontal: false, vertical: true).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
-                Button(role: .destructive) { clear = true } label: { Text("Effacer les réglages du coach").foregroundStyle(.red).padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).v3Card(22) }.buttonStyle(V3PressStyle())
+                if ai.open {
+                    V3Header("Intelligence artificielle")
+                    V3Group {
+                        Button { consent = true } label: { V3Row(leading: icon("lock.shield"), title: "Données envoyées à l'IA", subtitle: ai.st?.ok == true ? "Tu as donné ton accord. Tu peux l'arrêter ici." : "Rien n'est envoyé sans ton accord") }.buttonStyle(V3PressStyle())
+                        if let s = ai.st, s.ok { V3Divider(inset: 58); V3Row(leading: icon("gauge.with.dots.needle.33percent"), title: s.tier == 0 ? "Coach complet" : s.tier == 1 ? "Réponses plus courtes" : "Coach allégé", subtitle: s.usage, chevron: false) }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Tout est calculé sur ton iPhone", systemImage: "lock.fill").font(.subheadline.weight(.semibold))
+                        Text("Aucune donnée n'est envoyée à une intelligence artificielle.").font(.footnote).foregroundStyle(.secondary)
+                    }.fixedSize(horizontal: false, vertical: true).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
+                }
+                if store.data?.user.admin == true { CoachAdminSection() }
+                Button(role: .destructive) { clear = true } label: { Text("Effacer ses souvenirs et ses analyses").foregroundStyle(.red).padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).v3Card(22) }.buttonStyle(V3PressStyle())
             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
         }
-        .task(id: nut.rev) { if let v = await nut.get(CoachMe.self, "coachme") { show(v) } }
-        .alert(edit == "obj" ? "Ton objectif" : "Ton point sensible", isPresented: Binding(get: { edit != nil }, set: { if !$0 { edit = nil } })) {
-            TextField(edit == "obj" ? "Prendre du muscle" : "Épaule droite", text: $text)
+        .task(id: nut.rev) { if let v = await nut.get(CoachMe.self, "coachme") { show(v) }; await ai.load(true) }
+        .sheet(isPresented: $consent) { V3CoachConsent() }
+        .alert(edit == "obj" ? "Ton objectif" : edit == "pref" ? "Ce que tu préfères" : "Ton point sensible", isPresented: Binding(get: { edit != nil }, set: { if !$0 { edit = nil } })) {
+            TextField(edit == "obj" ? "Prendre du muscle" : edit == "pref" ? "Des séances de moins d'une heure" : "Épaule droite", text: $text)
             Button("Annuler", role: .cancel) {}
             Button("Enregistrer") { if let e = edit { set([e: text]) } }
-        } message: { Text(edit == "obj" ? "En une phrase, avec tes mots." : "Il te le rappelle avant la séance. En cas de douleur, vois un médecin ou un kiné.") }
-        .confirmationDialog("Effacer les réglages du coach ?", isPresented: $clear, titleVisibility: .visible) {
-            Button("Effacer", role: .destructive) { run("coachclear", [:]) }
+        } message: { Text(edit == "obj" ? "En une phrase, avec tes mots." : edit == "pref" ? "Ton coach en tient compte dans la discussion." : "Il te le rappelle avant la séance. En cas de douleur, vois un médecin ou un kiné.") }
+        .confirmationDialog("Effacer ses souvenirs et ses analyses ?", isPresented: $clear, titleVisibility: .visible) {
+            Button("Effacer", role: .destructive) { Task { _ = await nut.get(CoachLog.self, "coachiaclear"); run("coachclear", [:]) } }
             Button("Annuler", role: .cancel) {}
-        } message: { Text("Ton point sensible, son ton et les charges appliquées seront effacés. Tes séances et ton objectif restent.") }
+        } message: { Text("La discussion, les textes de l'IA, ton point sensible, tes préférences et les charges appliquées seront effacés. Tes séances et ton objectif restent.") }
     }
     func icon(_ s: String) -> some View { Image(systemName: s).font(.system(size: 19, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 30) }
     func info(_ i: String, _ t: String, _ s: String, _ go: @escaping () -> Void) -> some View { Button(action: go) { V3Row(leading: icon(i), title: t, subtitle: s) }.buttonStyle(V3PressStyle()) }

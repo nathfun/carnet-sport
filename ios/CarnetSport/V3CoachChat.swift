@@ -1,0 +1,271 @@
+import SwiftUI
+
+// MARK: - Coach : discussion, accord et réglages de l'IA (moteur : coachia.js, serveur : worker/coach.js)
+
+struct CoachSt: Decodable, Equatable {
+    let ready, allowed, ok, health, food: Bool; let tier, left: Int; let resets: Double
+    var usage: String {
+        let d = CoachC.day(resets, "d MMMM")
+        switch tier {
+        case 0: return "Ton mois repart le \(d)"
+        case 1: return "Tu l'utilises beaucoup. Il reprend en entier le \(d)."
+        default: return "Il reprend en entier le \(d). D'ici là : \(left > 0 ? "encore \(left) message\(left > 1 ? "s" : "") aujourd'hui" : "de nouveaux messages demain")."
+        }
+    }
+}
+struct CoachDone: Decodable { let ia: Bool }
+struct CoachLog: Decodable {
+    struct Act: Decodable, Hashable { let t, s, r: String }
+    struct Msg: Decodable, Identifiable, Hashable { let i: Int; let me: Bool; let t: String; let at: Double; let done: Bool; let acts: [Act]; var id: String { "\(Int(at))-\(me)" } }
+    let list: [Msg]; let st: CoachSt
+}
+
+@MainActor final class CoachAI: ObservableObject {
+    static let shared = CoachAI()
+    @Published var st: CoachSt?
+    private var at = Date.distantPast
+    /// L'IA est branchée et ouverte à ce compte. Sinon l'app n'en parle pas du tout.
+    var open: Bool { st?.ready == true && st?.allowed == true }
+    func load(_ force: Bool = false) async {
+        guard force || st == nil || Date().timeIntervalSince(at) > 600 else { return }
+        at = Date()
+        if let v = try? await Nut.shared.call(CoachSt.self, "coachiastatus", wait: 20) { st = v } else { at = .distantPast }
+    }
+    func consent(_ on: Bool, health: Bool, food: Bool) async throws { st = try await Nut.shared.call(CoachSt.self, "coachiaok", ["on": on, "health": health, "food": food], wait: 25) }
+}
+
+struct V3CoachChat: View {
+    /// D'où vient la question : « day:id », « workout » ou rien.
+    let on: String
+    @ObservedObject private var ai = CoachAI.shared
+    @ObservedObject private var nut = Nut.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var list: [CoachLog.Msg] = []
+    @State private var text = ""
+    @State private var sending = ""
+    @State private var error = ""
+    @State private var applying: Int?
+    @State private var clear = false
+    @State private var loaded = false
+    @FocusState private var focus: Bool
+    private var ideas: [String] {
+        if on == "workout" { return ["Je suis fatigué, j'adapte quoi ?", "Cet exercice me gêne", "Il me reste 20 minutes"] }
+        if on.hasPrefix("day:") { return ["Pourquoi j'ai baissé à la fin ?", "Je change quoi la prochaine fois ?", "C'était une bonne séance ?"] }
+        return ["Pourquoi je stagne ?", "Que penses-tu de mon programme ?", "J'ai mal quelque part"]
+    }
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let s = ai.st, !s.ok { V3CoachConsentBody(manage: false) { } }
+                else { chat }
+            }
+            .background(V3Background())
+            .navigationTitle("Coach").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
+                if !list.isEmpty { ToolbarItem(placement: .primaryAction) { Menu { Button(role: .destructive) { clear = true } label: { Label("Effacer la discussion et les textes", systemImage: "trash") } } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Plus d'options") } }
+            }
+        }
+        .preferredColorScheme(V3C.scheme).tint(V3C.accent).presentationDragIndicator(.visible)
+        .task {
+            if let v = await nut.get(CoachLog.self, "coachialog") { list = v.list }
+            loaded = true; await ai.load(true)
+            if ai.st == nil { error = "Pas de connexion avec ton coach. Tes messages déjà reçus restent là." }
+        }
+        .confirmationDialog("Tout effacer ?", isPresented: $clear, titleVisibility: .visible) {
+            Button("Effacer", role: .destructive) { Task { if let v = await nut.get(CoachLog.self, "coachiaclear") { withAnimation { list = v.list }; nut.rev += 1 } } }
+            Button("Annuler", role: .cancel) {}
+        } message: { Text("La discussion, les analyses et les bilans écrits par l'IA seront effacés de ton compte. Les analyses calculées restent.") }
+    }
+
+    var chat: some View {
+        ScrollViewReader { sc in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if list.isEmpty && sending.isEmpty && loaded { hello }
+                    ForEach(Array(list.enumerated()), id: \.element.id) { k, m in
+                        if k == 0 || m.at - list[k - 1].at > 6 * 3_600_000 { Text(CoachC.day(m.at, "EEEE d MMMM, HH:mm")).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 8) }
+                        bubble(m.t, me: m.me)
+                        if !m.acts.isEmpty { acts(m) }
+                    }
+                    if !sending.isEmpty { bubble(sending, me: true); CoachDots() }
+                    if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(CoachC.watch).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true) }
+                    Color.clear.frame(height: 1).id("fin")
+                }.padding(.horizontal, 16).padding(.vertical, 14)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: list.count) { _, _ in withAnimation { sc.scrollTo("fin", anchor: .bottom) } }
+            .onChange(of: sending) { _, _ in withAnimation { sc.scrollTo("fin", anchor: .bottom) } }
+            .onChange(of: loaded) { _, _ in sc.scrollTo("fin", anchor: .bottom) }
+        }
+        .safeAreaInset(edge: .bottom) { bar }
+    }
+    var hello: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CoachMark(size: 44)
+            Text(on == "workout" ? "On adapte ta séance ?" : on.isEmpty ? "Je t'écoute" : "On parle de cette séance ?").font(.title2.weight(.bold))
+            Text("Je connais tes séances, tes charges et ton programme. Quand je propose un changement, c'est toi qui décides.").foregroundStyle(.secondary)
+        }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
+    }
+    func bubble(_ t: String, me: Bool) -> some View {
+        HStack(spacing: 0) {
+            if me { Spacer(minLength: 48) }
+            Text(t).font(.system(size: 16)).foregroundStyle(me ? .white : V3C.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 15).padding(.vertical, 11)
+                .background(me ? V3C.accent : V3C.fill, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: me ? 20 : 6, bottomTrailingRadius: me ? 6 : 20, topTrailingRadius: 20, style: .continuous))
+                .accessibilityLabel((me ? "Toi : " : "Coach : ") + t)
+            if !me { Spacer(minLength: 34) }
+        }
+    }
+    func acts(_ m: CoachLog.Msg) -> some View {
+        V3Group {
+            ForEach(Array(m.acts.enumerated()), id: \.offset) { i, a in
+                if i > 0 { V3Divider(inset: 16) }
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1) { Text(a.t).font(.subheadline.weight(.semibold)); Text(a.s).font(.footnote).foregroundStyle(.secondary) }
+                    Spacer(minLength: 8)
+                    Text(a.r).font(.subheadline.weight(.bold)).foregroundStyle(V3C.accentSoft).multilineTextAlignment(.trailing)
+                }.fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.vertical, 10)
+            }
+            if m.done { Label("C'est fait", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.green).padding(.bottom, 14).padding(.top, 4) }
+            else { Button(m.acts.count > 1 ? "Appliquer \(m.acts.count) changements" : "Appliquer") { apply(m.i) }.buttonStyle(V3PrimaryStyle(height: 46)).disabled(applying != nil).padding(12) }
+        }.padding(.trailing, 34)
+    }
+    var bar: some View {
+        VStack(spacing: 8) {
+            if text.isEmpty && sending.isEmpty && list.count < 2 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) { ForEach(ideas, id: \.self) { q in Button { text = q; send() } label: { Text(q).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 38).background(V3C.fill, in: Capsule()) }.buttonStyle(V3PressStyle()) } }.padding(.horizontal, 14)
+                }
+            }
+            if let s = ai.st, s.tier == 2 { Text(s.usage).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 20) }
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("Écris à ton coach", text: $text, axis: .vertical).lineLimit(1...5).focused($focus).padding(.horizontal, 18).padding(.vertical, 13).background(V3C.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .onChange(of: text) { _, t in if t.count > 1000 { text = String(t.prefix(1000)) } }
+                Button { send() } label: { Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold)).foregroundStyle(.white).frame(width: 48, height: 48).background(V3C.accent, in: Circle()) }
+                    .buttonStyle(V3PressStyle()).disabled(!can).opacity(can ? 1 : 0.4).accessibilityLabel("Envoyer")
+            }.padding(.horizontal, 14)
+            Text("Réponses écrites par une IA. Elle peut se tromper et ne remplace pas un médecin.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 20)
+        }.padding(.vertical, 10).foregroundStyle(V3C.ink).background(.ultraThinMaterial)
+    }
+    private var can: Bool { sending.isEmpty && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (ai.st == nil || ai.open) }
+    func send() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines); guard sending.isEmpty, !t.isEmpty else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred(); sending = t; text = ""; error = ""
+        Task { @MainActor in
+            do { let v = try await nut.call(CoachLog.self, "coachiachat", ["txt": t, "on": on], wait: 60); list = v.list; ai.st = v.st }
+            catch { self.error = error.localizedDescription; text = t } // le message revient dans le champ : rien n'est perdu
+            sending = ""
+        }
+    }
+    func apply(_ i: Int) {
+        applying = i; error = ""
+        Task { @MainActor in
+            do { let v = try await nut.call(CoachLog.self, "coachiado", ["i": i]); withAnimation { list = v.list }; nut.rev += 1; UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            catch { self.error = error.localizedDescription }
+            applying = nil
+        }
+    }
+}
+
+/// Les trois points pendant que le coach écrit.
+struct CoachDots: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.1, paused: still)) { c in
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { i in Circle().fill(.secondary).frame(width: 7, height: 7).opacity(still ? 0.7 : 0.35 + 0.6 * abs(sin(c.date.timeIntervalSinceReferenceDate * 3 - Double(i) * 0.6))) }
+            }.padding(.horizontal, 16).frame(height: 40).background(V3C.fill, in: Capsule())
+        }.accessibilityElement().accessibilityLabel("Ton coach écrit")
+    }
+}
+
+// MARK: Accord
+
+struct V3CoachConsent: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var ai = CoachAI.shared
+    var body: some View {
+        NavigationStack {
+            V3CoachConsentBody(manage: ai.st?.ok == true) { dismiss() }.background(V3Background())
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+        }.preferredColorScheme(V3C.scheme).presentationDragIndicator(.visible)
+    }
+}
+struct V3CoachConsentBody: View {
+    let manage: Bool
+    let done: () -> Void
+    @ObservedObject private var ai = CoachAI.shared
+    @State private var health = false
+    @State private var food = false
+    @State private var busy = false
+    @State private var error = ""
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                CoachMark(size: 60)
+                Text(manage ? "Ce que ton coach envoie à l'IA" : "Avant de commencer avec ton coach").font(.system(size: 30, weight: .bold)).tracking(-0.4)
+                Text("Pour te répondre et écrire ses analyses, l'app envoie une partie de tes données à Claude, l'IA de la société Anthropic, aux États-Unis.").foregroundStyle(.secondary)
+                box("Ce qui est envoyé", ["Tes séances, charges, records, ressentis et notes", "La distance et la durée de tes courses", "Ton objectif, ton programme, ta salle et tes préférences", "Ton point sensible, si tu en as noté un", "Ce que tu écris au coach"], yes: true)
+                V3Group {
+                    option("Poids et fréquence cardiaque", "Pour des conseils plus précis. Facultatif.", $health); V3Divider(inset: 18)
+                    option("Protéines de tes repas", "Pour le bilan de la semaine. Facultatif.", $food)
+                }
+                box("Ce qui ne part jamais", ["Ton nom, ton pseudo, ton e-mail et ton mot de passe", "Tes photos et tes tracés GPS"], yes: false)
+                if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
+                Button(manage ? "Enregistrer" : "Accepter et commencer") { go(true) }.buttonStyle(V3PrimaryStyle(height: 56)).disabled(busy)
+                if manage { Button("Arrêter l'envoi à l'IA") { go(false) }.buttonStyle(CoachSoftButton()).disabled(busy) }
+                Text(manage ? "Si tu arrêtes, l'app continue à calculer tes analyses sur ton iPhone. Pour effacer aussi la discussion, utilise « Effacer ses souvenirs et ses analyses »." : "Sans accord, rien n'est envoyé et l'app continue à calculer tes analyses sur ton iPhone. Tu peux arrêter et tout effacer quand tu veux dans Mon coach.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }.fixedSize(horizontal: false, vertical: true).padding(20)
+        }
+        .foregroundStyle(V3C.ink)
+        .onAppear { health = ai.st?.health ?? false; food = ai.st?.food ?? false }
+    }
+    func box(_ t: String, _ L: [String], yes: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(t).font(.headline)
+            ForEach(L, id: \.self) { x in
+                HStack(alignment: .firstTextBaseline, spacing: 12) { Image(systemName: yes ? "checkmark" : "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(yes ? V3C.green : .secondary).frame(width: 18); Text(x).font(.system(size: 16)).foregroundStyle(yes ? V3C.ink : .secondary) }
+            }
+        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+    }
+    func option(_ t: String, _ s: String, _ v: Binding<Bool>) -> some View {
+        Toggle(isOn: v) { VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 16)); Text(s).font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 18).padding(.vertical, 10)
+    }
+    func go(_ on: Bool) {
+        busy = true; error = ""
+        Task { @MainActor in
+            do { try await ai.consent(on, health: on && health, food: on && food); UINotificationFeedbackGenerator().notificationOccurred(.success); done() } catch { self.error = error.localizedDescription }
+            busy = false
+        }
+    }
+}
+
+// MARK: Administrateur : qui peut tester, et combien ça coûte
+
+struct CoachAdminSection: View {
+    struct Info: Decodable { let ready: Bool; let users: [String]; let cost, cap: Double; let n: Int }
+    @ObservedObject private var nut = Nut.shared
+    @State private var d: Info?
+    @State private var name = ""
+    @State private var error = ""
+    private func money(_ v: Double) -> String { Fmt.num(v, v < 1 ? 3 : 2) + " $" }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            V3Header("Coach IA (toi seul le vois)")
+            VStack(alignment: .leading, spacing: 12) {
+                if let d {
+                    Label(d.ready ? "Clé branchée" : "Clé pas encore branchée", systemImage: d.ready ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(d.ready ? V3C.green : CoachC.watch).font(.subheadline.weight(.semibold))
+                    Text("Ce mois-ci : \(money(d.cost)) sur \(money(d.cap)), \(d.n) réponse\(d.n > 1 ? "s" : "")").font(.subheadline)
+                    Text("Comptes autorisés à tester, en plus du tien").font(.footnote).foregroundStyle(.secondary)
+                    ForEach(d.users, id: \.self) { u in HStack { Text("@" + u).font(.subheadline.weight(.semibold)); Spacer(); Button("Retirer") { run(u, false) }.font(.subheadline).foregroundStyle(.red) } }
+                    HStack { TextField("Pseudo", text: $name).textInputAutocapitalization(.never).autocorrectionDisabled(); Button("Autoriser") { run(name, true) }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).disabled(name.isEmpty) }
+                } else if error.isEmpty { ProgressView() }
+                if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
+        }.task { await load([:]) }
+    }
+    func run(_ u: String, _ on: Bool) { Task { await load(["u": u, "on": on]); if error.isEmpty { name = "" } } }
+    func load(_ a: [String: Any]) async { error = ""; do { d = try await nut.call(Info.self, "coachiaadmin", a, wait: 25) } catch { self.error = error.localizedDescription } }
+}
