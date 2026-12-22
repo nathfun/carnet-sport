@@ -2,64 +2,129 @@ import SwiftUI
 
 // MARK: - Couleurs et fond
 
-/// Les couleurs au choix (Réglages › Apparence).
+/// Les thèmes au choix (Réglages › Apparence). Les clés (orange, rouge…) ne changent pas :
+/// le choix enregistré, les widgets et la montre continuent de fonctionner.
 enum V3Palette: String, CaseIterable, Identifiable {
     case orange, rouge, bleu, rose
-    case or, carbone, aurore, magma   // exclusifs Premium
-    var premium: Bool { [.or, .carbone, .aurore, .magma].contains(self) }
+    case or, carbone   // avec Premium
+    var premium: Bool { self == .or || self == .carbone }
     var id: String { rawValue }
-    var name: String { switch self { case .orange: return "Orange"; case .rouge: return "Rouge"; case .bleu: return "Bleu"; case .rose: return "Rose-violet"; case .or: return "Or"; case .carbone: return "Carbone"; case .aurore: return "Aurore"; case .magma: return "Magma" } }
+    var name: String {
+        switch self {
+        case .orange: return "Magma"
+        case .rouge: return "Rubis"
+        case .bleu: return "Aurore"
+        case .rose: return "Nébuleuse"
+        case .or: return "Or"
+        case .carbone: return "Carbone"
+        }
+    }
     var accent: Color {
         switch self {
-        case .orange: return Color(red: 1, green: 0.42, blue: 0.21)
-        case .rouge: return Color(red: 0.93, green: 0.22, blue: 0.25)
-        case .bleu: return Color(red: 0.2, green: 0.5, blue: 0.98)
-        case .rose: return Color(red: 0.93, green: 0.3, blue: 0.66)
+        case .orange: return Color(red: 0.94, green: 0.29, blue: 0.07)
+        case .rouge: return Color(red: 0.84, green: 0.07, blue: 0.1)
+        case .bleu: return Color(red: 0.08, green: 0.58, blue: 0.55)
+        case .rose: return Color(red: 0.84, green: 0.28, blue: 0.7)
         case .or: return Color(red: 0.76, green: 0.53, blue: 0.14)
-        case .carbone: return Color(red: 0.45, green: 0.5, blue: 0.58)
-        case .aurore: return Color(red: 0.1, green: 0.62, blue: 0.58)
-        case .magma: return Color(red: 0.94, green: 0.25, blue: 0.06)
+        case .carbone: return Color(red: 0.42, green: 0.48, blue: 0.56)
         }
     }
     var soft: Color {
         switch self {
-        case .orange: return Color(red: 1, green: 0.54, blue: 0.36)
-        case .rouge: return Color(red: 1, green: 0.45, blue: 0.45)
-        case .bleu: return Color(red: 0.42, green: 0.66, blue: 1)
-        case .rose: return Color(red: 0.96, green: 0.52, blue: 0.82)
+        case .orange: return Color(red: 1, green: 0.58, blue: 0.3)
+        case .rouge: return Color(red: 1, green: 0.42, blue: 0.4)
+        case .bleu: return Color(red: 0.38, green: 0.9, blue: 0.76)
+        case .rose: return Color(red: 0.98, green: 0.6, blue: 0.86)
         case .or: return Color(red: 0.95, green: 0.76, blue: 0.38)
-        case .carbone: return Color(red: 0.76, green: 0.8, blue: 0.86)
-        case .aurore: return Color(red: 0.38, green: 0.9, blue: 0.76)
-        case .magma: return Color(red: 1, green: 0.58, blue: 0.24)
+        case .carbone: return Color(red: 0.84, green: 0.88, blue: 0.94)
         }
     }
-    /// Dégradé des grandes surfaces (écran d'ouverture, lancement de séance, carte athlète, boutons).
+    /// Dégradé des grandes surfaces (écran d'ouverture, lancement de séance, carte athlète).
     var gradient: [Color] {
         switch self {
-        case .orange: return [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22), Color(red: 0.86, green: 0.12, blue: 0.24)]
-        case .rouge: return [Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.9, green: 0.16, blue: 0.2), Color(red: 0.6, green: 0.05, blue: 0.15)]
-        case .bleu: return [Color(red: 0.4, green: 0.75, blue: 1), Color(red: 0.2, green: 0.45, blue: 0.95), Color(red: 0.2, green: 0.2, blue: 0.7)]
-        case .rose: return [Color(red: 1, green: 0.45, blue: 0.7), Color(red: 0.85, green: 0.3, blue: 0.75), Color(red: 0.5, green: 0.27, blue: 0.9)]
+        case .orange: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07), Color(red: 0.5, green: 0.04, blue: 0.03)]
+        case .rouge: return [Color(red: 0.95, green: 0.25, blue: 0.22), Color(red: 0.78, green: 0.05, blue: 0.08), Color(red: 0.27, green: 0.01, blue: 0.03)]
+        case .bleu: return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9), Color(red: 0.36, green: 0.2, blue: 0.72)]
+        case .rose: return [Color(red: 1, green: 0.52, blue: 0.74), Color(red: 0.68, green: 0.27, blue: 0.88), Color(red: 0.22, green: 0.2, blue: 0.72)]
         case .or: return [Color(red: 1, green: 0.87, blue: 0.55), Color(red: 0.85, green: 0.62, blue: 0.2), Color(red: 0.55, green: 0.34, blue: 0.07)]
-        case .carbone: return [Color(red: 0.74, green: 0.78, blue: 0.84), Color(red: 0.42, green: 0.46, blue: 0.53), Color(red: 0.16, green: 0.18, blue: 0.22)]
-        case .aurore: return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9), Color(red: 0.36, green: 0.2, blue: 0.72)]
-        case .magma: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07), Color(red: 0.5, green: 0.04, blue: 0.03)]
+        case .carbone: return [Color(red: 0.93, green: 0.95, blue: 0.98), Color(red: 0.5, green: 0.55, blue: 0.62), Color(red: 0.12, green: 0.13, blue: 0.16)]
         }
     }
-    /// Lueur du fond.
+    /// Dégradé des boutons, plus foncé pour que le texte blanc reste lisible.
+    var button: [Color] {
+        switch self {
+        case .orange: return [Color(red: 0.95, green: 0.36, blue: 0.06), Color(red: 0.78, green: 0.12, blue: 0.05)]
+        case .rouge: return [Color(red: 0.86, green: 0.1, blue: 0.11), Color(red: 0.56, green: 0.02, blue: 0.05)]
+        case .bleu: return [Color(red: 0.05, green: 0.54, blue: 0.51), Color(red: 0.2, green: 0.36, blue: 0.85)]
+        case .rose: return [Color(red: 0.86, green: 0.26, blue: 0.6), Color(red: 0.42, green: 0.26, blue: 0.86)]
+        case .or: return [Color(red: 0.78, green: 0.55, blue: 0.15), Color(red: 0.5, green: 0.31, blue: 0.06)]
+        case .carbone: return [Color(red: 0.38, green: 0.42, blue: 0.48), Color(red: 0.13, green: 0.14, blue: 0.17)]
+        }
+    }
+    /// Lueur du haut du fond.
     var glow: Color {
         switch self {
-        case .orange: return Color(red: 0.42, green: 0.16, blue: 0.08)
-        case .rouge: return Color(red: 0.42, green: 0.07, blue: 0.09)
-        case .bleu: return Color(red: 0.07, green: 0.17, blue: 0.42)
-        case .rose: return Color(red: 0.38, green: 0.1, blue: 0.32)
+        case .orange: return Color(red: 0.4, green: 0.09, blue: 0.03)
+        case .rouge: return Color(red: 0.34, green: 0.025, blue: 0.04)
+        case .bleu: return Color(red: 0.04, green: 0.28, blue: 0.27)
+        case .rose: return Color(red: 0.36, green: 0.07, blue: 0.3)
         case .or: return Color(red: 0.38, green: 0.26, blue: 0.06)
-        case .carbone: return Color(red: 0.15, green: 0.17, blue: 0.2)
-        case .aurore: return Color(red: 0.04, green: 0.28, blue: 0.27)
-        case .magma: return Color(red: 0.36, green: 0.06, blue: 0.02)
+        case .carbone: return Color(red: 0.17, green: 0.19, blue: 0.225)
         }
     }
-    var glow2: Color { self == .rose ? Color(red: 0.3, green: 0.16, blue: 0.55) : Color(red: 0.27, green: 0.16, blue: 0.43) }
+    /// Couleur du bas du fond.
+    var glow2: Color {
+        switch self {
+        case .orange: return Color(red: 0.45, green: 0.08, blue: 0.02)
+        case .rouge: return Color(red: 0.26, green: 0.01, blue: 0.03)
+        case .bleu: return Color(red: 0.2, green: 0.07, blue: 0.3)
+        case .rose: return Color(red: 0.08, green: 0.1, blue: 0.4)
+        case .or: return Color(red: 0.3, green: 0.18, blue: 0.03)
+        case .carbone: return Color(red: 0.09, green: 0.1, blue: 0.125)
+        }
+    }
+}
+
+/// Le décor du thème : braises qui montent du bas (Magma, Rubis, Or), voile de plusieurs couleurs (Aurore, Nébuleuse) ou fibre tressée (Carbone).
+struct V3ThemeTexture: View {
+    let p: V3Palette
+    var body: some View {
+        switch p {
+        case .orange, .rouge, .or:
+            LinearGradient(colors: [.clear, .clear, p.glow2.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+        case .bleu:
+            LinearGradient(colors: [Color(red: 0.03, green: 0.25, blue: 0.24), Color(red: 0.06, green: 0.12, blue: 0.32), p.glow2], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.75)
+        case .rose:
+            LinearGradient(colors: [Color(red: 0.32, green: 0.05, blue: 0.24), Color(red: 0.18, green: 0.07, blue: 0.36), p.glow2], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.75)
+        case .carbone:
+            // La fibre brille en haut et s'efface vers le bas, pour laisser lire les listes.
+            Image(uiImage: V3Carbon.tile).resizable(resizingMode: .tile)
+                .overlay(LinearGradient(stops: [.init(color: .white.opacity(0.1), location: 0), .init(color: .clear, location: 0.3), .init(color: .white.opacity(0.05), location: 0.55), .init(color: .clear, location: 0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.75), location: 0.35), .init(color: .black.opacity(0.35), location: 1)], startPoint: .top, endPoint: .bottom))
+        }
+    }
+}
+
+/// Motif de la fibre de carbone (sergé 2/2), dessiné une seule fois puis répété : aucun coût au défilement.
+enum V3Carbon {
+    static let tile: UIImage = {
+        let cell: CGFloat = 4, n = 4, side = cell * CGFloat(n)
+        let f = UIGraphicsImageRendererFormat(); f.scale = 3; f.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: f).image { r in
+            let c = r.cgContext, space = CGColorSpaceCreateDeviceRGB()
+            func grey(_ w: CGFloat) -> CGColor { UIColor(red: w * 0.95, green: w * 0.98, blue: w * 1.06, alpha: 1).cgColor }
+            for y in 0..<n { for x in 0..<n {
+                let box = CGRect(x: CGFloat(x) * cell, y: CGFloat(y) * cell, width: cell, height: cell)
+                let across = (x + y) % 4 < 2   // fil horizontal ou vertical : chacun attrape la lumière dans son sens
+                let shades = across ? [grey(0.15), grey(0.215), grey(0.12)] : [grey(0.05), grey(0.095), grey(0.04)]
+                c.saveGState(); c.clip(to: box)
+                if let g = CGGradient(colorsSpace: space, colors: shades as CFArray, locations: [0, 0.45, 1]) {
+                    c.drawLinearGradient(g, start: box.origin, end: across ? CGPoint(x: box.minX, y: box.maxY) : CGPoint(x: box.maxX, y: box.minY), options: [])
+                }
+                c.restoreGState()
+            } }
+        }
+    }()
 }
 
 enum V3C {
@@ -69,7 +134,7 @@ enum V3C {
     static var accent: Color { palette.accent }
     static var accentSoft: Color { light ? palette.accent : palette.soft }
     static var gradient: [Color] { palette.gradient }
-    static var accentGradient: LinearGradient { LinearGradient(colors: [palette.gradient[0], palette.gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing) }
+    static var accentGradient: LinearGradient { LinearGradient(colors: palette.button, startPoint: .topLeading, endPoint: .bottomTrailing) }
     /// Couleur du texte et des traits (blanc en sombre, presque noir en clair).
     static var ink: Color { light ? Color(red: 0.1, green: 0.09, blue: 0.12) : .white }
     static var fill: Color { light ? Color.black.opacity(0.07) : Color(white: 0.18) }
@@ -91,12 +156,11 @@ struct V3Background: View {
             if V3C.light {
                 Color(red: 0.965, green: 0.957, blue: 0.95)
                 RadialGradient(colors: [p.accent.opacity(0.22), p.accent.opacity(0.08), .clear], center: UnitPoint(x: 0.5, y: -0.06), startRadius: 0, endRadius: 520)
-                RadialGradient(colors: [p.glow2.opacity(0.1), .clear], center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 380)
+                RadialGradient(colors: [p.gradient[2].opacity(0.12), .clear], center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 380)
             } else {
                 Color(red: 0.024, green: 0.02, blue: 0.027)
                 V3ThemeTexture(p: p)
                 RadialGradient(colors: [p.glow, p.glow.opacity(0.45), .clear], center: UnitPoint(x: 0.5, y: -0.06), startRadius: 0, endRadius: 520)
-                RadialGradient(colors: [p.glow2.opacity(0.25), .clear], center: UnitPoint(x: 0, y: 1), startRadius: 0, endRadius: 380)
             }
         }.ignoresSafeArea()
     }
@@ -143,12 +207,14 @@ struct V3PrimaryStyle: ButtonStyle {
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label.font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
             .frame(maxWidth: .infinity).frame(height: height).contentShape(Capsule())
-        // Les thèmes à dégradé gardent leur dégradé : le verre teinté n'a qu'une couleur.
-        let shaded = V3C.palette == .rose || V3C.palette.premium
-        if #available(iOS 26.0, *), !shaded {
-            label.glassEffect(Glass.regular.tint(V3C.accent).interactive(), in: Capsule())
+        // Magma et Rubis : verre teinté. Les autres ont deux couleurs : leur dégradé passe sous le verre.
+        let plain = V3C.palette == .orange || V3C.palette == .rouge
+        let edge = Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(V3C.palette == .carbone ? 0.55 : 0), .white.opacity(V3C.palette == .carbone ? 0.08 : 0)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        if #available(iOS 26.0, *) {
+            if plain { label.glassEffect(Glass.regular.tint(V3C.accent).interactive(), in: Capsule()) }
+            else { label.background(V3C.accentGradient, in: Capsule()).overlay(edge).glassEffect(Glass.regular.interactive(), in: Capsule()) }
         } else {
-            label.background(shaded ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.accent), in: Capsule())
+            label.background(V3C.accentGradient, in: Capsule()).overlay(edge)
                 .shadow(color: V3C.accent.opacity(0.35), radius: 16, y: 8)
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
                 .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)

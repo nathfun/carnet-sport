@@ -6,38 +6,43 @@ import WidgetKit
 enum WColor {
     static func accent(_ k: String?) -> Color {
         switch k {
-        case "rouge": return Color(red: 0.93, green: 0.22, blue: 0.25)
-        case "bleu": return Color(red: 0.2, green: 0.5, blue: 0.98)
-        case "rose": return Color(red: 0.93, green: 0.3, blue: 0.66)
+        case "rouge": return Color(red: 0.84, green: 0.07, blue: 0.1)
+        case "bleu": return Color(red: 0.08, green: 0.58, blue: 0.55)
+        case "rose": return Color(red: 0.84, green: 0.28, blue: 0.7)
         case "or": return Color(red: 0.76, green: 0.53, blue: 0.14)
-        case "carbone": return Color(red: 0.45, green: 0.5, blue: 0.58)
-        case "aurore": return Color(red: 0.1, green: 0.62, blue: 0.58)
-        case "magma": return Color(red: 0.94, green: 0.25, blue: 0.06)
-        default: return Color(red: 1, green: 0.42, blue: 0.21)
+        case "carbone": return Color(red: 0.42, green: 0.48, blue: 0.56)
+        default: return Color(red: 0.94, green: 0.29, blue: 0.07)
         }
     }
     static func gradient(_ k: String?) -> [Color] {
         switch k {
-        case "rouge": return [Color(red: 1, green: 0.45, blue: 0.4), Color(red: 0.9, green: 0.16, blue: 0.2)]
-        case "bleu": return [Color(red: 0.4, green: 0.75, blue: 1), Color(red: 0.2, green: 0.45, blue: 0.95)]
-        case "rose": return [Color(red: 1, green: 0.45, blue: 0.7), Color(red: 0.5, green: 0.27, blue: 0.9)]
+        case "rouge": return [Color(red: 0.95, green: 0.25, blue: 0.22), Color(red: 0.78, green: 0.05, blue: 0.08)]
+        case "bleu": return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9)]
+        case "rose": return [Color(red: 1, green: 0.52, blue: 0.74), Color(red: 0.68, green: 0.27, blue: 0.88)]
         case "or": return [Color(red: 1, green: 0.87, blue: 0.55), Color(red: 0.85, green: 0.62, blue: 0.2)]
-        case "carbone": return [Color(red: 0.74, green: 0.78, blue: 0.84), Color(red: 0.42, green: 0.46, blue: 0.53)]
-        case "aurore": return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9)]
-        case "magma": return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07)]
-        default: return [Color(red: 1, green: 0.62, blue: 0.33), Color(red: 1, green: 0.4, blue: 0.22)]
+        case "carbone": return [Color(red: 0.93, green: 0.95, blue: 0.98), Color(red: 0.5, green: 0.55, blue: 0.62)]
+        default: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07)]
+        }
+    }
+    /// Deuxième couleur du fond, en bas.
+    static func low(_ k: String?) -> Color {
+        switch k {
+        case "rouge": return Color(red: 0.26, green: 0.01, blue: 0.03)
+        case "bleu": return Color(red: 0.2, green: 0.07, blue: 0.3)
+        case "rose": return Color(red: 0.08, green: 0.1, blue: 0.4)
+        case "or": return Color(red: 0.3, green: 0.18, blue: 0.03)
+        case "carbone": return Color(red: 0.09, green: 0.1, blue: 0.125)
+        default: return Color(red: 0.45, green: 0.08, blue: 0.02)
         }
     }
     static func glow(_ k: String?) -> Color {
         switch k {
-        case "rouge": return Color(red: 0.36, green: 0.06, blue: 0.08)
-        case "bleu": return Color(red: 0.06, green: 0.15, blue: 0.38)
-        case "rose": return Color(red: 0.34, green: 0.09, blue: 0.3)
+        case "rouge": return Color(red: 0.34, green: 0.025, blue: 0.04)
+        case "bleu": return Color(red: 0.04, green: 0.28, blue: 0.27)
+        case "rose": return Color(red: 0.36, green: 0.07, blue: 0.3)
         case "or": return Color(red: 0.38, green: 0.26, blue: 0.06)
-        case "carbone": return Color(red: 0.15, green: 0.17, blue: 0.2)
-        case "aurore": return Color(red: 0.04, green: 0.28, blue: 0.27)
-        case "magma": return Color(red: 0.36, green: 0.06, blue: 0.02)
-        default: return Color(red: 0.36, green: 0.14, blue: 0.07)
+        case "carbone": return Color(red: 0.17, green: 0.19, blue: 0.225)
+        default: return Color(red: 0.4, green: 0.09, blue: 0.03)
         }
     }
 }
@@ -47,6 +52,7 @@ private struct BG: View {
     var body: some View {
         ZStack {
             Color(red: 0.05, green: 0.045, blue: 0.06)
+            LinearGradient(colors: [.clear, WColor.low(palette).opacity(0.7)], startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [WColor.glow(palette), .clear], center: .topTrailing, startRadius: 0, endRadius: 220)
         }
     }

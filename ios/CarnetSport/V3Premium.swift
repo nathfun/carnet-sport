@@ -212,7 +212,7 @@ struct V3Paywall: View {
                 VStack(alignment: .leading, spacing: 16) {
                     line("bubble.left", "Coach", "Il lit tes séances et te dit quoi changer")
                     line("fork.knife", "Alimentation avancée", "Ta vraie dépense, tes analyses et tes repas autour des séances")
-                    line("paintbrush", "Thèmes exclusifs", "Or, Carbone, Aurore et Magma")
+                    line("paintbrush", "Thèmes exclusifs", "Or et Carbone")
                     line("star", "Anneau doré", "Autour de ta photo, visible par tes amis")
                     V3ProStarLegend()
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
@@ -338,16 +338,22 @@ struct V3PremiumThemes: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) { Text("EXCLUSIFS").font(.footnote).foregroundStyle(.secondary); V3ProStar(size: 14) }.padding(.leading, 16)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 ForEach(V3Palette.allCases.filter(\.premium)) { p in
-                    Button { if pro.unlocked { pick(p) } else { buy = true } } label: { tile(p) }.buttonStyle(V3PressStyle())
+                    Button { if pro.unlocked { pick(p) } else { buy = true } } label: { V3ThemeTile(p: p, on: current == p.rawValue, locked: !pro.unlocked) }.buttonStyle(V3PressStyle())
                 }
             }
         }.sheet(isPresented: $buy) { V3Paywall() }
     }
-    func tile(_ p: V3Palette) -> some View {
-        let on = current == p.rawValue
-        return ZStack {
+}
+
+/// Mini-écran d'un thème : son fond, une carte et un bouton.
+struct V3ThemeTile: View {
+    let p: V3Palette
+    let on: Bool
+    var locked = false
+    var body: some View {
+        ZStack {
             Color(red: 0.024, green: 0.02, blue: 0.027)
             V3ThemeTexture(p: p)
             RadialGradient(colors: [p.glow, .clear], center: UnitPoint(x: 0.5, y: 0), startRadius: 0, endRadius: 190)
@@ -356,7 +362,7 @@ struct V3PremiumThemes: View {
                     Text(p.name).font(.system(size: 19, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 4)
                     if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.white, p.accent) }
-                    else if !pro.unlocked { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(.white.opacity(0.7)) }
+                    else if locked { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(.white.opacity(0.7)) }
                 }.frame(height: 24)
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
@@ -370,30 +376,12 @@ struct V3PremiumThemes: View {
                 }.padding(10).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 Label("Commencer", systemImage: "play.fill").font(.system(size: 12, weight: .bold)).lineLimit(1)
                     .frame(maxWidth: .infinity).frame(height: 32)
-                    .background(LinearGradient(colors: [p.gradient[0], p.gradient[1]], startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
+                    .background(LinearGradient(colors: p.button, startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
+                    .overlay { if p == .carbone { Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 1) } }
             }.padding(14).foregroundStyle(.white)
         }
         .frame(height: 180).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(on ? p.accent : V3C.ink.opacity(0.1), lineWidth: on ? 2.5 : 1))
-    }
-}
-
-/// Ce qui distingue un thème exclusif d'une simple couleur : trame, voile ou braises.
-struct V3ThemeTexture: View {
-    let p: V3Palette
-    var body: some View {
-        switch p {
-        case .carbone:
-            Canvas { c, s in
-                var path = Path(); var x = -s.height
-                while x < s.width { path.move(to: CGPoint(x: x, y: s.height)); path.addLine(to: CGPoint(x: x + s.height, y: 0)); x += 11 }
-                c.stroke(path, with: .color(.white.opacity(0.035)), lineWidth: 5)
-            }
-        case .aurore:
-            LinearGradient(colors: [Color(red: 0.03, green: 0.25, blue: 0.24), Color(red: 0.06, green: 0.12, blue: 0.32), Color(red: 0.2, green: 0.07, blue: 0.3)], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.75)
-        case .magma:
-            LinearGradient(colors: [.clear, .clear, Color(red: 0.45, green: 0.08, blue: 0.02).opacity(0.75)], startPoint: .top, endPoint: .bottom)
-        default: Color.clear
-        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(p.name + (locked ? ", avec Premium" : "")).accessibilityAddTraits(on ? .isSelected : [])
     }
 }

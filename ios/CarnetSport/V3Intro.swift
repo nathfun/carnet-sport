@@ -128,7 +128,7 @@ struct V3PremiumIntro: View {
                     V3Group {
                         perk("chart.xyaxis.line", "Bilan et analyses", "Ta vraie dépense, tes graphiques"); V3Divider(inset: 58)
                         perk("fork.knife", "Autour de ta séance", "Quoi manger avant et après"); V3Divider(inset: 58)
-                        perk("paintbrush", "Thèmes exclusifs", "Or, Carbone, Aurore et Magma")
+                        perk("paintbrush", "Thèmes exclusifs", "Or et Carbone")
                     }
                 }
                 head("Et le reste", "L'alimentation avancée, des thèmes exclusifs et un anneau doré autour de ta photo.", "Outils, Alimentation, et Réglages, Apparence")

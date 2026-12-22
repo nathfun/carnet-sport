@@ -7,6 +7,12 @@ struct CarnetSportApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @Environment(\.scenePhase) private var phase
 
+    init() {
+        // Aurore et Magma étaient réservés à Premium : ils sont devenus deux thèmes pour tous.
+        let d = UserDefaults.standard
+        if let k = d.string(forKey: "v3Accent"), let now = ["aurore": "bleu", "magma": "orange"][k] { d.set(now, forKey: "v3Accent") }
+    }
+
     var body: some Scene {
         WindowGroup {
             PhoneRoot()

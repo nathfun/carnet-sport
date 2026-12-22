@@ -838,10 +838,10 @@ struct V3AppearancePage: View {
     @AppStorage("v3Light") private var light = false
     var body: some View {
         V3Page(title: "Apparence") {
-            V3Header("Couleur")
+            V3Header("Thème")
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 ForEach(V3Palette.allCases.filter { !$0.premium }) { p in
-                    Button { choose(p) } label: { swatch(p) }.buttonStyle(V3PressStyle())
+                    Button { choose(p) } label: { V3ThemeTile(p: p, on: accent == p.rawValue) }.buttonStyle(V3PressStyle())
                 }
             }
             V3PremiumThemes(current: accent, pick: choose)
@@ -852,7 +852,7 @@ struct V3AppearancePage: View {
             }
             V3Header("Aperçu")
             preview
-            Text("La couleur s'applique partout : boutons, flamme, graphiques, fond, carte athlète et animation de lancement. L'écran de démarrage d'iOS, affiché une fraction de seconde, reste orange.")
+            Text("Le thème s'applique partout : boutons, flamme, graphiques, fond, carte athlète et animation de lancement. L'écran de démarrage d'iOS, affiché une fraction de seconde, reste orange.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
     }
@@ -860,17 +860,6 @@ struct V3AppearancePage: View {
         Haptic.hit(.medium)
         withAnimation(.easeInOut(duration: 0.3)) { accent = p.rawValue }
         DispatchQueue.main.async { PhoneWatchLink.shared.resend() }
-    }
-    func swatch(_ p: V3Palette) -> some View {
-        let on = accent == p.rawValue
-        return VStack(spacing: 10) {
-            Circle().fill(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 64, height: 64)
-                .overlay { if on { Image(systemName: "checkmark").font(.system(size: 24, weight: .heavy)).foregroundStyle(.white) } }
-                .shadow(color: p.accent.opacity(on ? 0.5 : 0), radius: 12, y: 4)
-            Text(p.name).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 16).v3Card(22)
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(on ? p.accent : .clear, lineWidth: 2))
     }
     func mode(_ v: Bool, _ t: String, _ icon: String) -> some View {
         let on = light == v
