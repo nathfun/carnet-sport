@@ -294,30 +294,35 @@ struct PlatEditor: View {
     func save() {
         busy = true; err = ""
         Task { @MainActor in
-            defer { busy = false }
-            do {
-                let old = plat?.remote ?? "", st = steps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-                guard let c = await nut.get(PlatCalc.self, "platcalc", ["items": items.map { ["id": $0.id ?? "", "g": $0.g] as [String: Any] }, "por": por]) else { throw Social.Err(msg: "Le calcul n'a pas marché. Réessaie.") }
-                // plat repris d'un autre appareil sans lien vers mes aliments : on garde ses valeurs
-                let known = c.kcal > 0
-                let v: [Double] = known ? [c.kcal, c.p, c.g, c.l, c.w] : [plat?.kcal ?? 0, plat?.p ?? 0, plat?.g ?? 0, plat?.l ?? 0, plat?.w ?? 0]
-                let its: [[String: Any]] = items.filter { $0.g > 0 }.map { ["id": $0.id ?? "", "n": $0.n, "g": $0.g] }
-                var b: [String: Any] = ["n": n, "ph": ph, "min": min, "por": por, "when": Array(when), "vis": vis, "steps": st, "mine": true, "u": me, "items": its]
-                for (k, x) in zip(["kcal", "p", "g", "l", "w"], v) { b[k] = x }
-                var srv = ""
-                if vis != "me" {
-                    var s = b; s["rights"] = rights; if !old.isEmpty { s["id"] = old }
-                    srv = try await Social.shared.get(Plat.self, "/social/dish", "POST", s).id
-                } else if !old.isEmpty {
-                    // repassé en privé : on renvoie d'abord la photo, car le retrait du plat partagé l'efface
-                    if !ph.isEmpty { if let im = SPhotos.shared.image(me, ph) { b["ph"] = try await SPhotos.shared.upload(im, as: me) } else { b["ph"] = "" } }
-                    _ = try await Social.shared.call("/social/dishdel", "POST", ["id": old])
-                }
-                b["srv"] = srv; if let i = plat?.id, i != old { b["id"] = i }
-                if let r = await nut.get(PlatRes.self, "platsave", ["d": b]), let e = r.err { throw Social.Err(msg: e) }
-                nut.rev += 1; UINotificationFeedbackGenerator().notificationOccurred(.success); done(); dismiss()
-            } catch { err = error.localizedDescription }
+            do { try await store() } catch { err = error.localizedDescription }
+            busy = false
         }
+    }
+    /// À part, instruction par instruction : en un seul bloc, le compilateur mettait trop longtemps.
+    @MainActor private func store() async throws {
+                let old: String = plat?.remote ?? ""
+        let st: [String] = steps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let raw: [[String: Any]] = items.map { x -> [String: Any] in ["id": x.id ?? "", "g": x.g] }
+        guard let c = await nut.get(PlatCalc.self, "platcalc", ["items": raw, "por": por]) else { throw Social.Err(msg: "Le calcul n'a pas marché. Réessaie.") }
+        // plat repris d'un autre appareil sans lien vers mes aliments : on garde ses valeurs
+        let known = c.kcal > 0
+        var v: [Double] = [c.kcal, c.p, c.g, c.l, c.w]
+        if !known, let o = plat { v = [o.kcal, o.p, o.g, o.l, o.w] }
+        let its: [[String: Any]] = items.filter { $0.g > 0 }.map { x -> [String: Any] in ["id": x.id ?? "", "n": x.n, "g": x.g] }
+        var b: [String: Any] = ["n": n, "ph": ph, "min": min, "por": por, "when": Array(when), "vis": vis, "steps": st, "mine": true, "u": me, "items": its]
+        for (k, x) in zip(["kcal", "p", "g", "l", "w"], v) { b[k] = x }
+        var srv = ""
+        if vis != "me" {
+            var s = b; s["rights"] = rights; if !old.isEmpty { s["id"] = old }
+            srv = try await Social.shared.get(Plat.self, "/social/dish", "POST", s).id
+        } else if !old.isEmpty {
+            // repassé en privé : on renvoie d'abord la photo, car le retrait du plat partagé l'efface
+            if !ph.isEmpty { if let im = SPhotos.shared.image(me, ph) { b["ph"] = try await SPhotos.shared.upload(im, as: me) } else { b["ph"] = "" } }
+            _ = try await Social.shared.call("/social/dishdel", "POST", ["id": old])
+        }
+        b["srv"] = srv; if let i = plat?.id, i != old { b["id"] = i }
+        if let r = await nut.get(PlatRes.self, "platsave", ["d": b]), let e = r.err { throw Social.Err(msg: e) }
+        nut.rev += 1; UINotificationFeedbackGenerator().notificationOccurred(.success); done(); dismiss()
     }
 }
 
