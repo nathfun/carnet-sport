@@ -73,6 +73,8 @@ targets:
         buildPhase: resources
       - path: ../ciqual.js
         buildPhase: resources
+      - path: ../coach.js
+        buildPhase: resources
       - path: ../salle.js
         buildPhase: resources
       - path: ../plan.js

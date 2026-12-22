@@ -175,6 +175,7 @@ function v3(){
         drops:(s.drops||[]).map(x=>({kg:String(x.kg??''),r:String(x.r??'')}))})),
       previous:hist?.map(x=>(x.kg?Number(x.kg).toLocaleString('fr-FR')+' × ':'')+x.r).join(' · ')||'',
       next:d.ex[d.cur+1]?.n||'', plan:d.ex.map(x=>({n:x.n,done:x.sets.filter(z=>z.ok).length,count:x.sets.length,ss:!!x.ss})),
+      coach:(()=>{ try{ return window.COACH?.during(d)||null; }catch(_){ return null; } })(),
       note:d.note||'', ...fiche(e)};
 
   }
@@ -433,6 +434,8 @@ function refreshScreen() {
       week:(h?.week||[]).map(Number),sessions:+(h?.sessions||0),goal:+(h?.goal||0),sid:pl?String(pl.id||''):''}; }
   if (key!==screenKey) { screenKey=key; post('screen',{screen}); }
 }
+/* La fin de séance est un écran SwiftUI (V3EndSheet) : on retire l'ancien écran web et on prévient l'app. */
+function endNative(){ const o=document.querySelector('.endscreen'); if(!o) return; o.remove(); const l=C().S().log.at(-1); if(l) post('ended',{id:String(l.id)}); }
 function indoorFinish(d,end,distance) {
   const c=C(),S=c.S(),kind=d.sid==='indoor-run'?'run':'bike';
   const km=Math.max(0,Number(distance)||0),sec=Math.max(1,Math.round((end-d.start)/1000));
@@ -572,7 +575,7 @@ function command(m) {
       sub:kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg · ${Math.round(((l.end||l.start)-l.start)/6e4)} min${l.prs?.length?' · '+l.prs.length+' PR':''}`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km${l.sec?' · '+Math.round(l.sec/60)+' min':''}`}));
     post('history',{list:L}); return; }
   /* Nutrition V3 : une question, une réponse (voir API dans nutri2.js). */
-  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('salle')?window.SALLE:window.NUTRI, data=M.call(fn,m.a); post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }catch(e){ post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}); } return; }
+  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('salle')?window.SALLE:fn.startsWith('coach')?window.COACH:window.NUTRI, data=M.call(fn,m.a); post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }catch(e){ post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}); } return; }
   if(m.op==='nsearch'){ post('nsearch',{list:window.NUTRI?.search?.(m.value)||[]}); return; }
   if(m.op==='eat'){ const g=Math.round(+m.g); if(g>0&&g<3000) window.NUTRI?.add?.(String(m.value),g); c.render(); sync(); return; }
   if(m.op==='addphoto'){ (async()=>{ try{ const b=await (await fetch(String(m.value))).blob(); await c.media.ready(); await c.media.tx(st=>st.add({ex:'body',private:true,blob:b,type:b.type||'image/jpeg',t:Date.now()})); c.toast('Photo ajoutée'); c.render(); sendPhotos(); }catch(_){ c.toast('Photo non enregistrée'); } })(); return; }
@@ -694,7 +697,7 @@ function command(m) {
       press({act:'ck',j:String(m.row)});
       post('feedback',{record:!!row.pr});
     } else if (m.op==='finish' && ['indoor-run','indoor-bike'].includes(d.sid)) indoorFinish(d,Date.now(),m.kg);
-    else if (m.op==='finish') c.finish();
+    else if (m.op==='finish') { c.finish(); endNative(); }
     else if (m.op==='abort') c.discardDraft();
     else if (m.op==='edit' && row?.ok && cur.n===m.name) {
       row.kg=m.kg; row.r=m.reps;
@@ -914,7 +917,7 @@ function receive(events) {
     if(m.action==='discard') { c.discardDraft(); started=redraw=false; continue; }
     if (m.action === 'finish') {
       if(['indoor-run','indoor-bike'].includes(d.sid)) indoorFinish(d,m.at,m.kg);
-      else { d.watchEnd = m.at; c.finish(); }
+      else { d.watchEnd = m.at; c.finish(); endNative(); }
       started = redraw = false;
     }
   }

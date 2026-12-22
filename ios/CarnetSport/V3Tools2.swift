@@ -498,61 +498,6 @@ struct V3CaloriesPage: View {
     }
 }
 
-// MARK: - Coach
-
-/// Une question pour Claude, avec tes séances et ton programme déjà résumés.
-struct V3CoachPage: View {
-    @ObservedObject var store = V3Store.shared
-    @ObservedObject var ui = PhoneUI.shared
-    @State private var q = ""
-    @State private var loaded = false
-    @State private var copied = false
-    @FocusState private var focus: Bool
-    var body: some View {
-        V3Page(title: "Coach") {
-            Text("Ta question part chez Claude avec tes dernières séances, tes records et ton programme. Tu n'as rien à réexpliquer.")
-                .font(.subheadline).foregroundStyle(.secondary)
-            V3Header("Idées de questions")
-            VStack(spacing: 8) {
-                ForEach(store.coach?.quick ?? [], id: \.self) { s in
-                    Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.3)) { q = s } } label: {
-                        HStack { Text(s).font(.subheadline).multilineTextAlignment(.leading).foregroundStyle(V3C.ink); Spacer(); Image(systemName: "arrow.up.left").font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft) }
-                            .padding(14).v3Card(18)
-                    }.buttonStyle(V3PressStyle())
-                }
-            }
-            V3Header("Ta question")
-            TextField("Écris ta question…", text: $q, axis: .vertical).lineLimit(3...8).focused($focus)
-                .padding(16).v3Card()
-            Button {
-                focus = false; UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                ui.command("coachprompt", q, extra: ["open": true])
-            } label: { Label("Demander à Claude", systemImage: "sparkles") }.buttonStyle(V3PrimaryStyle(height: 52))
-            Button {
-                focus = false; ui.command("coachprompt", q.isEmpty ? "(écris ta question ici)" : q, extra: ["open": false])
-            } label: { Label(copied ? "Résumé copié ✓" : "Copier mon résumé", systemImage: copied ? "checkmark" : "doc.on.doc").font(.system(size: 16, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 48) }
-                .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
-            Text("Le bouton ouvre Claude avec ta question déjà écrite (et la copie, au cas où). Pour tes sorties course et vélo, Claude peut aussi lire ton Strava.")
-                .font(.caption2).foregroundStyle(.secondary)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .onAppear { ui.command("coach") }
-        .onReceive(store.$coach) { c in if let c, !loaded { q = c.q; loaded = true } }
-        .onChange(of: store.coachPrompt) { _, cp in
-            guard let cp, !cp.p.isEmpty else { return }
-            UIPasteboard.general.string = cp.p
-            if cp.open, let s = String(cp.p.prefix(6000)).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), let u = URL(string: "https://claude.ai/new?q=" + s) {
-                UIApplication.shared.open(u)
-            } else {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                withAnimation { copied = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { copied = false } }
-            }
-        }
-    }
-}
-
-
 // MARK: - Mot de passe et administration
 
 struct V3SecurityPage: View {

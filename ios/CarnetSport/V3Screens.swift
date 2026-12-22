@@ -18,6 +18,7 @@ struct V3Layer: View {
     @State private var programSeg = 0
     @AppStorage("v3Accent") private var accentKey = "orange"
     @AppStorage("v3Light") private var lightMode = false
+    @ObservedObject private var coachUI = CoachUI.shared
     @State private var launch = 0          // 0 rien, 1 le cercle grandit, 2 plein écran, 3 il s'efface
     @State private var launchName = ""
     @State private var launchSub = "C'est parti 💪"
@@ -91,6 +92,7 @@ struct V3Layer: View {
             if launch != 0 { V3LaunchOverlay(phase: launch, name: launchName, sub: launchSub).allowsHitTesting(launch != 3) }
         }
         .overlay { if tour.index != nil && !showWorkout { V3TourOverlay() } }
+        .sheet(item: $coachUI.ended) { V3EndSheet(id: $0.id).presentationDragIndicator(.visible) }
         .onChange(of: tour.index) { _, i in
             guard let i else { return }
             let t = V3Tour.steps[i].tab
@@ -252,6 +254,13 @@ struct V3Home: View {
     @ObservedObject private var social = Social.shared
     @State private var detail: IDBox?
     @State private var planSel: V3.Slot?
+    @ObservedObject private var pro = Premium.shared
+    @ObservedObject private var nut = Nut.shared
+    @State private var coach: CoachHome?
+    @State private var brief: CoachBrief?
+    private var stamp: String { "\(d.home.sessions)-\(d.home.done?.count ?? 0)-\(d.home.planned?.id ?? "")" }
+    /// Le coach remplace la carte « Prévu aujourd'hui » quand une séance de muscu attend.
+    private var ready: CoachBrief? { pro.unlocked && !ui.session.active && d.home.done?.isEmpty != false && d.home.planned?.id == coach?.brief?.sid ? coach?.brief : nil }
     private var dateText: String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM"; return f.string(from: Date())
     }
@@ -270,8 +279,9 @@ struct V3Home: View {
                                 .overlay(alignment: .topTrailing) { if social.fresh > 0 { Circle().fill(Color.red).frame(width: 13, height: 13).overlay(Circle().stroke(Color.black, lineWidth: 2)).offset(x: 2, y: -2) } }
                         }.buttonStyle(V3PressStyle()).accessibilityLabel("Mon profil").tourAnchor("avatar")))
                 V3RecapBanner(d: d)
-                today.tourAnchor("today")
-                V3ForYouSection(push: push, goTab: goTab, stamp: "\(d.home.sessions)-\(d.home.done?.count ?? 0)-\(d.home.planned?.id ?? "")")
+                Group { if let b = ready { CoachBriefCard(b: b, why: { brief = b }) } else { today } }.tourAnchor("today")
+                if pro.unlocked, let c = coach { CoachHomeRows(c: c, push: push, detail: { detail = IDBox(id: $0) }) }
+                V3ForYouSection(push: push, goTab: goTab, stamp: stamp)
                 week.tourAnchor("week")
                 flame.tourAnchor("flame")
                 SFeedSection(d: d).tourAnchor("feed")
@@ -282,6 +292,8 @@ struct V3Home: View {
         .background(V3Background())
         .onChange(of: social.openProfile) { _, u in if let u { social.openProfile = nil; push(.person(u)) } }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
+        .sheet(item: $brief) { CoachBriefSheet(b: $0).presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
+        .task(id: "\(stamp)-\(nut.rev)-\(pro.unlocked)") { if pro.unlocked, let v = await nut.get(CoachHome.self, "coachhome") { withAnimation(.easeOut(duration: 0.25)) { coach = v } } }
         .sheet(item: $planSel) { p in V3PlanSheet(item: p, edit: { id in push(.modelEdit(id)) }) }
     }
 
@@ -538,7 +550,7 @@ struct V3Tools: View {
                           ("🔥", "Calories", "Objectif, dépense, répartition et projection", "tool:cal"),
                           ("📈", "Bilan et analyses", "Ta vraie dépense et tes graphiques", "tool:bilan"),
                           ("❤️", "Mes goûts", "Régime, temps, ce que tu n'aimes pas", "tool:prefs")]),
-        ("Accompagnement", [("💬", "Coach", "Conseils et bilan personnalisé", "tool:coach")]),
+        ("Accompagnement", [("💬", "Coach", "Mon suivi, mes analyses et mes bilans", "tool:coach")]),
     ]
     var body: some View {
         ScrollView {

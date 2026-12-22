@@ -17,6 +17,8 @@ struct V3Workout: View {
     @State private var noteText = ""
     @State private var fiche = false
     @State private var help = false
+    @ObservedObject private var pro = Premium.shared
+    private var tip: CoachTip? { pro.unlocked ? w.coach : nil }
 
     private var current: Int? { w.sets.firstIndex { !$0.ok } }
     private var allDone: Bool { current == nil }
@@ -57,6 +59,7 @@ struct V3Workout: View {
                     }
                     lastTime
                     sets
+                    if let t = tip { CoachTipCard(tip: t).transition(.opacity.combined(with: .move(edge: .bottom))) }
                     Button { noteText = w.note; note = true } label: {
                         Label(w.note.isEmpty ? "Ajouter une note" : w.note, systemImage: "note.text").font(.subheadline)
                             .foregroundStyle(.secondary).lineLimit(2)
@@ -71,7 +74,7 @@ struct V3Workout: View {
                 act(g.translation.width < 0 ? "gnext" : "gprev")
             })
             VStack { topBar; Spacer(); bottomBar }
-            if ui.session.isResting { V3Rest(w: w, act: { act($0) }).transition(.opacity.combined(with: .scale(scale: 0.96))) }
+            if ui.session.isResting { V3Rest(w: w, tip: tip, act: { act($0) }).transition(.opacity.combined(with: .scale(scale: 0.96))) }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: ui.session.isResting)
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: w.index)
@@ -261,12 +264,13 @@ struct V3Workout: View {
 /// Repos : grand anneau, +15 s, passer, et la série suivante.
 struct V3Rest: View {
     let w: V3.Workout
+    var tip: CoachTip?
     let act: (String) -> Void
     @ObservedObject var ui = PhoneUI.shared
     var body: some View {
         ZStack {
             V3Background().opacity(0.97)
-            VStack(spacing: 28) {
+            VStack(spacing: tip == nil ? 28 : 20) {
                 Text("Repos").font(.headline).foregroundStyle(.secondary).padding(.top, 70)
                 TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
                     let end = ui.session.restEndDate ?? ctx.date
@@ -288,7 +292,8 @@ struct V3Rest: View {
                     Button { act("stoprest") } label: { Text("Passer").font(.system(size: 18, weight: .semibold)).frame(width: 140, height: 64) }
                         .buttonStyle(.plain).v3Glass(Capsule(), tint: V3C.accent.opacity(0.5), interactive: true)
                 }
-                Spacer()
+                if let t = tip { CoachTipCard(tip: t).padding(.horizontal, 16) }
+                Spacer(minLength: 0)
                 if let i = w.sets.firstIndex(where: { !$0.ok }) {
                     HStack {
                         VStack(alignment: .leading) {

@@ -11,6 +11,7 @@ struct V3AnalysisSheet: View {
     @ObservedObject var ui = PhoneUI.shared
     @Environment(\.dismiss) private var dismiss
     @State private var publish = false
+    @ObservedObject private var pro = Premium.shared
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -23,6 +24,7 @@ struct V3AnalysisSheet: View {
                                 if let t = a.start { Text(Date(timeIntervalSince1970: t / 1000).formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "fr_FR")))).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
+                        if pro.unlocked && a.kind == "gym" { CoachDayBody(id: id) }
                         if let t = a.pub?.txt, !t.isEmpty { Text(t).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true) }
                         if let ph = a.pub?.ph, !ph.isEmpty { SPhotoStrip(u: store.data?.user.handle ?? "", ids: ph) }
                         Button { publish = true } label: {

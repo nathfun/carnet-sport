@@ -84,6 +84,7 @@ struct V3: Decodable {
         var sug: Double?
         var deload: Bool?
         var stag: String?
+        var coach: CoachTip?
     }
     // Pages supplémentaires
     struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = []; var i: [String]?; var s: [String]?; var pp: [Slot]? }
