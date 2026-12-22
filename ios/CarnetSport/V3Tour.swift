@@ -25,7 +25,13 @@ final class V3Tour: ObservableObject {
         Step(tab: "home", anchor: nil, icon: "checkmark.seal.fill", title: "Tu es prêt 💪", text: "Tu peux revoir cette visite quand tu veux dans Réglages › Compte. Bonne séance !"),
     ]
     @Published var index: Int? = nil
-    @Published var frames: [String: CGRect] = [:]
+    /// Positions des éléments à montrer. Elles changent à chaque pixel de défilement : on ne prévient l'écran que pendant la visite, sinon toute l'app se redessine en continu.
+    private(set) var frames: [String: CGRect] = [:]
+    func place(_ id: String, _ f: CGRect) {
+        guard frames[id] != f else { return }
+        if index != nil { objectWillChange.send() }
+        frames[id] = f
+    }
     var step: Step? { index.map { Self.steps[$0] } }
     func start() { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { index = 0 } }
     func next() {
@@ -51,8 +57,8 @@ extension View {
     func tourAnchor(_ id: String) -> some View {
         background(GeometryReader { g in
             Color.clear
-                .onAppear { V3Tour.shared.frames[id] = g.frame(in: .global) }
-                .onChange(of: g.frame(in: .global)) { _, f in V3Tour.shared.frames[id] = f }
+                .onAppear { V3Tour.shared.place(id, g.frame(in: .global)) }
+                .onChange(of: g.frame(in: .global)) { _, f in V3Tour.shared.place(id, f) }
         })
     }
 }

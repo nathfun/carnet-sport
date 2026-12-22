@@ -330,7 +330,10 @@ struct SFeedSection: View {
                         NavigationLink(value: V3Route.socFriends(0)) { Label("Trouver des amis", systemImage: "person.badge.plus") }.buttonStyle(V3PrimaryStyle(height: 46))
                     }.padding(18).frame(maxWidth: .infinity).v3Card()
                 }
-                ForEach(shown, id: \.key) { a in SFeedCard(a: a, mine: a.owner == d.user.handle) }
+                // Les cartes ne se dessinent qu'en arrivant à l'écran.
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(shown, id: \.key) { a in SFeedCard(a: a, mine: a.owner == d.user.handle) }
+                }
             }
             .task { if !s.loaded { await s.refresh() } }
             .onChange(of: s.loaded) { _, l in if l, s.me != nil, s.me?.privacy.gym == nil, !UserDefaults.standard.bool(forKey: "socGymAsked") { askGym = true } }

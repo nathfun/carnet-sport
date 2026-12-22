@@ -20,7 +20,11 @@ import PhotosUI
             defer { busy.remove(k) }
             struct P: Decodable { var img: String? }
             guard let p = try? await Social.shared.get(P.self, "/social/photo/\(u)/\(id)" + (dish.isEmpty ? "" : "?d=\(dish)")) else { return }
-            if let s = p.img, let d = Data(base64Encoded: s), let im = UIImage(data: d) { cache.setObject(im, forKey: k as NSString) } else { missing.insert(k) }
+            if let s = p.img, let d = Data(base64Encoded: s), let raw = UIImage(data: d) {
+                // Décodée à part, pour ne pas bloquer le défilement.
+                let im = await raw.byPreparingForDisplay() ?? raw
+                cache.setObject(im, forKey: k as NSString)
+            } else { missing.insert(k) }
             rev += 1
         }
     }
