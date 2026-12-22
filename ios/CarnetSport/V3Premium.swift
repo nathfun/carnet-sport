@@ -20,8 +20,12 @@ import StoreKit
     @Published var error = ""
     private var listener: Task<Void, Never>?
 
+    private var admin: Bool { V3Store.shared.data?.user.admin == true }
+    /// Réservé à l'administrateur : voir l'app comme quelqu'un sans abonnement. Ne peut que retirer l'accès, jamais l'ouvrir.
+    @Published var asFree = UserDefaults.standard.bool(forKey: "adminAsFree") { didSet { UserDefaults.standard.set(asFree, forKey: "adminAsFree") } }
+    private var hidden: Bool { asFree && admin }
     /// L'administrateur garde l'accès pour tester.
-    var unlocked: Bool { active || V3Store.shared.data?.user.admin == true }
+    var unlocked: Bool { !hidden && (active || admin) }
 
     func start() {
         guard listener == nil else { return }
@@ -47,7 +51,7 @@ import StoreKit
         for await r in StoreKit.Transaction.currentEntitlements {
             if case .verified(let t) = r, [Self.monthlyID, Self.yearlyID].contains(t.productID), t.revocationDate == nil { found = t; jws = r.jwsRepresentation }
         }
-        active = found != nil
+        active = found != nil && !hidden
         plan = found?.productID ?? ""
         until = found?.expirationDate
         renews = true
@@ -67,7 +71,7 @@ import StoreKit
         do {
             switch try await p.purchase() {
             case .success(let r):
-                if case .verified(let t) = r { await t.finish(); await refresh(); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+                if case .verified(let t) = r { await t.finish(); asFree = false; await refresh(); UINotificationFeedbackGenerator().notificationOccurred(.success) }
                 else { error = "L'App Store n'a pas pu confirmer l'achat." }
             case .pending: error = "Achat en attente d'une validation (par exemple un parent)."
             case .userCancelled: break
@@ -269,6 +273,7 @@ struct V3Paywall: View {
 
 struct V3PremiumPage: View {
     @ObservedObject private var pro = Premium.shared
+    @ObservedObject private var store = V3Store.shared
     @State private var buy = false
     @State private var manage = false
     private var product: Product? { pro.plan == Premium.yearlyID ? pro.yearly : pro.monthly }
@@ -299,6 +304,12 @@ struct V3PremiumPage: View {
                 if !pro.error.isEmpty { Text(pro.error).font(.footnote).foregroundStyle(.secondary) }
             }
             V3ProStarLegend().padding(.horizontal, 16)
+            if store.data?.user.admin == true {
+                V3Header("Test (toi seul le vois)")
+                Toggle(isOn: Binding(get: { pro.asFree }, set: { pro.asFree = $0; Task { await pro.refresh() } })) {
+                    VStack(alignment: .leading, spacing: 2) { Text("Voir l'app sans Premium").font(.system(size: 16, weight: .semibold)); Text("Comme quelqu'un qui n'est pas ou plus abonné. Un thème exclusif repasse à l'orange.").font(.footnote).foregroundStyle(.secondary) }
+                }.tint(V3C.accent).padding(16).v3Card(22)
+            }
         }
         .task { await pro.refresh() }
         .sheet(isPresented: $buy) { V3Paywall() }
