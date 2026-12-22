@@ -444,7 +444,7 @@ struct V3SettingsPage: View {
                 }.padding(16).v3Card().foregroundStyle(V3C.ink)
             }.buttonStyle(V3PressStyle())
             NavigationLink(value: V3Route.premium) {
-                V3Row(leading: Image(systemName: "star.fill").font(.system(size: 17)).foregroundStyle(V3Gold.ink).frame(width: 32, height: 32).background(V3Gold.fill, in: RoundedRectangle(cornerRadius: 9)),
+                V3Row(leading: V3StarShape().fill(V3Gold.ink).frame(width: 20, height: 20).frame(width: 32, height: 32).background(V3Gold.fill, in: RoundedRectangle(cornerRadius: 9)),
                       title: "Premium", subtitle: pro.active ? "Actif" : "Coach, nutrition et thèmes exclusifs")
             }.buttonStyle(V3PressStyle()).v3Card()
             V3Header("Profil sportif")

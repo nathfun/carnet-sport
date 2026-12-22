@@ -73,7 +73,7 @@ struct CoachWho: View {
     var body: some View {
         HStack(spacing: 10) {
             CoachMark()
-            VStack(alignment: .leading, spacing: 0) { Text("Coach").font(.subheadline.weight(.bold)); Text(sub).font(.footnote).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 0) { HStack(spacing: 5) { Text("Coach").font(.subheadline.weight(.bold)); V3ProStar(size: 13) }; Text(sub).font(.footnote).foregroundStyle(.secondary) }
         }
     }
 }
@@ -160,7 +160,7 @@ struct CoachHomeRows: View {
     }
     func row(_ icon: String, _ t: String, _ s: String, _ go: @escaping () -> Void) -> some View {
         Button { UISelectionFeedbackGenerator().selectionChanged(); go() } label: {
-            V3Row(leading: Image(systemName: icon).font(.system(size: 19, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 30), title: t, subtitle: s)
+            V3Row(leading: Image(systemName: icon).font(.system(size: 19, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 30), title: t, subtitle: s, pro: true)
         }.buttonStyle(V3PressStyle())
     }
 }
@@ -177,6 +177,7 @@ struct CoachTipCard: View {
                 Text(tip.s).font(.subheadline).foregroundStyle(.secondary)
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            V3ProStar(size: 14)
         }.padding(16).background(coachWash).v3Card(22).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .accessibilityElement(children: .combine)
     }
@@ -349,8 +350,8 @@ struct V3EndSheet: View {
         Button { buy = true } label: {
             HStack(spacing: 12) {
                 CoachMark()
-                VStack(alignment: .leading, spacing: 2) { Text("L'analyse du coach").font(.system(size: 16, weight: .semibold)); Text("Ce qui a progressé, et quoi faire la prochaine fois").font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading)
-                Spacer(minLength: 4); Text("Premium").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text("L'analyse du coach").font(.system(size: 16, weight: .semibold)); V3ProStar() }; Text("Ce qui a progressé, et quoi faire la prochaine fois").font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading)
+                Spacer(minLength: 4); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }.padding(16).v3Card(22)
         }.buttonStyle(V3PressStyle())
     }
@@ -416,7 +417,7 @@ struct V3CoachPage: View {
     var locked: some View {
         VStack(alignment: .leading, spacing: 12) {
             CoachMark(size: 48)
-            Text("Un coach qui suit chaque séance").font(.title2.weight(.bold))
+            HStack(spacing: 8) { Text("Un coach qui suit chaque séance").font(.title2.weight(.bold)); V3ProStar(size: 18) }
             Text("Il prépare tes charges, t'aide entre les séries, analyse ta séance et fait le bilan de ta semaine.").foregroundStyle(.secondary)
             Button("Découvrir Premium") { buy = true }.buttonStyle(V3PrimaryStyle(height: 52)).padding(.top, 6)
         }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()

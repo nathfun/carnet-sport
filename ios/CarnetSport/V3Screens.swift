@@ -186,11 +186,16 @@ struct V3Row<Leading: View>: View {
     var subtitle: String = ""
     var trailing: String = ""
     var chevron = true
+    /// Fait partie de Premium : une petite étoile dorée suit le titre.
+    var pro = false
     var body: some View {
         HStack(spacing: 12) {
             leading
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(V3C.ink)
+                HStack(spacing: 6) {
+                    Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(V3C.ink)
+                    if pro { V3ProStar() }
+                }
                 if !subtitle.isEmpty { Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
             }
             Spacer(minLength: 6)
@@ -539,7 +544,9 @@ struct V3Tools: View {
     @ObservedObject private var pro = Premium.shared
     @State private var buy = false
     /// Le Coach fait partie de Premium. La nutrition est ouverte à tous pendant les tests.
-    func locked(_ k: String) -> Bool { k == "tool:coach" && !pro.unlocked }
+    /// Ajouter un outil ici suffit : il prend l'étoile et se verrouille.
+    static let premium: Set<String> = ["tool:coach"]
+    func locked(_ k: String) -> Bool { Self.premium.contains(k) && !pro.unlocked }
     let groups: [(String, [(String, String, String, String)])] = [
         ("Entraînement", [("🏋️", "Charge max", "Estimer mon maximum et mes charges", "tool:cm"),
                           ("⏱️", "Chronos", "Repos, minuteur et intervalles", "tool:chrono"),
@@ -566,7 +573,7 @@ struct V3Tools: View {
                                     if locked(r.3) { buy = true; return }
                                     switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.nutGoal); case "tool:scan": push(.scanner); case "tool:rec": push(.recipes); case "tool:bilan": push(.nutReview); case "tool:prefs": push(.nutPrefs); case "tool:coach": push(.coach); default: open(r.3) }
                                 } label: {
-                                    V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2, trailing: locked(r.3) ? "Premium" : "")
+                                    V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2, pro: Self.premium.contains(r.3))
                                 }.buttonStyle(V3PressStyle())
                             }
                         }

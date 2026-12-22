@@ -111,6 +111,36 @@ extension View {
     }
 }
 
+/// L'étoile dorée : le signe discret de tout ce que Premium débloque. Le même dessin partout.
+struct V3StarShape: Shape {
+    func path(in r: CGRect) -> Path {
+        let k = min(r.width, r.height) / 100, o = CGPoint(x: r.midX - 50 * k, y: r.midY - 50 * k)
+        func star(_ p: inout Path, _ x: CGFloat, _ y: CGFloat, _ s: CGFloat) {
+            func at(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: o.x + (x + dx * s) * k, y: o.y + (y + dy * s) * k) }
+            let c: CGFloat = 0.113
+            p.move(to: at(0, -1))
+            p.addQuadCurve(to: at(1, 0), control: at(c, -c)); p.addQuadCurve(to: at(0, 1), control: at(c, c))
+            p.addQuadCurve(to: at(-1, 0), control: at(-c, c)); p.addQuadCurve(to: at(0, -1), control: at(-c, -c))
+            p.closeSubpath()
+        }
+        var p = Path(); star(&p, 40, 56, 40); star(&p, 80, 22, 20); return p
+    }
+}
+struct V3ProStar: View {
+    var size: CGFloat = 15
+    var body: some View {
+        V3StarShape().fill(V3C.light ? LinearGradient(colors: [V3Gold.mid, V3Gold.dark], startPoint: .topLeading, endPoint: .bottomTrailing) : V3Gold.fill)
+            .frame(width: size, height: size).accessibilityElement().accessibilityLabel("Premium")
+    }
+}
+/// « Cette étoile signale ce qui est inclus dans Premium. »
+struct V3ProStarLegend: View {
+    var body: some View {
+        HStack(spacing: 8) { V3ProStar(size: 16).accessibilityHidden(true); Text("Cette étoile signale tout ce que Premium débloque dans l'app.").font(.footnote).foregroundStyle(.secondary) }
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct V3ProBadge: View {
     var body: some View {
         Text("Premium").font(.system(size: 11, weight: .heavy)).foregroundStyle(V3Gold.ink)
@@ -155,6 +185,7 @@ struct V3Paywall: View {
                     line("fork.knife", "Nutrition", "Repères du jour et idées de repas")
                     line("paintbrush", "Thèmes exclusifs", "Or, Carbone, Aurore et Magma")
                     line("star", "Anneau doré", "Autour de ta photo, visible par tes amis")
+                    V3ProStarLegend()
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                 if pro.monthly == nil && pro.yearly == nil {
                     if pro.loading { ProgressView().padding(.vertical, 30) }
@@ -244,6 +275,7 @@ struct V3PremiumPage: View {
                 Button("Restaurer mes achats") { Task { await pro.restore() } }.foregroundStyle(V3C.accentSoft).disabled(pro.busy)
                 if !pro.error.isEmpty { Text(pro.error).font(.footnote).foregroundStyle(.secondary) }
             }
+            V3ProStarLegend().padding(.horizontal, 16)
         }
         .task { await pro.refresh() }
         .sheet(isPresented: $buy) { V3Paywall() }
@@ -261,7 +293,7 @@ struct V3PremiumThemes: View {
     @State private var buy = false
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) { Text("EXCLUSIFS").font(.footnote).foregroundStyle(.secondary); V3ProBadge() }.padding(.leading, 16)
+            HStack(spacing: 8) { Text("EXCLUSIFS").font(.footnote).foregroundStyle(.secondary); V3ProStar(size: 14) }.padding(.leading, 16)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
                 ForEach(V3Palette.allCases.filter(\.premium)) { p in
                     Button { if pro.unlocked { pick(p) } else { buy = true } } label: { tile(p) }.buttonStyle(V3PressStyle())
