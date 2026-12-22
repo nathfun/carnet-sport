@@ -89,6 +89,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             Task { @MainActor in GoogleSignIn.shared.receive(body) }
         case "soc":
             Task { @MainActor in Social.shared.receive(body) }
+        case "nut":
+            Task { @MainActor in Nut.shared.receive(body) }
         case "backupchunk":
             V3Store.shared.receiveBackup(body)
         case "analysis", "history", "nsearch", "route", "exo", "exinfo", "medialist", "acct", "calc", "coach", "coachprompt", "tplnew", "gendef", "genout", "genapplied", "restored", "acctres", "recap":

@@ -202,6 +202,7 @@ function eatSheet() {
 }
 function addEat(fid, g) { const S = C().S(), k = day(dayT); S.eat = S.eat || {}; (S.eat[k] = S.eat[k] || []).push({ fid, g, t: Date.now() }); C().save(); }
 window.NUTRI = {
+  base: () => BASE.map(f => ({ ...f, e: EMO[f.cat] || '🍽️' })),
   suggest(tot) { const h = new Date().getHours(), when = h < 10 ? 'matin' : h < 14 ? 'midi' : h < 18 ? 'collation' : 'soir'; const L = IDEAS.map((_, i) => idea(i)).filter(x => x.when === when).sort((a, b) => b.p - a.p); return L[Math.floor((new Date().getDate()) % Math.max(1, L.length))] || null; },
   afterWorkout() { const s = this.suggest(); return s ? { n: s.n, p: Math.round(s.p), kcal: Math.round(s.kcal), items: s.it.map(y => y.f.n.toLowerCase() + ' ' + y.g + ' g').join(' · '), i: s.i } : null; },
   ate(i) { for (const y of idea(i).it) addEat(y.f.id, y.g); },

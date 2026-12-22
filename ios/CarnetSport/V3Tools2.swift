@@ -219,17 +219,6 @@ struct V3CaloriesPage: View {
     static let neat: [(String, String, Double)] = [("assis", "Assis", 0.15), ("moments", "Debout par moments", 0.3), ("souvent", "Debout souvent", 0.45), ("actif", "Très actif", 0.6)]
     static let met: [(String, String, Double)] = [("leg", "Légère", 4), ("moy", "Moyenne", 6), ("int", "Intense", 8)]
     static let goals: [(String, String, String, Double)] = [("perte", "Perdre du poids", "−20 %", -0.2), ("maintien", "Maintien", "±0 %", 0), ("prise", "Prise de masse", "+10 %", 0.1)]
-    static let meals: [Int: [(String, String, Double, Bool)]] = [
-        1: [("Repas", "12 h – 14 h", 100, false)],
-        2: [("Déjeuner", "12 h – 14 h", 45, false), ("Dîner", "19 h 30 – 21 h", 55, false)],
-        3: [("Petit-déjeuner", "7 h – 9 h", 25, false), ("Déjeuner", "12 h – 14 h", 40, false), ("Dîner", "19 h 30 – 21 h", 35, false)],
-        4: [("Petit-déjeuner", "7 h – 9 h", 25, false), ("Déjeuner", "12 h – 14 h", 35, false), ("Goûter", "16 h – 17 h", 10, true), ("Dîner", "19 h 30 – 21 h", 30, false)],
-        5: [("Petit-déjeuner", "7 h – 9 h", 20, false), ("Collation", "10 h – 11 h", 10, true), ("Déjeuner", "12 h – 14 h", 30, false), ("Goûter", "16 h – 17 h", 10, true), ("Dîner", "19 h 30 – 21 h", 30, false)],
-        6: [("Petit-déjeuner", "7 h – 9 h", 20, false), ("Collation", "10 h – 11 h", 8, true), ("Déjeuner", "12 h – 14 h", 28, false), ("Goûter", "16 h – 17 h", 8, true), ("Dîner", "19 h 30 – 21 h", 28, false), ("Collation du soir", "22 h", 8, true)],
-        7: [("Petit-déjeuner", "7 h – 9 h", 18, false), ("Collation", "10 h – 11 h", 8, true), ("Déjeuner", "12 h – 14 h", 26, false), ("Goûter", "16 h – 17 h", 8, true), ("Après la séance", "18 h – 19 h", 8, true), ("Dîner", "19 h 30 – 21 h", 24, false), ("Collation du soir", "22 h", 8, true)]]
-    static let mcol: [Color] = [Color(red: 1, green: 0.54, blue: 0.24), Color(red: 0.18, green: 0.42, blue: 1), Color(red: 0.55, green: 0.36, blue: 0.96), Color(red: 0.06, green: 0.73, blue: 0.51), Color(red: 0.96, green: 0.25, blue: 0.37), Color(red: 0.96, green: 0.71, blue: 0), Color(red: 0.02, green: 0.71, blue: 0.83)]
-    static let cP = Color(red: 0.18, green: 0.42, blue: 1), cF = Color(red: 0.96, green: 0.71, blue: 0), cC = Color(red: 0.06, green: 0.73, blue: 0.51)
-
     struct R { let bmr, neat, sport, tdee, kcal, p, f, carb: Double; let goals: [String: Double] }
     func calc(_ c: V3Store.CalIn, w: Double) -> R {
         let lbm = c.bf > 0 ? w * (1 - c.bf / 100) : 0
@@ -247,11 +236,12 @@ struct V3CaloriesPage: View {
         let enc = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(x))) as? [String: Any] ?? [:]
         var o = enc; o["age"] = age; o["h"] = h
         ui.command("calset", "", extra: ["c": o])
+        Nut.shared.rev += 1
     }
     func n(_ v: Double) -> String { Fmt.num(v, 0) }
 
     var body: some View {
-        V3Page(title: "Calories") {
+        V3Page(title: "Ma dépense") {
             if let c, let b = store.calc?.b { content(c, w: b.w) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
         }
         .onAppear { ui.command("calget") }
@@ -264,48 +254,16 @@ struct V3CaloriesPage: View {
     @ViewBuilder func content(_ c: V3Store.CalIn, w: Double) -> some View {
         let r = calc(c, w: w)
         let g = Self.goals.first { $0.0 == c.goal } ?? Self.goals[1]
-        // résultat
+        // dépense totale
         VStack(alignment: .leading, spacing: 8) {
-            Text(g.1.uppercased()).font(.footnote.weight(.bold)).foregroundStyle(V3C.accentSoft)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(n(r.kcal)).font(.system(size: 52, weight: .heavy, design: .rounded)).contentTransition(.numericText())
-                Text("kcal / jour").font(.headline).foregroundStyle(.secondary)
+                Text(n(r.tdee)).font(.system(size: 48, weight: .heavy, design: .rounded)).contentTransition(.numericText())
+                Text("kcal dépensées par jour").font(.headline).foregroundStyle(.secondary)
             }
-            Text(c.goal == "maintien" ? "Ta dépense est de \(n(r.tdee)) kcal par jour : manger autant garde ton poids stable. Avec assez de protéines et la muscu, c'est la recomposition."
-                 : "Ta dépense est de \(n(r.tdee)) kcal par jour ; \(g.2), soit environ \(Fmt.num(abs(r.kcal - r.tdee) * 7 / 7700, 2)) kg \(r.kcal < r.tdee ? "perdu" : "pris") par semaine.")
-                .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             gauge(r)
-            HStack(spacing: 16) {
-                Chart {
-                    SectorMark(angle: .value("p", r.p * 4), innerRadius: .ratio(0.68), angularInset: 1.5).foregroundStyle(Self.cP)
-                    SectorMark(angle: .value("l", r.f * 9), innerRadius: .ratio(0.68), angularInset: 1.5).foregroundStyle(Self.cF)
-                    SectorMark(angle: .value("g", r.carb * 4), innerRadius: .ratio(0.68), angularInset: 1.5).foregroundStyle(Self.cC)
-                }.frame(width: 112, height: 112)
-                .overlay { VStack(spacing: 0) { Text(n(r.kcal)).v3Rounded(17, .bold); Text("kcal").font(.caption2).foregroundStyle(.secondary) } }
-                VStack(alignment: .leading, spacing: 6) {
-                    macro(Self.cP, "\(n(r.p)) g", "protéines")
-                    macro(Self.cF, "\(n(r.f)) g", "lipides")
-                    macro(Self.cC, "\(n(r.carb)) g", "glucides")
-                    macro(.purple.opacity(0.7), "30 à 40 g", "fibres")
-                }
-            }.padding(.top, 6)
+            Text("Une estimation de départ. Le bilan de la semaine la remplace par ta vraie dépense dès qu'il a assez de données.").font(.footnote).foregroundStyle(.secondary)
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: c)
-
-        // objectif
-        V3Header("Choisis ton objectif")
-        HStack(spacing: 8) {
-            ForEach(Self.goals, id: \.0) { o in
-                Button { set { $0.goal = o.0 } } label: {
-                    VStack(spacing: 3) {
-                        Text(o.1).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                        Text(n(r.goals[o.0] ?? 0)).v3Rounded(20, .bold)
-                        Text(o.0 == "maintien" ? "poids stable" : "≈ \(o.3 < 0 ? "−" : "+")\(Fmt.num(abs((r.goals[o.0] ?? 0) - r.tdee) * 7 / 7700, 2)) kg/sem.").font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                    }.frame(maxWidth: .infinity).padding(.vertical, 12).v3Card(18)
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(c.goal == o.0 ? V3C.accent : .clear, lineWidth: 2))
-                }.buttonStyle(V3PressStyle())
-            }
-        }
         // toi
         V3Header("Toi")
         V3Group {
@@ -349,9 +307,7 @@ struct V3CaloriesPage: View {
             poste(.blue, "Journée", "Activité hors sport", r.neat, r.tdee, "Marcher, les escaliers, aller en cours.")
             poste(V3C.green, "Sport", "Tes séances", r.sport, r.tdee, "\(c.sess) séances de \(c.min) min par semaine, ramenées à un jour.")
         }
-        // repas
-        meals(c, r)
-        Text("Estimation à ±10 % : pèse-toi 3 matins par semaine et ajuste de 150 kcal si ta moyenne bouge trop.").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
+        Text("Estimation à ±10 %.").font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 4)
     }
 
     func gauge(_ r: R) -> some View {
@@ -375,9 +331,6 @@ struct V3CaloriesPage: View {
         }.padding(.top, 6)
     }
     func legend(_ c: Color, _ t: String) -> some View { HStack(spacing: 4) { Circle().fill(c).frame(width: 7, height: 7); Text(t) } }
-    func macro(_ c: Color, _ v: String, _ l: String) -> some View {
-        HStack(spacing: 8) { Circle().fill(c).frame(width: 9, height: 9); Text(v).v3Rounded(15, .bold); Text(l).font(.footnote).foregroundStyle(.secondary) }
-    }
     func poste(_ c: Color, _ tag: String, _ t: String, _ v: Double, _ tdee: Double, _ d: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             RoundedRectangle(cornerRadius: 3).fill(c).frame(width: 6)
@@ -387,43 +340,6 @@ struct V3CaloriesPage: View {
                 Text(d).font(.caption).foregroundStyle(.secondary)
             }
         }.padding(14).v3Card(20)
-    }
-    @ViewBuilder func meals(_ c: V3Store.CalIn, _ r: R) -> some View {
-        let ms = Self.meals[c.meals] ?? Self.meals[3]!
-        let tw = ms.reduce(0) { $0 + $1.2 }
-        let snacks = ms.filter { $0.3 }.count, mains = max(1, ms.filter { !$0.3 }.count)
-        let pSnack = (r.p * 0.1).rounded(), pMain = ((r.p - pSnack * Double(snacks)) / Double(mains)).rounded()
-        let rows: [(String, String, Double, Int, Double, Double, Double)] = ms.map { m in
-            let k = (r.kcal * m.2 / tw).rounded(), pp = m.3 ? pSnack : pMain
-            let rest = max(0, k - pp * 4), share = rest / max(1, r.f * 9 + r.carb * 4)
-            return (m.0, m.1, k, Int((m.2 / tw * 100).rounded()), pp, (r.f * share).rounded(), (r.carb * share).rounded())
-        }
-        V3Header("Tes repas")
-        V3Group {
-            V3StepRow(icon: "fork.knife", title: "Répartis en", value: "\(c.meals) repas", minus: { set { $0.meals = max(1, $0.meals - 1) } }, plus: { set { $0.meals = min(7, $0.meals + 1) } })
-        }
-        VStack(spacing: 0) {
-            Chart(Array(rows.enumerated()), id: \.offset) { i, m in
-                SectorMark(angle: .value("k", m.2), innerRadius: .ratio(0.7), angularInset: 1.5).foregroundStyle(Self.mcol[i % Self.mcol.count])
-            }.frame(height: 170)
-            .overlay { VStack(spacing: 0) { Text(n(r.kcal)).v3Rounded(22, .bold); Text("kcal en \(c.meals) repas").font(.caption2).foregroundStyle(.secondary) } }
-            .padding(.vertical, 12)
-            ForEach(Array(rows.enumerated()), id: \.offset) { i, m in
-                Divider()
-                HStack(spacing: 12) {
-                    Circle().fill(Self.mcol[i % Self.mcol.count]).frame(width: 10, height: 10)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(m.1).font(.caption2).foregroundStyle(.secondary)
-                        Text(m.0).font(.subheadline.weight(.semibold))
-                        HStack(spacing: 8) {
-                            Text("\(n(m.4)) g prot.").foregroundStyle(Self.cP); Text("\(n(m.5)) g lip.").foregroundStyle(Self.cF); Text("\(n(m.6)) g gluc.").foregroundStyle(Self.cC)
-                        }.font(.caption2.weight(.semibold))
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 0) { Text(n(m.2)).v3Rounded(17, .bold); Text("\(m.3) %").font(.caption2).foregroundStyle(.secondary) }
-                }.padding(.vertical, 10)
-            }
-        }.padding(.horizontal, 16).padding(.bottom, 4).v3Card()
     }
 }
 

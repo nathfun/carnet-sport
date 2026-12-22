@@ -149,6 +149,7 @@ function calCalc(c, b) {
   const kcal = g(c.goal), p = Math.round(1.8 * w), f = Math.round(0.8 * w), carb = Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4));
   return { bmr, neat, sport, tdee, kcal, p, f, carb, goals: { perte: g('perte'), maintien: g('maintien'), prise: g('prise') } };
 }
+window.CAL_CALC = calCalc;
 function vCalories() {
   const t = T(), c = t.cal, b = t.b, r = calCalc(c, b), diff = r.kcal - r.tdee;
   const scale = Math.max(r.tdee, r.kcal) * 1.08, pct = v => v / scale * 100;

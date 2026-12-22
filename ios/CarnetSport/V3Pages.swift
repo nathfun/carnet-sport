@@ -6,6 +6,7 @@ enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
     case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security
     case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal, socBlocked, socReports, premium
+    case scanner, recipes, nutGoal, nutReview, nutTrain
 }
 
 struct V3RouteView: View {
@@ -22,7 +23,12 @@ struct V3RouteView: View {
                 case .settings: V3SettingsPage(d: d, open: open)
                 case .chargeMax: V3ChargeMaxPage(d: d)
                 case .chronos: V3ChronosPage()
-                case .nutrition: V3NutritionPage(d: d, open: open)
+                case .nutrition: V3NutritionPage()
+                case .scanner: V3ScannerPage()
+                case .recipes: V3RecipesPage()
+                case .nutGoal: V3NutGoalPage()
+                case .nutReview: V3NutReviewPage()
+                case .nutTrain: V3NutTrainPage()
                 case .compare: V3ComparePage(d: d, open: open)
                 case .model(let id): V3ModelPage(d: d, id: id, open: open)
                 case .modelEdit(let id): V3ModelEditor(d: d, id: id)
@@ -678,58 +684,6 @@ struct V3ChronosPage: View {
             Text(v).v3Rounded(20).frame(width: 74)
             V3RoundButton(symbol: "plus", size: 36) { plus(); UISelectionFeedbackGenerator().selectionChanged() }
         }.padding(.horizontal, 16).frame(minHeight: 58)
-    }
-}
-
-// MARK: - Nutrition
-
-struct V3NutritionPage: View {
-    let d: V3
-    let open: (String) -> Void
-    @ObservedObject var ui = PhoneUI.shared
-    @State private var adding = false
-    func macro(_ n: String, _ v: Double, _ t: Double, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack { Text(n).font(.footnote); Spacer(); Text("\(Fmt.num(v, 0)) / \(Fmt.num(t, 0)) g").v3Rounded(12, .medium).foregroundStyle(.secondary) }
-            ProgressView(value: min(v, t), total: max(t, 1)).tint(c)
-        }
-    }
-    var body: some View {
-        let n = d.nutri ?? V3.Nutri()
-        V3Page(title: "Nutrition") {
-            HStack(spacing: 16) {
-                ZStack {
-                    Circle().stroke(V3C.track, lineWidth: 10)
-                    Circle().trim(from: 0, to: min(1, n.kcal / max(n.tk, 1))).stroke(V3C.accent, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
-                    VStack(spacing: 0) { Text(Fmt.num(n.kcal, 0)).v3Rounded(24, .bold); Text("sur \(Fmt.num(n.tk, 0)) kcal").font(.caption2).foregroundStyle(.secondary) }
-                }.frame(width: 110, height: 110)
-                VStack(spacing: 10) {
-                    macro("Protéines", n.p, n.tp, V3C.accent); macro("Glucides", n.g, n.tg, .orange); macro("Lipides", n.l, n.tl, .cyan)
-                }
-            }.padding(16).v3Card()
-            HStack(spacing: 12) {
-                Text("💧").font(.system(size: 24))
-                VStack(alignment: .leading) { Text("Eau").font(.headline); Text("\(Fmt.num(Double(n.water) * 0.25, 2)) L").v3Rounded(13, .medium).foregroundStyle(.secondary) }
-                Spacer()
-                V3RoundButton(symbol: "minus", size: 36) { ui.command("sip", "-1") }
-                Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); ui.command("sip", "1") } label: { Text("+ 250 ml").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36) }
-                    .buttonStyle(.plain).foregroundStyle(V3C.accentSoft).v3Glass(Capsule(), interactive: true)
-            }.padding(16).v3Card()
-            V3Header("Aujourd'hui")
-            V3Group {
-                if n.rows.isEmpty { Text("Rien de noté pour l'instant.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(16) }
-                ForEach(Array(n.rows.enumerated()), id: \.offset) { i, r in
-                    if i > 0 { V3Divider(inset: 62) }
-                    V3Row(leading: Text(r.e).font(.system(size: 24)).frame(width: 34), title: r.n, subtitle: "\(Fmt.num(r.g, 0)) g · \(Fmt.num(r.kcal, 0)) kcal", chevron: false)
-                }
-            }
-            if n.tp - n.p > 5 { Text("Il te manque \(Fmt.num(n.tp - n.p, 0)) g de protéines aujourd'hui.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
-            HStack(spacing: 10) {
-                Button { adding = true } label: { Label("Ajouter un aliment", systemImage: "plus") }.buttonStyle(V3PrimaryStyle(height: 50))
-                Button { open("tool:nutri") } label: { Text("Idées repas").font(.headline).frame(maxWidth: .infinity).frame(height: 50) }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-            }
-        }
-        .sheet(isPresented: $adding) { V3FoodSearch() }
     }
 }
 

@@ -69,6 +69,10 @@ targets:
         buildPhase: resources
       - path: ../nutri.js
         buildPhase: resources
+      - path: ../nutri2.js
+        buildPhase: resources
+      - path: ../ciqual.js
+        buildPhase: resources
       - path: ../plan.js
         buildPhase: resources
       - path: ../push.js
@@ -101,7 +105,7 @@ targets:
         UIStatusBarStyle: UIStatusBarStyleDefault
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
-        NSCameraUsageDescription: Pour prendre en photo tes machines et ton évolution, et scanner le QR code d'un ami.
+        NSCameraUsageDescription: Pour prendre en photo tes machines et ton évolution, et scanner le code-barres d'un produit ou le QR code d'un ami.
         NSPhotoLibraryUsageDescription: Pour ajouter des photos et des GIF à tes exercices.
         CFBundleURLTypes:
           - CFBundleURLName: com.nathfun.carnetsport

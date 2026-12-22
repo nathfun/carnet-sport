@@ -306,51 +306,6 @@ struct V3PacePage: View {
     }
 }
 
-// MARK: - Ajouter un aliment
-
-struct V3FoodSearch: View {
-    @ObservedObject var store = V3Store.shared
-    @ObservedObject var ui = PhoneUI.shared
-    @Environment(\.dismiss) private var dismiss
-    @State private var q = ""
-    @State private var pick: V3Store.Food?
-    @State private var grams: Double = 100
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(store.foods) { f in
-                    Button { pick = f; grams = f.pg } label: {
-                        HStack(spacing: 12) {
-                            Text(f.e).font(.title2)
-                            VStack(alignment: .leading) { Text(f.n).foregroundStyle(V3C.ink); Text("\(Fmt.num(f.kcal, 0)) kcal · \(Fmt.num(f.p)) g prot. pour 100 g").font(.footnote).foregroundStyle(.secondary) }
-                        }
-                    }.listRowBackground(V3C.card)
-                }
-            }
-            .scrollContentBackground(.hidden).background(V3Background())
-            .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: "Poulet, riz, skyr…")
-            .onChange(of: q) { _, v in ui.command("nsearch", v) }
-            .onAppear { ui.command("nsearch", "") }
-            .navigationTitle("Ajouter un aliment").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
-            .sheet(item: $pick) { f in
-                VStack(spacing: 16) {
-                    Text("\(f.e) \(f.n)").font(.title3.weight(.bold)).padding(.top, 24)
-                    Text(f.pl.isEmpty ? "" : "Portion : \(f.pl) (\(Fmt.num(f.pg, 0)) g)").font(.footnote).foregroundStyle(.secondary)
-                    HStack(spacing: 18) {
-                        V3RoundButton(symbol: "minus") { grams = max(5, grams - 10) }
-                        (Text(Fmt.num(grams, 0)).font(.system(size: 44, weight: .bold, design: .rounded)) + Text(" g").font(.title3).foregroundColor(.secondary)).monospacedDigit()
-                        V3RoundButton(symbol: "plus") { grams += 10 }
-                    }
-                    Text("\(Fmt.num(f.kcal * grams / 100, 0)) kcal · \(Fmt.num(f.p * grams / 100)) g de protéines").v3Rounded(15).foregroundStyle(.secondary)
-                    Button { UINotificationFeedbackGenerator().notificationOccurred(.success); ui.command("eat", f.id, extra: ["g": grams]); pick = nil; dismiss() } label: { Text("Ajouter") }
-                        .buttonStyle(V3PrimaryStyle(height: 52))
-                }.padding(.horizontal, 20).presentationDetents([.height(360)]).preferredColorScheme(V3C.scheme)
-            }
-        }.preferredColorScheme(V3C.scheme)
-    }
-}
-
 // MARK: - Photos de progrès (prendre, importer, supprimer)
 
 struct V3PhotosPage: View {

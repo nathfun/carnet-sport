@@ -1,0 +1,48 @@
+/* Tests du moteur Nutrition : node tests/nutri.mjs */
+import fs from 'fs'; import vm from 'vm';
+let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log((c ? '  ok  ' : '  NON ') + n + (c ? '' : ' → ' + JSON.stringify(x))); };
+const DAY = 864e5, d0 = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return +d; })(), back = n => { const d = new Date(d0); d.setDate(d.getDate() - n); return +d; };
+function app(S, body = { w: 80, h: 180, age: 30 }, plan = []) {
+  S = { log: [], program: [], body: { weights: [] }, tools: {}, ...S }; const w = { VIEWS: { plannedToday: () => plan, plansAll: () => [] } }; w.window = w;
+  Object.assign(w, { document: { addEventListener() {}, getElementById: () => null }, console, setTimeout, CARNET: { S: () => S, body: () => body, save() {}, allEx: () => new Map([['sq', { n: 'Squat' }]]) } });
+  vm.createContext(w); for (const f of ['nutri.js', 'ciqual.js', 'nutri2.js']) { if (f === 'nutri2.js') vm.runInContext(fs.readFileSync('tools.js', 'utf8').match(/const NEAT = [\s\S]*?const GOAL = .*\n/)[0] + fs.readFileSync('tools.js', 'utf8').match(/function calCalc[\s\S]*?\n}\n/)[0] + 'window.CAL_CALC=calCalc;', w); vm.runInContext(fs.readFileSync(f, 'utf8'), w); }
+  return { S, n: (f, a) => JSON.parse(JSON.stringify(w.NUTRI.call(f, a))), N: w.NUTRI };
+}
+let A = app({}), g;
+// recettes : tous les ingrédients existent
+let R = ['matin', 'midi', 'collation', 'soir'].map(when => A.n('recipes', { when }).list); ok('recettes à chaque repas', R.every(l => l.length >= 5 && l.every(r => r.kcal > 80 && r.steps.length && r.items.every(i => i.id && i.g > 0))), R.map(l => l.length));
+// recherche
+const s = q => A.n('search', { q }).list.map(x => x.n); for (const q of ['skyr', 'riz', 'oeuf', 'poulet', 'pates', 'banane', 'magret']) console.log('      ', q, '→', s(q).slice(0, 4).join(' | '));
+ok('recherche sans accent', s('oeuf').length > 5 && s('pates')[0].startsWith('Pâtes') && s('magret').length > 0); ok('recherche vide bornée', s('').length === 50 && s('zzzz').length === 0);
+// journée
+A.n('add', { t: d0, meal: 'midi', items: [{ id: A.n('search', { q: 'riz blanc cuit' }).list[0].id, g: 200 }, { id: 'inconnu', g: 100 }, { id: 'f1', g: -5 }] });
+let D = A.n('day', {}); const row = D.meals[1].rows; ok('ajout au bon repas, entrées invalides ignorées', row.length === 1 && D.kcal > 200 && D.meals[1].kcal === D.kcal, D);
+ok('modifier et supprimer', !A.n('edit', { t: d0, i: 0, at: 1, g: 50 }).ok && A.n('edit', { t: d0, i: 0, at: row[0].at, g: 100 }).ok && A.n('day', {}).meals[1].rows[0].w === 100 && A.n('del', { t: d0, i: 0, at: row[0].at }).ok && A.n('day', {}).kcal === 0);
+// objectif
+for (const goal of ['prise', 'stable', 'seche']) { g = A.n('setgoal', { goal }); console.log('      ', goal, g.kcal, 'kcal, P', g.p, 'G', g.g, 'L', g.l, 'dépense', g.tdee); ok('macros = calories (' + goal + ')', Math.abs(g.p * 4 + g.g * 4 + g.l * 9 - g.kcal) < 8, g); }
+ok('sèche sous la dépense, prise au-dessus', A.n('setgoal', { goal: 'seche' }).kcal < g.tdee && A.n('setgoal', { goal: 'prise' }).kcal > g.tdee);
+ok('sèche plafonnée', A.n('setgoal', { goal: 'seche', rate: 5 }).rate <= .75);
+g = app({ nset: { goal: 'seche', rate: .5 } }, { w: 60, h: 175, age: 16 }).n('goal'); ok('mineur : pas de sèche', g.goal === 'stable' && g.block === 'mineur' && g.kcal >= g.tdee - 10, g);
+g = app({ nset: { goal: 'seche', rate: .5 } }, { w: 55, h: 176, age: 25 }).n('goal'); ok('poids déjà bas : pas de sèche', g.block === 'poids', g);
+g = app({ nset: { goal: 'seche', rate: .75 }, tools: { cal: { sex: 'f', sess: 0, neat: 'assis' } } }, { w: 62, h: 160, age: 60 }).n('goal'); ok('jamais sous le minimum', g.kcal >= 1300, g);
+// jours de séance
+const wk = (new Date(d0).getDay() + 6) % 7, log = [{ id: 'a', start: d0 + 1, end: d0 + 36e5, ex: [{ id: 'sq', sets: [{ kg: 100, r: 5 }] }] }]; A = app({ log }); D = A.n('day', {}); ok('plus de glucides le jour de séance', D.more > 0 && D.train.done, D.more);
+let avg = 0; for (let i = 0; i < 7; i++) avg += A.n('day', { t: back(wk - i) }).tk / 7; ok('moyenne de la semaine conservée', Math.abs(avg - A.n('goal').kcal) < 15, [avg, A.n('goal').kcal]);
+// produits
+A = app({}); let P = { code: '3017620422003', from: 'off', n: 'Barre', pg: 60, kcal: 366, p: 33, g: 30, su: 3.3, l: 13, ags: 5, fi: 5, sel: .5, nova: 4, ns: 'c', adds: ['e955', 'e471', 'e322', 'e960'], ing: true, img: 'https://mechant.example/x.png' };
+let F = A.n('save', { food: P }).food; console.log('       barre :', F.score); ok('produit enregistré et retrouvé', F.id === 'b3017620422003' && A.n('code', { code: P.code }).food.n === 'Barre' && A.n('search', { q: 'barre' }).list[0].id === F.id && F.img === '');
+ok('pas de doublon', (A.n('save', { food: P }), A.S.foods.length === 1)); ok('étiquette impossible refusée', !!A.n('save', { food: { n: 'x', p: 80, g: 80 } }).err); ok('deux notes bien distinctes', F.score.obj >= 70 && F.score.q < 60, F.score);
+A.n('add', { t: d0, meal: 'soir', items: [{ id: F.id, g: 60 }] }); A.n('hide', { id: F.id }); ok('produit retiré : le repas reste', A.n('day', {}).kcal > 200 && !A.n('search', { q: 'barre' }).list.some(x => x.id === F.id));
+// bilan : quelqu'un qui dépense vraiment 2 900 et mange 2 700
+const mk = (eat, kgDay, days = 14) => { const S = { eat: {}, body: { weights: [] }, nset: { goal: 'stable' }, foods: [{ id: 'z', n: 'Z', pg: 100, kcal: 100, p: 5, g: 10, l: 4 }] }; for (let i = 1; i <= 21; i++) { const d = new Date(back(i)); if (i <= days) S.eat[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')] = [{ fid: 'z', g: eat, t: +d + 72e5 * 6 }]; if (i % 2) S.body.weights.push({ t: +d + 288e5, kg: 80 - kgDay * i + (i % 4 ? .3 : -.3) }); } return app(S); };
+let V = mk(2700, -200 / 7700).n('review'); console.log('       dépense trouvée', V.tdee, 'poids/sem', V.delta, 'proposé', V.sug, 'actuel', V.cur); ok('bilan prêt et plausible', V.ready && V.tdee > 2700 && V.delta < 0, V);
+ok('changement limité à 200', !V.sug || Math.abs(V.sug - V.cur) <= 225, V.sug); A = mk(2700, -200 / 7700); const before = A.n('review'); A.n('apply', {}); g = A.n('goal'); ok('appliquer change l\'objectif', !before.sug || (Math.abs(g.kcal - before.sug) <= 10 && g.measured), [g.kcal, before.sug]);
+ok('pas assez de données : pas de conseil', !mk(2700, 0, 4).n('review').ready && !app({}).n('review').ready);
+// stagnation
+const lg = []; for (let i = 0; i < 9; i++) lg.push({ id: 'l' + i, start: back(56 - i * 7) + 36e6, end: back(56 - i * 7) + 396e5, ex: [{ id: 'sq', sets: [{ kg: Math.min(100, 85 + i * 3), r: 5 }] }] }); let X = app({ log: lg }).n('around'); ok('stagnation repérée', X.st?.n === 'Squat' && X.st.kg === 100 && X.st.wk.length === 7, X.st);
+ok('progression : pas d\'alerte', !app({ log: lg.map((l, i) => ({ ...l, ex: [{ id: 'sq', sets: [{ kg: 80 + i * 3, r: 5 }] }] })) }).n('around').st);
+// divers
+ok('fonction inconnue refusée', (() => { try { A.n('constructor'); return false; } catch { return true; } })()); ok('courses', (A.n('coursesadd', { items: [{ id: 'f1', g: 100 }, { id: 'f1', g: 50 }] }).list[0].g === 150));
+A.n('add', { t: back(1), meal: 'soir', items: [{ id: 'f1', g: 120 }] }); let U = A.n('usual', { meal: 'soir' }); ok('habituels et « comme hier »', U.list[0].g0 > 0 && U.last && U.list.length >= 6, U.last);
+A.n('savemeal', { n: 'Mon midi', items: [{ id: 'f1', g: 150 }] }); ok('repas enregistré', A.n('usual', { meal: 'midi' }).saved[0].n === 'Mon midi');
+console.log(bad ? bad + ' échec(s)' : 'tout passe'); process.exit(bad ? 1 : 0);

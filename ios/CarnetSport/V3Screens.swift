@@ -515,14 +515,17 @@ struct V3Tools: View {
     @ObservedObject private var store = V3Store.shared
     @ObservedObject private var pro = Premium.shared
     @State private var buy = false
-    /// Coach et Nutrition font partie de Premium : sans abonnement, on ouvre la page d'abonnement.
-    func locked(_ k: String) -> Bool { ["tool:nutri", "tool:coach"].contains(k) && !pro.unlocked }
+    /// Le Coach fait partie de Premium. La nutrition est ouverte à tous pendant les tests.
+    func locked(_ k: String) -> Bool { k == "tool:coach" && !pro.unlocked }
     let groups: [(String, [(String, String, String, String)])] = [
         ("Entraînement", [("🏋️", "Charge max", "Estimer mon maximum et mes charges", "tool:cm"),
                           ("⏱️", "Chronos", "Repos, minuteur et intervalles", "tool:chrono"),
                           ("🏃", "Allures", "Vitesse, distance et temps", "tool:al")]),
-        ("Alimentation", [("🍎", "Nutrition", "Portions, repas et hydratation", "tool:nutri"),
-                          ("🔥", "Calories", "Besoins, objectifs et répartition", "tool:cal")]),
+        ("Alimentation", [("🍎", "Nutrition", "Ta journée, tes repas et l'eau", "tool:nutri"),
+                          ("📷", "Scanner", "Le code-barres d'un produit, deux notes", "tool:scan"),
+                          ("🍳", "Recettes", "Des idées à tes portions", "tool:rec"),
+                          ("🎯", "Objectif et calories", "Prise, stable ou sèche", "tool:cal"),
+                          ("📈", "Bilan de la semaine", "Ta vraie dépense, d'après ton poids", "tool:bilan")]),
         ("Accompagnement", [("💬", "Coach", "Conseils et bilan personnalisé", "tool:coach")]),
     ]
     var body: some View {
@@ -537,7 +540,7 @@ struct V3Tools: View {
                                 if i > 0 { V3Divider(inset: 62) }
                                 Button {
                                     if locked(r.3) { buy = true; return }
-                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.calories); case "tool:coach": push(.coach); default: open(r.3) }
+                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.nutGoal); case "tool:scan": push(.scanner); case "tool:rec": push(.recipes); case "tool:bilan": push(.nutReview); case "tool:coach": push(.coach); default: open(r.3) }
                                 } label: {
                                     V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2, trailing: locked(r.3) ? "Premium" : "")
                                 }.buttonStyle(V3PressStyle())
