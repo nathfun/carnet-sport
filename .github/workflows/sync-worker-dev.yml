@@ -38,7 +38,7 @@ jobs:
           fi
           [ -n "$ID" ] || { echo "::error::Impossible de créer la base KV de test"; exit 1; }
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
-          printf '\n[vars]\nDEV = "1"\n' >> wrangler.toml
+          printf '\n[vars]\nDEV = "1"\nCOACH_CAP = "5"\n' >> wrangler.toml
           cat wrangler.toml
       - name: Déployer
         run: wrangler deploy
@@ -52,6 +52,10 @@ jobs:
             printf '%s' "$GID" | wrangler secret put GOOGLE_CLIENT_ID
             printf '%s' "$GSEC" | wrangler secret put GOOGLE_CLIENT_SECRET
           else echo "Secrets Google absents : connexion Google désactivée"; fi
+      - name: Coach IA (si la clé est là)
+        env: { AK: "${{ secrets.ANTHROPIC_API_KEY }}" }
+        run: |
+          if [ -n "$AK" ]; then printf '%s' "$AK" | tr -d '[:space:]' | wrangler secret put ANTHROPIC_API_KEY; echo "COACH_IA=branché"; else echo "COACH_IA=pas de clé"; fi
       - name: Envoi d'e-mails (si configuré)
         env: { RK: "${{ secrets.RESEND_KEY }}", MF: "${{ secrets.MAIL_FROM }}" }
         run: |

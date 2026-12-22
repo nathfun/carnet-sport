@@ -2,6 +2,7 @@
 // Clés KV : u:<pseudo> (compte), s:<jeton> (session), st:<pseudo> (données), m:<pseudo>:<uid> (photos/GIF),
 // strava:<pseudo> + sa:<athlète> (Strava), inv:<code> (invitations). Anciennes clés (state, m:<uid>, strava)
 // conservées telles quelles : c'est la copie de secours d'avant les comptes.
+import { coachRoute, CoachMeter, wipeCoach } from './coach.js';
 import { LEGAL } from './legal.js';
 const ORIGINS = ['https://nathfun.github.io', 'http://localhost:8765'];
 const APP_URL = 'https://nathfun.github.io/carnet-sport/';
@@ -179,6 +180,7 @@ async function deleteAccount(env, u) {
   if (sv && sv.athlete_id) await env.KV.delete('sa:' + sv.athlete_id);
   for (const t of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + t);
   for (const id of (await env.KV.get('du:' + u, 'json')) || []) { const d = await env.KV.get('d:' + id, 'json'); if (d && d.u === u) await dropDish(env, d); }
+  await wipeCoach(env, u);
   await env.KV.delete('du:' + u); await delPrefix(env, 'ph:' + u + ':'); await delPrefix(env, 'rc:dish:' + u + ':'); await delPrefix(env, 'rc:act:' + u + ':');
   await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':');
   const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub); if (ux && ux.email) await env.KV.delete('em:' + ux.email);
@@ -352,6 +354,7 @@ async function pushAll(env, u) {
   if (keep.length !== L.length) await env.KV.put('push:' + u, JSON.stringify(keep));
   return n;
 }
+export { CoachMeter };
 export class PushTimer {
   constructor(state, env) { this.state = state; this.env = env; }
   async fetch(req) {
@@ -545,11 +548,12 @@ export default {
       if (JSON.stringify(user.premium || null) !== JSON.stringify(r.premium)) { user.premium = r.premium; await env.KV.put('u:' + me, JSON.stringify(user)); }
       return json(req, { pro: isPro(user) });
     }
+    if (p.startsWith('/coach/')) return me === LEG ? json(req, { error: 'Crée d\'abord ton compte.' }, 400) : coachRoute({ env, req, p, user, me, body, json, isPro });
     if (p === '/me/export' && req.method === 'GET') {
       const st = await env.KV.get(stKey(me), 'json'), F = await getF(env, me), media = await listMedia(env, me);
       return json(req, { format: 'antares-export-1', exported: new Date().toISOString(),
         account: { ...pub(user), created: user.created || null, google: user.google ? { email: user.google.email } : null },
-        privacy: await getPriv(env, me), friends: F, notifications: (await env.KV.get('n:' + me, 'json')) || [],
+        privacy: await getPriv(env, me), coach: await env.KV.get('co:' + me, 'json'), friends: F, notifications: (await env.KV.get('n:' + me, 'json')) || [],
         comments: (await Promise.all(((await env.KV.get('rx:' + me, 'json')) || []).slice(-400).map(async k => { const r = await env.KV.get(k, 'json'); return r ? r.comments.filter(c => c.u === me).map(c => ({ on: k.slice(2), t: c.t, txt: c.txt })) : []; }))).flat(),
         dishes: (await Promise.all(((await env.KV.get('du:' + me, 'json')) || []).map(id => env.KV.get('d:' + id, 'json')))).filter(Boolean), strava: !!(await env.KV.get(svKey(me))), media: media.map(m => ({ id: m.uid, ...m })), data: st ? (st.data || st) : null });
     }
