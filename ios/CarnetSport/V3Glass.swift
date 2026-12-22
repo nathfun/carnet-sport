@@ -56,12 +56,10 @@ extension View {
         if #available(iOS 26.0, *) { self.safeAreaBar(edge: .bottom) { bar } }
         else { self.safeAreaInset(edge: .bottom) { bar.background(.ultraThinMaterial) } }
     }
-    /// Barre d'onglets qui se réduit au défilement, avec la séance en cours juste au-dessus (comme la musique dans Apple Music).
+    /// Barre d'onglets toujours entière, avec la séance en cours juste au-dessus (comme la musique dans Apple Music).
     @ViewBuilder func v3Tabs<B: View>(session: Bool, old: B, open: @escaping () -> Void) -> some View {
         if #available(iOS 26.1, *) {
-            self.tabBarMinimizeBehavior(.onScrollDown).tabViewBottomAccessory(isEnabled: session) { V3SessionAccessory(open: open) }
-        } else if #available(iOS 26.0, *) {
-            self.tabBarMinimizeBehavior(.onScrollDown).overlay(alignment: .bottom) { if session { old } }
+            self.tabBarMinimizeBehavior(.never).tabViewBottomAccessory(isEnabled: session) { V3SessionAccessory(open: open) }
         } else {
             self.overlay(alignment: .bottom) { if session { old } }
         }
