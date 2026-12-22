@@ -73,7 +73,7 @@ struct V3Auth: View {
             Image("LaunchLogo").resizable().scaledToFit().frame(width: 64, height: 64)
                 .padding(14).background(LinearGradient(colors: V3C.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .shadow(color: V3C.accent.opacity(0.45), radius: 20, y: 8)
-            Text(m == "setup" ? "Bienvenue" : "Antares").font(.subheadline.weight(.bold)).foregroundStyle(V3C.accentSoft)
+            Text(m == "setup" ? "Bienvenue" : AppMode.name).font(.subheadline.weight(.bold)).foregroundStyle(V3C.accentSoft)
             Text(status.title ?? "Connexion").font(.system(size: 34, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
             if let l = status.lead, !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
@@ -177,7 +177,7 @@ struct V3Auth: View {
             V3Header("Toi")
             Toggle(isOn: $healthOK) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("J'accepte qu'Antares enregistre mes données de santé").font(.subheadline.weight(.semibold))
+                    Text("J'accepte que l'app enregistre mes données de santé").font(.subheadline.weight(.semibold))
                     Text("Taille, poids, mesures et fréquence cardiaque : seulement pour tes calculs, jamais partagées. Facultatif, et tu peux tout effacer quand tu veux.").font(.footnote).foregroundStyle(.secondary)
                 }
             }.tint(V3C.accent).padding(16).v3Card(18)

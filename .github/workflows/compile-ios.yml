@@ -18,7 +18,8 @@ jobs:
       - name: Dernier Xcode
         run: X=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1); echo "XC $X"; sudo xcode-select -s "$X"
       - run: brew install xcodegen
-      - run: xcodebuild -version && xcodegen generate --spec ${{ matrix.spec }}
+      - env: { CARNET_TEAM: "ABCDE12345", CARNET_CONTACT: "essai@example.com" }
+        run: xcodebuild -version && xcodegen generate --spec ${{ matrix.spec }}
       - name: Compiler
         run: |
           set -o pipefail
@@ -29,4 +30,5 @@ jobs:
         run: |
           A=$(find /tmp/dd/Build/Products -maxdepth 2 -name 'Carnet.app' | grep iphoneos | head -1); echo "XC app $A"
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$A/Info.plist" | sed 's/^/XC id /'
+          for K in CFBundleDisplayName CarnetContact; do /usr/libexec/PlistBuddy -c "Print $K" "$A/Info.plist" 2>/dev/null | sed "s/^/XC $K /"; done
           find "$A" -name PrivacyInfo.xcprivacy | sed "s#$A#XC confidentialité #"; ls "$A" | grep -c '\.js$' | sed 's/^/XC fichiers js /'; du -sh "$A" | cut -f1 | sed 's/^/XC taille /'

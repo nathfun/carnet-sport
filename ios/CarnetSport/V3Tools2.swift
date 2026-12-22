@@ -179,7 +179,7 @@ struct V3AccountPage: View {
         if a.on {
             V3Group { V3ActionRow(icon: "rectangle.portrait.and.arrow.right", title: "Me déconnecter de cet appareil", tint: .red) { confirmLogout = true } }
         }
-        Text("Antares · version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))\(a.embedded ? " · mise à jour depuis Xcode" : "")")
+        Text("\(AppMode.name) · version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))\(a.embedded ? " · mise à jour depuis Xcode" : "")")
             .font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
     }
 

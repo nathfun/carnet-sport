@@ -146,7 +146,7 @@ private struct TodayView: View {
             Text(title.uppercased()).font(.system(size: 10, weight: .bold)).foregroundStyle(WColor.accent(b?.palette))
             Text(emoji(b?.kind)).font(.system(size: 30)).padding(.vertical, 2)
             Text(b?.today.flatMap { $0.isEmpty ? nil : $0 } ?? "Jour de repos").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
-            Text(b?.sub ?? "Ouvre Antares une fois pour remplir le widget").font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
+            Text(b?.sub ?? "Ouvre l'app une fois pour remplir le widget").font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

@@ -67,7 +67,7 @@ struct V3PlanSheet: View {
                             Text("Cette séance a été supprimée de tes modèles.").foregroundStyle(.secondary)
                         }
                     } else {
-                        Text("Enregistre ta sortie avec ta montre ou ton app habituelle : elle arrive toute seule dans Antares via Apple Santé.").font(.footnote).foregroundStyle(.secondary)
+                        Text("Enregistre ta sortie avec ta montre ou ton app habituelle : elle arrive toute seule dans l'app via Apple Santé.").font(.footnote).foregroundStyle(.secondary)
                         HStack(spacing: 10) {
                             if !item.done && isPast {
                                 Button { UINotificationFeedbackGenerator().notificationOccurred(.success); ui.command("plandone", item.pid, extra: ["at": item.at]); dismiss() } label: {

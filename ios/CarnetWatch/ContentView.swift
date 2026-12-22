@@ -183,7 +183,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "flame.fill").foregroundStyle(LinearGradient(colors: WTheme.gradient, startPoint: .top, endPoint: .bottom))
-                    Text("Antares").font(.system(.title3, design: .rounded).weight(.heavy))
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Antares").font(.system(.title3, design: .rounded).weight(.heavy))
                 }.padding(.leading, 4)
                 if model.waiting { Label("En attente de synchro", systemImage: "arrow.triangle.2.circlepath").font(.caption2).foregroundStyle(.secondary).padding(.leading, 4) }
                 if let plans = model.state.plans, !plans.isEmpty {
@@ -197,7 +197,7 @@ struct ContentView: View {
                         cardio("figure.indoor.cycle", "Vélo") { indoor("indoor-bike", "Vélo en salle") }
                     }
                 } else {
-                    Text("Ouvre Antares sur l'iPhone pour importer tes séances.").font(.footnote).foregroundStyle(.secondary).padding(10).glass()
+                    Text("Ouvre l'app sur l'iPhone pour importer tes séances.").font(.footnote).foregroundStyle(.secondary).padding(10).glass()
                 }
             }.padding(.horizontal, 2)
         }

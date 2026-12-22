@@ -376,7 +376,7 @@ export default {
     const url = new URL(req.url), p = url.pathname.replace(/\/+$/, '') || '/';
     if (p === '/') return json(req, { ok: true, app: 'carnet-sport-sync', strava: !!env.STRAVA_CLIENT_ID });
 
-    if ((p === '/confidentialite' || p === '/conditions') && req.method === 'GET') return new Response(LEGAL[p.slice(1)], { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
+    if ((p === '/confidentialite' || p === '/conditions') && req.method === 'GET') return new Response(LEGAL[p.slice(1)].replaceAll('__APP__', env.APP_NAME || 'Antares').replaceAll('__CONTACT__', env.CONTACT || 'bouton « Signaler un problème » dans les Réglages de l\'app'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
 
     // ---- Strava : routes publiques (appelées par Strava, pas par l'app) ----
     if (p === '/strava/webhook' && req.method === 'GET') {
@@ -500,7 +500,7 @@ export default {
         const t = rnd(32); await env.KV.put('pr:' + t, user.u, { expirationTtl: 3600 });
         const link = url.origin + '/auth/reset?t=' + t;
         if (env.RESEND_KEY) await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ from: env.MAIL_FROM || 'Antares <onboarding@resend.dev>', to: [email], subject: 'Ton nouveau mot de passe Antares',
+          body: JSON.stringify({ from: env.MAIL_FROM || (env.APP_NAME || 'Antares') + ' <onboarding@resend.dev>', to: [email], subject: 'Ton nouveau mot de passe ' + (env.APP_NAME || 'Antares'),
             html: `<div style="font-family:-apple-system,sans-serif;font-size:16px;line-height:1.5"><p>Salut ${String(user.name).replace(/[<>&]/g, '')},</p><p>Tu as demandé à changer ton mot de passe Antares. Touche le bouton ci-dessous pour en choisir un nouveau. Le lien marche pendant une heure.</p><p><a href="${link}" style="background:#ff6b35;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none;font-weight:600">Choisir un nouveau mot de passe</a></p><p style="color:#888;font-size:13px">Ce n'est pas toi ? Ignore ce message : ton mot de passe ne change pas.</p></div>` }) }).catch(() => {});
       }
       return json(req, { ok: true });

@@ -3,9 +3,10 @@ import SwiftUI
 /// Politique de confidentialité et mentions légales (même texte que privacy.html sur le site).
 enum V3LegalText {
     static let updated = "22 décembre 2026"
-    static let contact = "[ton e-mail de contact]"
+    static let contact = AppMode.contact
+    static let app = AppMode.name
     static let sections: [(String, String)] = [
-        ("Qui sommes-nous", "Antares est une application de suivi sportif (musculation, course, vélo) éditée par Nathan Bouvier, à titre personnel. Contact : \(contact)."),
+        ("Qui sommes-nous", "\(app) est une application de suivi sportif (musculation, course, vélo) éditée par Nathan Bouvier, à titre personnel. Contact : \(contact)."),
         ("Ce que l'app enregistre", "• Ton compte : prénom, pseudo, mot de passe (stocké sous forme d'empreinte, illisible même pour nous), et ton adresse e-mail si tu te connectes avec Google.\n• Tes entraînements : séances, exercices, séries, charges, records, courses et sorties vélo.\n• Tes mesures, si tu l'acceptes et les saisis : année de naissance, sexe, taille, poids, mensurations, masse grasse. Ce sont des données de santé : elles ne servent qu'à tes calculs et ne sont partagées avec personne, sauf si tu l'autorises toi-même pour ton coach (voir « Coach et intelligence artificielle »).\n• Tes photos : photo de profil (visible par les autres membres) et photos de progrès (privées).\n• Le social : tes amis, abonnements, réactions, commentaires et ta salle si tu l'indiques.\n• Tes sorties course et vélo, si tu autorises Apple Santé : distance, temps, tracé et fréquence cardiaque."),
         ("Apple Santé", "Avec ton accord (demandé par iOS), l'app peut importer tes courses et sorties vélo (avec le tracé et la fréquence cardiaque), lire tes pesées et enregistrer tes séances de musculation. Ces données restent dans ton compte, ne servent jamais à la publicité et ne sont jamais vendues. Elles ne sont transmises à personne, sauf ton poids et ta fréquence cardiaque moyenne si tu l'autorises toi-même pour ton coach."),
         ("Pourquoi", "Uniquement pour faire fonctionner l'app : synchroniser tes appareils, calculer tes progrès, afficher ton fil et celui de tes amis. Pas de publicité, pas de revente de données, pas de profilage."),
@@ -18,11 +19,11 @@ enum V3LegalText {
         ("Combien de temps", "Tant que ton compte existe. Si tu le supprimes, tout est effacé du serveur immédiatement et définitivement."),
         ("Tes droits (RGPD)", "Tu peux à tout moment télécharger toutes tes données et supprimer ton compte depuis Réglages › Compte › Mes données. Tu peux aussi demander une correction en écrivant au contact ci-dessus. Si tu estimes que tes droits ne sont pas respectés, tu peux saisir la CNIL (cnil.fr)."),
         ("Âge minimum", "L'app est destinée aux personnes de 15 ans ou plus."),
-        ("Marques", "Les noms de salles de sport (On Air, Basic-Fit, Fitness Park…) servent uniquement à indiquer où tu t'entraînes. Antares n'est affiliée à aucune de ces enseignes ; les marques citées appartiennent à leurs propriétaires. Strava et Apple Santé sont des marques de leurs propriétaires respectifs."),
+        ("Marques", "Les noms de salles de sport (On Air, Basic-Fit, Fitness Park…) servent uniquement à indiquer où tu t'entraînes. \(app) n'est affiliée à aucune de ces enseignes ; les marques citées appartiennent à leurs propriétaires. Strava et Apple Santé sont des marques de leurs propriétaires respectifs."),
     ]
     static let terms: [(String, String)] = [
-        ("L'app", "Antares t'aide à suivre tes entraînements. En créant un compte, tu acceptes ces conditions. Il faut avoir 15 ans ou plus, donner de vraies informations et garder ton mot de passe pour toi."),
-        ("Ta santé d'abord", "Antares donne des repères, pas un avis médical. Demande l'avis d'un médecin avant de commencer ou de reprendre le sport, et arrête si tu as mal. Tu t'entraînes sous ta propre responsabilité."),
+        ("L'app", "\(app) t'aide à suivre tes entraînements. En créant un compte, tu acceptes ces conditions. Il faut avoir 15 ans ou plus, donner de vraies informations et garder ton mot de passe pour toi."),
+        ("Ta santé d'abord", "\(app) donne des repères, pas un avis médical. Demande l'avis d'un médecin avant de commencer ou de reprendre le sport, et arrête si tu as mal. Tu t'entraînes sous ta propre responsabilité."),
         ("Ton coach", "Les textes du coach sont écrits par une intelligence artificielle : elle peut se tromper. Vérifie ce qui te paraît bizarre, et n'applique jamais un conseil qui te fait mal. Elle ne remplace ni un médecin, ni un kiné, ni un coach diplômé. L'usage est illimité dans une limite raisonnable : au-delà, les réponses deviennent plus courtes, puis les analyses sont calculées par l'app et la discussion est limitée à quelques messages par jour jusqu'au mois suivant."),
         ("Ce que tu publies", "Publie seulement des photos et des textes à toi, ou que tu as le droit d'utiliser : une photo trouvée sur internet appartient en général à son auteur. Tes séances, plats, photos et commentaires restent à toi. Tu nous autorises seulement à les stocker et à les montrer aux personnes que tu as choisies, le temps que ton compte existe."),
         ("Ce qui est interdit", "Tolérance zéro pour les insultes, le harcèlement, la haine, les contenus sexuels ou violents, l'usurpation d'identité, le spam et tout ce qui est illégal. Il est aussi interdit d'essayer de pirater l'app ou d'accéder aux données des autres."),
@@ -54,7 +55,7 @@ struct V3ConsentLine: View {
     @State private var show = false
     var body: some View {
         Button { show = true } label: {
-            (Text("En continuant, tu acceptes les ") + Text("conditions d'utilisation et la politique de confidentialité").underline().foregroundColor(V3C.accentSoft) + Text(" d'Antares."))
+            (Text("En continuant, tu acceptes les ") + Text("conditions d'utilisation et la politique de confidentialité").underline().foregroundColor(V3C.accentSoft) + Text(" de l'app."))
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
         }.buttonStyle(.plain)
         .sheet(isPresented: $show) { NavigationStack { V3LegalPage().background(V3Background()).toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { show = false } } } }.presentationDragIndicator(.visible) }

@@ -653,7 +653,7 @@ struct SMyProfilePage: View {
             V3AthleteCard(d: d)
             HStack(spacing: 10) {
                 Button { scan = true } label: { Label("Scanner un code", systemImage: "qrcode.viewfinder") }.buttonStyle(V3PrimaryStyle(height: 46))
-                ShareLink(item: URL(string: Social.link(d.user.handle))!, message: Text("Ajoute-moi sur Antares 💪")) {
+                ShareLink(item: URL(string: Social.link(d.user.handle))!, message: Text("Ajoute-moi sur \(AppMode.name) 💪")) {
                     Label("Partager", systemImage: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 18).frame(height: 46)
                 }.foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
             }
@@ -788,7 +788,7 @@ struct SGymPicker: View {
                         TextField("Ville ou nom du club (ex. Bordeaux Bastide)", text: $club)
                             .padding(.horizontal, 16).frame(height: 50).v3Card()
                     }
-                    Text("Les noms de salles servent seulement à te situer. Antares n'est lié à aucune de ces enseignes.").font(.caption).foregroundStyle(.tertiary)
+                    Text("Les noms de salles servent seulement à te situer. L'app n'est liée à aucune de ces enseignes.").font(.caption).foregroundStyle(.tertiary)
                 }.padding(16).padding(.bottom, 30)
             }
             .background(V3Background())
@@ -858,7 +858,7 @@ struct SFriendsPage: View {
                 if let g = s.me?.privacy.gym {
                     V3Header("Ma salle · \(SFmt.gym(g))")
                     let others = s.gymPeople.filter { $0.u != store.data?.user.handle }
-                    if others.isEmpty { Text("Personne d'autre de ta salle sur Antares pour l'instant.").foregroundStyle(.secondary).padding(.horizontal, 16) }
+                    if others.isEmpty { Text("Personne d'autre de ta salle sur l'app pour l'instant.").foregroundStyle(.secondary).padding(.horizontal, 16) }
                     else {
                         V3Group { ForEach(Array(others.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SPersonRow(p: p, sub: p.vis == "public" ? "Profil public" : "Profil amis") } }
                     }
@@ -870,7 +870,7 @@ struct SFriendsPage: View {
                 }
                 if !AppMode.proches || store.data?.user.admin == true { V3Group {
                     Button { inviteLink() } label: {
-                        V3Row(leading: Image(systemName: "square.and.arrow.up.circle.fill").font(.system(size: 28)).foregroundStyle(V3C.accent), title: AppMode.proches ? "Inviter un proche" : "Inviter un ami sur Antares", subtitle: AppMode.proches ? "Un code pour créer un compte" : "Un lien d'invitation")
+                        V3Row(leading: Image(systemName: "square.and.arrow.up.circle.fill").font(.system(size: 28)).foregroundStyle(V3C.accent), title: AppMode.proches ? "Inviter un proche" : "Inviter un ami", subtitle: AppMode.proches ? "Un code pour créer un compte" : "Un lien d'invitation")
                     }.buttonStyle(V3PressStyle())
                 } }
             }
@@ -1156,7 +1156,7 @@ struct SPrivacyPage: View {
             V3Group {
                 Button { pick = true } label: { V3Row(leading: Image(systemName: "mappin.circle.fill").font(.system(size: 26)).foregroundStyle(V3C.accent), title: s.me?.privacy.gym.map { SFmt.gym($0) } ?? "Choisir ma salle") }.buttonStyle(V3PressStyle())
             }
-            Text("Ce que tu partages n'est visible que par les personnes autorisées ci-dessus. Tes mesures, tes photos de progrès et ta carte GPS restent toujours privées. Ta photo de profil est visible par les membres d'Antares.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            Text("Ce que tu partages n'est visible que par les personnes autorisées ci-dessus. Tes mesures, tes photos de progrès et ta carte GPS restent toujours privées. Ta photo de profil est visible par les membres de l'app.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             V3Group {
                 NavigationLink(value: V3Route.socBlocked) { V3Row(leading: Image(systemName: "hand.raised.fill").foregroundStyle(.secondary).frame(width: 26), title: "Personnes bloquées", trailing: "\(s.me?.blocked.count ?? 0)") }.buttonStyle(V3PressStyle())
                 if V3Store.shared.data?.user.admin == true {
@@ -1291,7 +1291,7 @@ struct SScanSheet: View {
                                 .v3Glass(Capsule(), interactive: false).padding(.bottom, 40)
                         }
                 } else {
-                    Text("Le scanner n'est pas disponible sur cet appareil. Autorise l'appareil photo dans Réglages › Antares.").multilineTextAlignment(.center).foregroundStyle(.secondary).padding(30)
+                    Text("Le scanner n'est pas disponible sur cet appareil. Autorise l'appareil photo dans les Réglages de l'iPhone.").multilineTextAlignment(.center).foregroundStyle(.secondary).padding(30)
                 }
             }
             .navigationTitle(found == nil ? "Scanner" : "").navigationBarTitleDisplayMode(.inline)

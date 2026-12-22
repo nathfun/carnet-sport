@@ -12,7 +12,7 @@ final class V3Tour: ObservableObject {
         let text: String
     }
     static let steps: [Step] = [
-        Step(tab: "home", anchor: nil, icon: "hand.wave.fill", title: "Bienvenue sur Antares", text: "Je te fais faire le tour en 1 minute. Touche « Suivant » pour avancer, ou « Passer » si tu préfères découvrir seul."),
+        Step(tab: "home", anchor: nil, icon: "hand.wave.fill", title: "Bienvenue", text: "Je te fais faire le tour en 1 minute. Touche « Suivant » pour avancer, ou « Passer » si tu préfères découvrir seul."),
         Step(tab: "home", anchor: "today", icon: "play.circle.fill", title: "Ta séance du jour", text: "Ce qui est prévu aujourd'hui s'affiche ici. Touche Commencer : l'app te guide série par série, avec les chronos de repos."),
         Step(tab: "home", anchor: "week", icon: "calendar", title: "Ta semaine", text: "Tes jours d'entraînement de la semaine. Touche-la pour ouvrir le calendrier et planifier tes séances."),
         Step(tab: "home", anchor: "flame", icon: "flame.fill", title: "Ta flamme", text: "Chaque semaine où tu atteins ton objectif de séances, elle grandit. Ne la laisse pas s'éteindre !"),

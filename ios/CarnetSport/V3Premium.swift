@@ -306,7 +306,7 @@ struct V3PremiumPage: View {
                 VStack(alignment: .leading, spacing: 12) {
                     V3ProBadge()
                     Text("Coach, alimentation avancée et thèmes exclusifs").font(.title3.weight(.bold))
-                    Text("Tout le reste d'Antares est gratuit et le restera : séances, suivi, amis, flamme, journal des repas, scanner et recettes.").foregroundStyle(.secondary)
+                    Text("Tout le reste de l'app est gratuit et le restera : séances, suivi, amis, flamme, journal des repas, scanner et recettes.").foregroundStyle(.secondary)
                     Button("Découvrir Premium") { buy = true }.buttonStyle(V3GoldStyle(height: 50))
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
                 Button("Restaurer mes achats") { Task { await pro.restore() } }.foregroundStyle(V3C.accentSoft).disabled(pro.busy)

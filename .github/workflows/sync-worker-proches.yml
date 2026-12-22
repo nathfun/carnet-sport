@@ -28,7 +28,7 @@ jobs:
           if [ -z "$ID" ]; then wrangler kv namespace create carnet-sync-proches; ID=$(find_id); fi
           [ -n "$ID" ] || { echo "::error::Impossible de créer la base des proches"; exit 1; }
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
-          printf '\n[vars]\nPROCHES = "1"\nCOACH_OPEN = "1"\nCOACH_CAP = "5"\n' >> wrangler.toml
+          printf '\n[vars]\nPROCHES = "1"\nCOACH_OPEN = "1"\nCOACH_CAP = "5"\nAPP_NAME = "Carnet de Sport"\n' >> wrangler.toml
       - name: Déployer
         run: wrangler deploy
       - name: Clés

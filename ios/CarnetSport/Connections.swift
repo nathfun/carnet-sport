@@ -23,12 +23,12 @@ struct LaunchWorkout: AppIntent {
 
 struct AddWeight: AppIntent {
     static var title: LocalizedStringResource = "Ajouter une pesée"
-    static var description = IntentDescription("Note ton poids du jour dans Antares.")
+    static var description = IntentDescription("Note ton poids du jour dans l'app.")
     static var openAppWhenRun = true
     @Parameter(title: "Poids (kg)", inclusiveRange: (30, 250), requestValueDialog: "Combien pèses-tu, en kilos ?")
     var kg: Double
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard await waitForApp() else { return .result(dialog: "Antares n'est pas prêt, réessaie dans un instant.") }
+        guard await waitForApp() else { return .result(dialog: "L'app n'est pas prête, réessaie dans un instant.") }
         PhoneUI.shared.command("meas", "", extra: ["t": Date().timeIntervalSince1970 * 1000, "kg": (kg * 10).rounded() / 10])
         return .result(dialog: "C'est noté : \(Fmt.num(kg)) kg.")
     }
@@ -41,7 +41,7 @@ struct TodaySession: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let ud = UserDefaults.standard
         let p = (ud.string(forKey: "siri.planned") ?? "").split(separator: "|").map(String.init)
-        if p.count == 3 { return .result(dialog: "Aujourd'hui : \(p[0]), \(p[1]) exercices, environ \(p[2]) minutes. Dis « Lance ma séance avec Antares » pour commencer.") }
+        if p.count == 3 { return .result(dialog: "Aujourd'hui : \(p[0]), \(p[1]) exercices, environ \(p[2]) minutes. Dis « Lance ma séance » avec le nom de l'app pour commencer.") }
         let s = ud.integer(forKey: "siri.sessions"), g = max(1, ud.integer(forKey: "siri.goal"))
         return .result(dialog: "Rien de prévu aujourd'hui : jour de repos. Tu en es à \(s) séance\(s > 1 ? "s" : "") sur \(g) cette semaine.")
     }

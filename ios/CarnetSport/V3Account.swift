@@ -9,6 +9,13 @@ enum AppMode {
     #else
     static let proches = false
     #endif
+    /// Le nom sous l'icône : le changer dans le projet suffit, tous les textes suivent.
+    static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Antares"
+    /// Adresse de contact, ajoutée à la compilation et jamais écrite dans le dépôt public.
+    static let contact: String = {
+        let c = Bundle.main.object(forInfoDictionaryKey: "CarnetContact") as? String ?? ""
+        return c.contains("@") ? c : "bouton « Signaler un problème » dans les Réglages"
+    }()
 }
 enum AntaresServer {
     #if CARNET_PROCHES

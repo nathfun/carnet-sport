@@ -268,7 +268,7 @@ struct V3Story: View {
                         }
                     }
                     HStack {
-                        Text("Antares · " + (r.kind == "year" ? "\(r.y)" : r.label)).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                        Text(AppMode.name + " · " + (r.kind == "year" ? "\(r.y)" : r.label)).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                         Spacer()
                         Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).padding(8) }
                     }
@@ -391,7 +391,7 @@ struct V3Story: View {
                 Spacer()
                 RecapCard(r: r).shadow(color: .black.opacity(0.35), radius: 24, y: 10)
                 if let img = shareImage {
-                    ShareLink(item: Image(uiImage: img), preview: SharePreview("Mon bilan Antares", image: Image(uiImage: img))) {
+                    ShareLink(item: Image(uiImage: img), preview: SharePreview("Mon bilan", image: Image(uiImage: img))) {
                         Label("Partager", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 52).background(.white, in: Capsule())
                     }
                 }
