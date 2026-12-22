@@ -83,5 +83,8 @@ ok('compte supprimé : plats, photos et j\'aime effacés',(await call('/me/delet
 ok('export avec commentaires',(await call('/me/export','GET',null,T.tom)).j.comments.length===1);
 ok('suppression',(await call('/me/delete','POST',{confirm:'SUPPRIMER'},T.tom)).s===200); const rr=JSON.parse(store.get('r:lea:s1')); ok('commentaires et réactions effacés chez les autres',rr.comments.length===0&&rr.likes.length===0&&![...store.entries()].some(([k,v])=>/tom/.test(k)&&!k.startsWith('lim:')&&!k.startsWith('s:')));
 await new Promise(r=>setTimeout(r,5)); await call('/auth/register','POST',{u:'tom',name:'Autre',pass:'secret12',email:'t2@ex.com'}); ok('ancienne session refusée si pseudo repris',(await call('/me','GET',null,T.tom)).s===401);
+{ const k='s:'+T.max, day=864e5, u=JSON.parse(store.get('u:max')); store.set('u:max',JSON.stringify({...u,created:Date.now()-200*day,pwAt:0})); const old={u:'max',t:Date.now()-40*day}; store.set(k,JSON.stringify(old));
+ok('session prolongée quand on se sert de l\'app',(await call('/me','GET',null,T.max)).s===200&&JSON.parse(store.get(k)).r>Date.now()-5000&&JSON.parse(store.get(k)).t===old.t);
+store.set('u:max',JSON.stringify({...u,created:Date.now()-200*day,pwAt:Date.now()-day})); ok('session prolongée refusée après un changement de mot de passe',(await call('/me','GET',null,T.max)).s===401); store.set('u:max',JSON.stringify(u)); }
 ok('pages légales',(await call('/conditions')).s===200&&(await call('/confidentialite')).s===200);
 console.log(fails?fails+' échec(s)':'tout passe');

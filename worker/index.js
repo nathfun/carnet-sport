@@ -204,7 +204,7 @@ async function whoAmI(env, req) {
   if (!key) return null;
   if (env.SYNC_KEY && env.SYNC_KEY.length >= 16 && same(key, env.SYNC_KEY)) { const a = await env.KV.get('meta:admin'); return { u: a || LEG, t: Infinity }; }
   if (!/^[0-9a-f]{64}$/.test(key)) return null;
-  const s = await env.KV.get('s:' + key, 'json'); return s ? { u: s.u, t: s.t || 0, key } : null;
+  const s = await env.KV.get('s:' + key, 'json'); return s ? { u: s.u, t: s.t || 0, r: s.r || 0, key } : null;
 }
 async function copyLegacy(env, u) {
   const st = await env.KV.get('state'); if (st) await env.KV.put(stKey(u), st);
@@ -518,6 +518,8 @@ export default {
     if (!user) return json(req, { error: 'compte introuvable' }, 401);
     /* Session ouverte avant la création du compte (pseudo réutilisé) ou avant un changement de mot de passe : refusée. */
     if (who.t < Math.max(user.pwAt || 0, user.created || 0)) return json(req, { error: 'Session expirée, reconnecte-toi.' }, 401);
+    /* Une personne qui se sert de l'app reste connectée : la session repart pour 90 jours, au plus une fois par mois. t ne change pas, donc changer de mot de passe déconnecte toujours les autres appareils. */
+    if (who.key && Date.now() - Math.max(who.r, who.t) > 30 * 86400e3) await env.KV.put('s:' + who.key, JSON.stringify({ u: who.u, t: who.t, r: Date.now() }), { expirationTtl: 90 * 86400 });
 
     // ---- mon compte ----
     if (p === '/me' && req.method === 'GET') return json(req, pub(user));
