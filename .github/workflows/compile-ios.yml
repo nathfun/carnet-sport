@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { os: [macos-15, macos-15-intel], spec: [proches.yml], proj: [AntaresProches], conf: [Release] }   # deux files d'attente : la première libre suffit
+      matrix: { include: [{ os: macos-15, spec: proches.yml, proj: AntaresProches, conf: Release }] }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
