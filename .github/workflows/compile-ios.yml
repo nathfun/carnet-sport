@@ -3,7 +3,7 @@ name: Compiler l'app iPhone et montre
 on:
   workflow_dispatch:
   push:
-    branches: ['v2/**']
+    branches: ['v2/**', 'claude/project-thread-szdej3']
 jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compile]')
@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { include: [{ os: macos-15, spec: proches.yml, proj: AntaresProches, conf: Release }] }
+      matrix: { include: [{ os: macos-15, spec: preview.yml, proj: CarnetTest, conf: Debug }] }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
@@ -32,3 +32,12 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$A/Info.plist" | sed 's/^/XC id /'
           for K in CFBundleDisplayName CarnetContact; do /usr/libexec/PlistBuddy -c "Print $K" "$A/Info.plist" 2>/dev/null | sed "s/^/XC $K /"; done
           find "$A" -name PrivacyInfo.xcprivacy | sed "s#$A#XC confidentialité #"; ls "$A" | grep -c '\.js$' | sed 's/^/XC fichiers js /'; du -sh "$A" | cut -f1 | sed 's/^/XC taille /'
+      - name: Icône
+        if: always()
+        run: |
+          grep -n -i -E 'actool|icon' /tmp/log.txt | grep -i -E 'warning|error|note|AppIcon.icon' | cut -c1-600 | head -30 | sed 's/^/XC /'
+          A=$(find /tmp/dd/Build/Products -maxdepth 2 -name 'Carnet.app' | grep iphoneos | head -1)
+          ls "$A" | grep -i icon | sed 's/^/XC f /'
+          xcrun assetutil --info "$A/Assets.car" | grep -E '"(AssetType|Name|RenditionName|Appearance|SizeOnDisk)"' | grep -i -B1 -A2 -E 'icon|flamme|pouls' | head -80 | sed 's/^/XC /'
+          mkdir -p /tmp/out; cp "$A"/AppIcon*.png /tmp/out/ || true
+          shasum /tmp/out/* | sed 's/^/XC /'
