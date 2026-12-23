@@ -183,7 +183,7 @@ struct V3GoldStyle: ButtonStyle {
         configuration.label.font(.system(size: 18, weight: .bold)).foregroundStyle(V3Gold.ink)
             .frame(maxWidth: .infinity).frame(height: height).background(V3Gold.fill, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(V3Motion.touch, value: configuration.isPressed)
     }
 }
 

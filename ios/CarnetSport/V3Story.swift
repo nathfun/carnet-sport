@@ -457,7 +457,7 @@ private struct StoryBackground: View {
         }
         .animation(.easeInOut(duration: 6).repeatForever(autoreverses: true), value: move)
         .animation(.easeInOut(duration: 0.6), value: seed)
-        .onAppear { move = true }
+        .onAppear { move = !V3Motion.calm }
     }
 }
 

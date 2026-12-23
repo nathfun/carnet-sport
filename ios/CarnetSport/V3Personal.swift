@@ -66,7 +66,7 @@ struct V3NutPrefsPage: View {
     static let times: [(String, String)] = [("0", "Peu importe"), ("10", "10 min"), ("15", "15 min"), ("20", "20 min"), ("30", "30 min")]
     func set(_ a: [String: Any]) {
         Haptic.select()
-        Task { if let v = await nut.get(NutPrefs.self, "setprefs", a) { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { d = v }; nut.rev += 1 } }
+        Task { if let v = await nut.get(NutPrefs.self, "setprefs", a) { withAnimation(V3Motion.touch) { d = v }; nut.rev += 1 } }
     }
     func flip(_ L: [String], _ x: String) -> [String] { L.contains(x) ? L.filter { $0 != x } : L + [x] }
     var body: some View {

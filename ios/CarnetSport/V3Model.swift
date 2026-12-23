@@ -28,7 +28,7 @@ struct V3: Decodable {
         var done: [Done]?
         var todayPlans: [Slot]?
     }
-    struct Done: Decodable, Identifiable { let id, name, kind: String; let at: Double; let min: Int; let km, sec: Double; let vol, prs: Int; let elev: Double }
+    struct Done: Decodable, Identifiable { let id, name, kind: String; let at: Double; let min: Int; let km, sec: Double; let vol, prs: Int; let elev: Double; var ex: Int? }
     struct Entry: Decodable, Identifiable { let id, name, kind, sub: String; let at: Double }
     struct Progress: Decodable {
         var month = ""
@@ -394,5 +394,7 @@ enum Fmt {
     static func tons(_ kg: Int) -> String { kg >= 1000 ? num(Double(kg) / 1000) + " t" : "\(kg) kg" }
     static func shortDate(_ ms: Double) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "d MMM"; return f.string(from: Date(timeIntervalSince1970: ms / 1000)) }
     static func minutes(_ m: Int) -> String { m >= 60 ? "\(m / 60) h \(String(format: "%02d", m % 60))" : "\(m) min" }
+    /// Le même sport en icône au trait.
+    static func symbol(_ kind: String) -> String { kind == "run" ? "figure.run" : kind == "bike" ? "figure.outdoor.cycle" : "dumbbell" }
     static func emoji(_ kind: String) -> String { kind == "run" ? "🏃" : kind == "bike" ? "🚴" : "🏋️" }
 }

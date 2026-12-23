@@ -142,7 +142,7 @@ struct V3NutritionPage: View {
             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 240) }
         }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: V3Route.nutGoal) { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Objectif") } }
-        .task(id: "\(Int(t))-\(nut.rev)") { if let v = await nut.get(NutDay.self, "day", ["t": t]) { nut.hide = v.hide; withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { d = v } } }
+        .task(id: "\(Int(t))-\(nut.rev)") { if let v = await nut.get(NutDay.self, "day", ["t": t]) { nut.hide = v.hide; withAnimation(V3Motion.pass) { d = v } } }
         .sheet(item: $add) { a in NAddSheet(meal: a.meal, t: a.t) }
         .sheet(isPresented: $scan) { NScanSheet(meal: d?.today == true ? NutC.mealNow() : "midi", t: t) }
         .sheet(item: Binding<EditBox?>(get: { edit.map { EditBox(row: $0) } }, set: { edit = $0?.row })) { b in NEditSheet(row: b.row, t: t) }
@@ -477,7 +477,7 @@ struct NAddSheet: View {
     }
     func toggle(_ f: NutFood) {
         Haptic.hit(.light)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { if picked[f.id] != nil { picked[f.id] = nil } else { picked[f.id] = f.usual; kc[f.id] = f } }
+        withAnimation(V3Motion.touch) { if picked[f.id] != nil { picked[f.id] = nil } else { picked[f.id] = f.usual; kc[f.id] = f } }
     }
     func row(_ e: String, _ n: String, _ s: String, on: Bool?) -> some View {
         HStack(spacing: 12) {

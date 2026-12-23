@@ -217,14 +217,14 @@ struct V3PrimaryStyle: ButtonStyle {
             label.background(V3C.accentGradient, in: Capsule()).overlay(edge)
                 .shadow(color: V3C.accent.opacity(0.35), radius: 16, y: 8)
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
-                .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+                .animation(V3Motion.touch, value: configuration.isPressed)
         }
     }
 }
 struct V3PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(V3Motion.touch, value: configuration.isPressed)
     }
 }
 

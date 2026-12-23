@@ -140,7 +140,7 @@ struct V3SallePage: View {
     }
     func run(_ fn: String, _ a: [String: Any] = [:]) {
         Task {
-            do { let v = try await nut.call(Salle.self, fn, a); error = ""; withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { d = v }; nut.rev += 1 }
+            do { let v = try await nut.call(Salle.self, fn, a); error = ""; withAnimation(V3Motion.pass) { d = v }; nut.rev += 1 }
             catch { self.error = "Ce changement n'a pas été enregistré. Réessaie." }
         }
     }
@@ -183,7 +183,7 @@ struct V3SalleAlts: View {
 struct V3SalleChip: View {
     @Binding var on: Bool
     var body: some View {
-        Button { Haptic.select(); withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { on.toggle() } } label: {
+        Button { Haptic.select(); withAnimation(V3Motion.pass) { on.toggle() } } label: {
             HStack(spacing: 6) { Image(systemName: on ? "checkmark.circle.fill" : "circle"); Text("Faisable dans ma salle") }
                 .font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 34)
                 .foregroundStyle(on ? V3C.accentSoft : V3C.ink).background(on ? AnyShapeStyle(V3C.accent.opacity(0.16)) : AnyShapeStyle(V3C.fill), in: Capsule())

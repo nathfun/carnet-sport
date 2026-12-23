@@ -8,8 +8,12 @@ import ImageIO
 struct V3Workout: View {
     let w: V3.Workout
     let full: () -> Void
+    @Binding var pull: CGFloat
     @ObservedObject var ui = PhoneUI.shared
     @ObservedObject var store = V3Store.shared
+    /// Démonstration en grand, ou en vignette à côté du nom (le choix est retenu).
+    @AppStorage("demoBig") private var demoBig = false
+    @Namespace private var glass
     @State private var editing: Int?
     @State private var plan = false
     @State private var ending = false
@@ -23,7 +27,7 @@ struct V3Workout: View {
     private var tip: CoachTip? { pro.unlocked ? w.coach : nil }
 
     private var current: Int? { w.sets.firstIndex { !$0.ok } }
-    private var allDone: Bool { current == nil }
+    private var resting: Bool { ui.session.isResting }
     private var isLast: Bool { w.index >= w.total - 1 }
 
     func act(_ op: String, row: Int? = nil, kg: String? = nil, reps: String? = nil, value: String = "") {
@@ -34,14 +38,15 @@ struct V3Workout: View {
         switch op {
         case "gnext", "gprev": Haptic.select()
         case "undo", "delset", "stoprest": Haptic.hit(.light)
-        case "abort": Haptic.note(.warning)
+        case "abort": Haptic.note(.warning); V3Stage.loads = []
         default: break
         }
         ui.command(op, value, extra: extra)
     }
     func validate(_ i: Int) {
         let s = w.sets[i]
-        Haptic.note(.success)
+        // Un petit coup par série ; la réussite est gardée pour la plaque qui se pose.
+        if w.sets.filter({ !$0.ok }).count <= 1 { Haptic.note(.success) } else { Haptic.hit(.medium) }
         act("validate", row: i, kg: s.kg.isEmpty ? "0" : s.kg, reps: s.r.isEmpty ? (w.ex.reps.split(separator: "-").first.map(String.init) ?? "10") : s.r)
     }
 
@@ -50,24 +55,34 @@ struct V3Workout: View {
             V3Background()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    media
+                    V3Barbell(loads: w.loads, current: w.index, height: 84).padding(.horizontal, 12).padding(.top, 10)
+                    if demoBig { media.transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topTrailing))) }
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(w.ex.n).font(.system(size: 30, weight: .heavy)).tracking(-0.4).fixedSize(horizontal: false, vertical: true)
-                        Text("\(w.sets.count) séries\(w.ex.reps.isEmpty ? "" : " × \(w.ex.reps)") · repos \(restText(w.ex.rest))")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(w.ex.n).font(.title.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+                                Text("\(w.sets.count) séries\(w.ex.reps.isEmpty ? "" : " × \(w.ex.reps)") · repos \(restText(w.ex.rest))")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                if !w.previous.isEmpty {
+                                    Text("La dernière fois\(lastDateText) : \(w.previous)").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            if !demoBig { thumb }
+                        }
                         if !w.ex.superset.isEmpty || !w.ex.tech.isEmpty || !w.ex.hint.isEmpty {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
                                     if !w.ex.superset.isEmpty { chip("Superset · \(w.ex.superset)", hot: true) }
-                                    ForEach(w.ex.tech, id: \.self) { chip("ϟ \($0)", hot: true) }
+                                    ForEach(w.ex.tech, id: \.self) { chip($0, hot: true) }
                                     if !w.ex.hint.isEmpty { chip(w.ex.hint, hot: false) }
                                 }
                             }.padding(.top, 6)
                         }
                     }
-                    lastTime
                     sets
-                    if let t = tip {
+                    lastTime
+                    if !resting, let t = tip {
                         CoachTipCard(tip: t).transition(.opacity.combined(with: .move(edge: .bottom)))
                         V3Hint(key: "phrase", title: "Il ne parle que si c'est utile", text: "Un record, une charge à ajuster, un repos trop court. Ça marche même sans réseau.")
                     }
@@ -81,7 +96,7 @@ struct V3Workout: View {
                             .foregroundStyle(.secondary).lineLimit(2)
                     }.buttonStyle(.plain).padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 16).padding(.top, 70).padding(.bottom, 170)
+                .padding(.horizontal, 16).padding(.top, 84).padding(.bottom, resting ? 270 : 170)
             }
             .scrollIndicators(.hidden)
             .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { g in
@@ -89,10 +104,12 @@ struct V3Workout: View {
                 act(g.translation.width < 0 ? "gnext" : "gprev")
             })
             VStack { topBar; Spacer(); bottomBar }
-            if ui.session.isResting { V3Rest(w: w, tip: tip, act: { act($0) }).transition(.opacity.combined(with: .scale(scale: 0.96))) }
         }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: ui.session.isResting)
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: w.index)
+        .foregroundStyle(V3C.ink)
+        .animation(V3Motion.pass, value: resting)
+        .animation(V3Motion.pass, value: w.index)
+        .animation(V3Motion.touch, value: w.sets)
+        .onChange(of: w.loads, initial: true) { _, l in V3Stage.loads = l }
         .sheet(item: Binding(get: { editing.map { EditTarget(row: $0) } }, set: { editing = $0?.row })) { t in
             V3SetEditor(w: w, row: t.row, act: { op, kg, reps in act(op, row: t.row, kg: kg, reps: reps) }, typeTap: { act("stype", row: t.row) })
                 .presentationDetents([.medium]).presentationDragIndicator(.visible)
@@ -127,9 +144,26 @@ struct V3Workout: View {
             .background((hot ? V3C.accent.opacity(0.18) : V3C.ink.opacity(0.08)), in: Capsule())
     }
 
+    /// Tirer le haut vers le bas réduit la séance ; relâcher trop tôt la remet en place.
+    private var minimize: some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .onChanged { g in pull = max(0, g.translation.height) }
+            .onEnded { g in
+                let leave = g.translation.height > 140 || g.predictedEndTranslation.height > 380
+                if leave { Haptic.hit(.light); ui.command("view", "home") }
+                withAnimation(V3Motion.pass) { pull = 0 }
+            }
+    }
+
     var topBar: some View {
+        VStack(spacing: 8) {
+            Capsule().fill(V3C.ink.opacity(0.35)).frame(width: 36, height: 5).accessibilityHidden(true)
+            controls
+        }.padding(.top, 2).contentShape(Rectangle()).gesture(minimize)
+    }
+    private var controls: some View {
         V3GlassGroup { HStack {
-            V3RoundButton(symbol: "chevron.down") { ui.command("view", "home") }
+            V3RoundButton(symbol: "chevron.down") { Haptic.hit(.light); ui.command("view", "home") }.accessibilityLabel("Réduire la séance")
             Spacer()
             VStack(spacing: 0) {
                 Text(Date(timeIntervalSince1970: w.start / 1000), style: .timer)
@@ -143,22 +177,28 @@ struct V3Workout: View {
             V3RoundButton(symbol: "list.bullet") { plan = true }
             Button { ending = true } label: { Text("Terminer").font(.system(size: 16, weight: .semibold)).padding(.horizontal, 16).frame(height: 44) }
                 .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-        } }.padding(.horizontal, 16).padding(.top, 4)
+        } }.padding(.horizontal, 16)
+    }
+
+    @ViewBuilder private func demo(_ body: CGFloat) -> some View {
+        if let url = store.videos[w.ex.id] { LoopingVideo(url: url) }
+        else if let img = store.media[w.ex.id] { AnimatedImage(image: img, data: store.animData[w.ex.id]) }
+        else { BodyPair(muscles: w.ex.muscles, height: body) }
+    }
+    /// La démonstration en vignette : toucher l'agrandit.
+    var thumb: some View {
+        Button { Haptic.select(); withAnimation(V3Motion.pass) { demoBig = true } } label: {
+            demo(62).frame(width: 76, height: 76).background(V3C.card).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }.buttonStyle(V3PressStyle()).accessibilityLabel("Agrandir la démonstration")
+            .onAppear { store.ask(w.ex.id) }
+            .onChange(of: w.ex.id) { _, id in store.ask(id) }
     }
 
     var media: some View {
         ZStack(alignment: .bottomTrailing) {
-            if let url = store.videos[w.ex.id] {
-                LoopingVideo(url: url).frame(height: 220).frame(maxWidth: .infinity).clipped()
-            } else if let img = store.media[w.ex.id] {
-                AnimatedImage(image: img, data: store.animData[w.ex.id]).frame(height: 220).frame(maxWidth: .infinity).clipped()
-            } else {
-                BodyPair(muscles: w.ex.muscles, height: 170).frame(maxWidth: .infinity).frame(height: 220)
-            }
-            Button { fiche = true } label: {
-                Image(systemName: "info.circle").font(.system(size: 18, weight: .semibold)).frame(width: 38, height: 38)
-            }.buttonStyle(.plain).v3Glass(Circle(), interactive: true).padding(10)
-                .accessibilityLabel("Fiche de l'exercice")
+            demo(170).frame(maxWidth: .infinity).frame(height: 220).clipped()
+            V3RoundButton(symbol: "arrow.down.right.and.arrow.up.left", tint: V3C.ink) { Haptic.select(); withAnimation(V3Motion.pass) { demoBig = false } }
+                .padding(10).accessibilityLabel("Réduire la démonstration")
         }
         .background(V3C.card).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .onAppear { store.ask(w.ex.id) }
@@ -168,17 +208,16 @@ struct V3Workout: View {
     /// « La dernière fois », la progression conseillée et l'aide pour trouver ses charges.
     var lastTime: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if w.deload == true { Text("🧘 Semaine de décharge : charges à 60 %, une série en moins.").font(.callout).foregroundStyle(.cyan) }
-            if !w.previous.isEmpty {
-                (Text("↗ La dernière fois\(lastDateText) : ").foregroundColor(.secondary) + Text(w.previous).fontWeight(.semibold))
-                    .font(.system(size: 17)).fixedSize(horizontal: false, vertical: true)
-            }
-            if !w.ex.hint.isEmpty { Text("↑ \(w.ex.hint)").font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
-            if let st = w.stag, !st.isEmpty { Text("⚠ \(st)").font(.callout).foregroundStyle(.yellow) }
-            Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { help.toggle() } } label: {
+            if w.deload == true { Label("Semaine de décharge : charges à 60 %, une série en moins.", systemImage: "leaf").font(.callout).foregroundStyle(.cyan) }
+            Button { fiche = true } label: {
+                Label("Fiche de l'exercice", systemImage: "info.circle").font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft)
+            if !w.ex.hint.isEmpty { Label(w.ex.hint, systemImage: "arrow.up").font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+            if let st = w.stag, !st.isEmpty { Label(st, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.yellow) }
+            Button { withAnimation(V3Motion.touch) { help.toggle() } } label: {
                 Label("Aide pour trouver mes charges", systemImage: "arrow.left.and.right").font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 14).frame(height: 36)
-            }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).v3Glass(Capsule(), interactive: true)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft)
             if help {
                 Group {
                     if let r = w.rec {
@@ -229,10 +268,10 @@ struct V3Workout: View {
                 .foregroundStyle(s.t == "e" ? Color.cyan : s.t == "d" ? V3C.accentSoft : s.t == "f" ? Color.pink : .secondary)
             Button { editing = i } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text(s.kg.isEmpty ? "—" : Fmt.kg(s.kg)).v3Rounded(24)
+                    Text(s.kg.isEmpty ? "—" : Fmt.kg(s.kg)).v3Rounded(24).contentTransition(.numericText())
                     Text(" kg").font(.subheadline).foregroundStyle(.secondary)
                     Text("  ×  ").font(.headline).foregroundStyle(.secondary)
-                    Text(s.r.isEmpty ? "—" : s.r).v3Rounded(24)
+                    Text(s.r.isEmpty ? "—" : s.r).v3Rounded(24).contentTransition(.numericText())
                     Text(" rép.").font(.subheadline).foregroundStyle(.secondary)
                     if s.pr { Text("  PR").font(.caption.weight(.heavy)).foregroundStyle(V3C.accent) }
                     Spacer(minLength: 8)
@@ -242,9 +281,9 @@ struct V3Workout: View {
                 if s.ok { act("undo", row: i) } else { validate(i) }
             } label: {
                 ZStack {
-                    if s.ok { Circle().fill(V3C.green); Image(systemName: "checkmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(.black) }
+                    if s.ok { Group { Circle().fill(V3C.green); Image(systemName: "checkmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(.black) }.transition(.scale(scale: 0.4).combined(with: .opacity)) }
                     else { Circle().stroke(cur ? V3C.accent : Color(white: 0.28), lineWidth: 2) }
-                }.frame(width: 32, height: 32)
+                }.frame(width: 32, height: 32).frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(V3PressStyle())
             .accessibilityLabel(s.ok ? "Série validée, toucher pour annuler" : "Valider la série")
         }
@@ -255,7 +294,8 @@ struct V3Workout: View {
 
     var bottomBar: some View {
         V3GlassGroup { VStack(spacing: 8) {
-            if !w.next.isEmpty {
+            if resting, let t = tip { CoachTipCard(tip: t).transition(.opacity) }
+            if !resting && !w.next.isEmpty {
                 Button { act("gnext") } label: {
                     HStack(spacing: 8) {
                         Text("Ensuite").foregroundStyle(.secondary)
@@ -265,10 +305,12 @@ struct V3Workout: View {
                     }.font(.subheadline).padding(.horizontal, 16).frame(height: 44)
                 }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
             }
-            if let c = current {
+            if resting {
+                V3RestPanel(w: w, act: { act($0) }).v3GlassID("main", glass).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
+            } else if let c = current {
                 Button { validate(c) } label: {
                     Text(w.sets[c].t == "d" ? "Valider la dégressive" : w.sets[c].t == "e" ? "Valider l'échauffement" : "Valider la série \(number(c))")
-                }.buttonStyle(V3PrimaryStyle(height: 58))
+                }.buttonStyle(V3PrimaryStyle(height: 58)).v3GlassID("main", glass)
             } else if !isLast {
                 Button { act("gnext") } label: { Label("Exercice suivant", systemImage: "arrow.right") }.buttonStyle(V3PrimaryStyle(height: 58))
             } else {
@@ -278,54 +320,51 @@ struct V3Workout: View {
     }
 }
 
-/// Repos : grand anneau, +15 s, passer, et la série suivante.
-struct V3Rest: View {
+/// Repos : un panneau sort du bouton, les séries restent visibles et modifiables au-dessus.
+struct V3RestPanel: View {
     let w: V3.Workout
-    var tip: CoachTip?
     let act: (String) -> Void
     @ObservedObject var ui = PhoneUI.shared
+    private var next: (String, String)? {
+        if let s = w.sets.first(where: { !$0.ok }) { return ("Ensuite", "\(Fmt.kg(s.kg)) kg × \(s.r)") }
+        return w.next.isEmpty ? nil : ("Ensuite", w.next)
+    }
     var body: some View {
-        ZStack {
-            V3Background().opacity(0.97)
-            VStack(spacing: tip == nil ? 28 : 20) {
-                Text("Repos").font(.headline).foregroundStyle(.secondary).padding(.top, 70)
-                TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-                    let end = ui.session.restEndDate ?? ctx.date
-                    let total = max(1, ui.session.restTotal ?? 1)
-                    let left = max(0, end.timeIntervalSince(ctx.date))
-                    ZStack {
-                        Circle().stroke(V3C.track, lineWidth: 12)
-                        Circle().trim(from: 0, to: left / total).stroke(V3C.accent, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                            .rotationEffect(.degrees(-90)).animation(.linear(duration: 0.25), value: left)
-                        VStack(spacing: 2) {
-                            Text(String(format: "%d:%02d", Int(left) / 60, Int(left) % 60)).tracking(-2).v3Rounded(76)
-                            Text("sur \(Int(total) / 60):\(String(format: "%02d", Int(total) % 60))").v3Rounded(15, .medium).foregroundStyle(.secondary)
+        VStack(spacing: 12) {
+            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+                let left = max(0, (ui.session.restEndDate ?? ctx.date).timeIntervalSince(ctx.date))
+                let total = max(1, ui.session.restTotal ?? 1), s = Int(left)
+                VStack(spacing: 8) {
+                    HStack(alignment: .bottom) {
+                        VStack(alignment: .leading, spacing: -2) {
+                            Text("Repos").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                            Text(String(format: "%d:%02d", s / 60, s % 60)).tracking(-1.5).v3Rounded(60, .bold)
+                                .contentTransition(.numericText(countsDown: true)).animation(V3Motion.touch, value: s)
+                                .accessibilityLabel("Repos, encore \(s) secondes")
                         }
-                    }.frame(width: 270, height: 270)
-                }
-                V3GlassGroup(spacing: 10) { HStack(spacing: 14) {
-                    Button { Haptic.hit(.light); act("plus15") } label: { Text("+15 s").v3Rounded(17).frame(width: 88, height: 64) }
-                        .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                    Button { act("stoprest") } label: { Text("Passer").font(.system(size: 18, weight: .semibold)).frame(width: 140, height: 64) }
-                        .buttonStyle(.plain).v3Glass(Capsule(), tint: V3C.accent.opacity(0.5), interactive: true)
-                } }
-                if let t = tip { CoachTipCard(tip: t).padding(.horizontal, 16) }
-                Spacer(minLength: 0)
-                if let i = w.sets.firstIndex(where: { !$0.ok }) {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text("Ensuite").font(.footnote).foregroundStyle(.secondary)
-                            Text(w.ex.n).font(.headline).lineLimit(1)
+                        Spacer(minLength: 12)
+                        if let n = next {
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(n.0).font(.subheadline).foregroundStyle(.secondary)
+                                Text(n.1).font(.title3.weight(.semibold)).lineLimit(2).multilineTextAlignment(.trailing).minimumScaleFactor(0.8)
+                            }.padding(.bottom, 10)
                         }
-                        Spacer()
-                        Text("\(Fmt.kg(w.sets[i].kg)) kg × \(w.sets[i].r)").v3Rounded(22)
-                    }.padding(16).v3Card(22).padding(.horizontal, 16).padding(.bottom, 30)
-                } else if !w.next.isEmpty {
-                    HStack { Text("Ensuite").foregroundStyle(.secondary); Text(w.next).fontWeight(.semibold); Spacer() }
-                        .padding(16).v3Card(22).padding(.horizontal, 16).padding(.bottom, 30)
+                    }
+                    GeometryReader { g in
+                        Capsule().fill(V3C.track).overlay(alignment: .leading) {
+                            Capsule().fill(V3C.accentSoft).frame(width: g.size.width * min(1, left / total)).animation(.linear(duration: 0.25), value: left)
+                        }
+                    }.frame(height: 6).accessibilityHidden(true)
                 }
             }
-        }.foregroundStyle(V3C.ink)
+            // Boutons pleins : jamais de verre posé sur du verre.
+            HStack(spacing: 10) {
+                Button { Haptic.hit(.light); act("plus15") } label: { Text("+15 s").font(.headline).frame(width: 96, height: 50).background(V3C.ink.opacity(0.14), in: Capsule()).contentShape(Capsule()) }
+                Button { act("stoprest") } label: { Text("Passer le repos").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 50).background(V3C.accentGradient, in: Capsule()).contentShape(Capsule()) }
+            }.buttonStyle(V3PressStyle())
+        }
+        .padding(18).foregroundStyle(V3C.ink)
+        .v3Glass(RoundedRectangle(cornerRadius: 32, style: .continuous))
         // 3, 2, 1, puis c'est reparti. Tout s'annule si on passe le repos ou si on ajoute 15 s.
         .task(id: ui.session.restEnd) {
             guard let end = ui.session.restEndDate else { return }
@@ -336,6 +375,9 @@ struct V3Rest: View {
                 if Task.isCancelled { return }
                 if last { Haptic.note(.success) } else { Haptic.hit(.light) }
             }
+            // Le repos se finit tout seul : on redessine l'écran pour que le panneau redevienne le bouton.
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            if !Task.isCancelled { ui.objectWillChange.send() }
         }
     }
 }

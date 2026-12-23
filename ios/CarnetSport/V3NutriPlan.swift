@@ -363,7 +363,7 @@ struct NRecipeSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { fav.toggle() }; Haptic.hit(.medium); Task { await nut.act("setprefs", ["fav": r.n]) } } label: { Image(systemName: fav ? "heart.fill" : "heart").foregroundStyle(V3C.accentSoft) }.accessibilityLabel(fav ? "Retirer des préférées" : "Ajouter aux préférées")
+                    Button { withAnimation(V3Motion.land) { fav.toggle() }; Haptic.hit(.medium); Task { await nut.act("setprefs", ["fav": r.n]) } } label: { Image(systemName: fav ? "heart.fill" : "heart").foregroundStyle(V3C.accentSoft) }.accessibilityLabel(fav ? "Retirer des préférées" : "Ajouter aux préférées")
                 }
             }
         }.preferredColorScheme(V3C.scheme).onAppear { fav = r.fav }

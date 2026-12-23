@@ -255,7 +255,7 @@ struct V3CaloriesPage: View {
     func n(_ v: Double) -> String { Fmt.num(v, 0) }
     func goal(_ a: [String: Any]) {
         Haptic.select()
-        Task { if let v = await nut.get(NutGoal.self, "setgoal", a) { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { d = v }; nut.hide = v.hide; nut.rev += 1 } }
+        Task { if let v = await nut.get(NutGoal.self, "setgoal", a) { withAnimation(V3Motion.pass) { d = v }; nut.hide = v.hide; nut.rev += 1 } }
     }
 
     var body: some View {
@@ -298,7 +298,7 @@ struct V3CaloriesPage: View {
                 }
             }.padding(.top, 6)
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: c)
+        .animation(V3Motion.pass, value: c)
 
         // objectif
         V3Header("Choisis ton objectif")

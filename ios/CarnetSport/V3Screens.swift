@@ -34,10 +34,13 @@ struct V3Layer: View {
     }
     @State private var launch = 0          // 0 rien, 1 le cercle grandit, 2 plein écran, 3 il s'efface
     @State private var launchName = ""
-    @State private var launchSub = "C'est parti 💪"
+    @State private var launchSub = ""
+    /// Séance tirée vers le bas pour la réduire.
+    @State private var pull: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var shownAt = Date()
-    /// Transition de lancement : un cercle orange part du centre, le logo et le nom s'affichent, puis on dézoome sur la séance.
-    func runLaunch(_ name: String, sub: String = "C'est parti 💪", hold: Double = 0.6) {
+    /// Bienvenue, une seule fois après la création du profil : le cercle orange, le logo et le prénom.
+    func runLaunch(_ name: String, sub: String, hold: Double) {
         launchName = name; launchSub = sub
         Haptic.hit(.heavy)
         launch = 1
@@ -45,7 +48,7 @@ struct V3Layer: View {
             launch = 2
             Haptic.hit(.light)
             DispatchQueue.main.asyncAfter(deadline: .now() + hold) {
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.9)) { launch = 3 }
+                withAnimation(V3Motion.pass) { launch = 3 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { launch = 0 }
             }
         }
@@ -70,14 +73,17 @@ struct V3Layer: View {
 
     var body: some View {
         ZStack {
-            if showWorkout && launch != 1, let w = store.data?.workout {
-                V3Workout(w: w, full: { withAnimation { classicWorkout = true } })
-                    .scaleEffect(launch == 2 ? 1.12 : 1)
-                    .transition(launch == 0 ? .move(edge: .bottom).combined(with: .opacity) : .identity)
-            } else if web || webOnly || (view == "workout" && classicWorkout) {
+            if web || webOnly || (view == "workout" && classicWorkout) {
                 Color.clear.allowsHitTesting(false)
             } else if let d = store.data {
-                tabs(d).transition(.opacity)
+                // Les onglets restent dessous : la séance sort de sa carte et y retourne.
+                tabs(d).transition(.opacity).allowsHitTesting(!showWorkout).accessibilityHidden(showWorkout)
+            }
+            if showWorkout, let w = store.data?.workout {
+                V3Workout(w: w, full: { withAnimation(V3Motion.pass) { classicWorkout = true } }, pull: $pull)
+                    .offset(y: pull)
+                    .transition(.v3Expand(onCard: tab == "home" && (paths["home"] ?? []).isEmpty))
+                    .zIndex(1)
             }
         }
         .overlay(alignment: .bottom) {
@@ -118,14 +124,13 @@ struct V3Layer: View {
             if UserDefaults.standard.bool(forKey: "welcomePending") {
                 UserDefaults.standard.set(false, forKey: "welcomePending")
                 let n = store.data?.user.name ?? ""
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { runLaunch(n.isEmpty || n == "Moi" ? "Bienvenue !" : "Bienvenue, \(n) !", sub: "Ton profil est prêt 🔥", hold: 1.3) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { runLaunch(n.isEmpty || n == "Moi" ? "Bienvenue !" : "Bienvenue, \(n) !", sub: "Ton profil est prêt", hold: 1.3) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { if !showWorkout { V3Tour.shared.start() } }
             }
         }
-        .onChange(of: showWorkout) { old, now in
-            if now && !old && Date().timeIntervalSince(shownAt) > 2, let w = store.data?.workout, Date().timeIntervalSince1970 * 1000 - w.start < 20_000 { runLaunch(w.name) }
-        }
-        .animation(launch == 0 ? .spring(response: 0.4, dampingFraction: 0.86) : nil, value: showWorkout)
+        .onChange(of: reduce, initial: true) { _, v in V3Motion.calm = v }
+        .onChange(of: showWorkout) { _, now in if now { pull = 0 } }
+        .animation(V3Motion.pass, value: showWorkout)
         .preferredColorScheme(V3C.scheme)
         .tint(V3C.accent)
     }
@@ -231,7 +236,7 @@ struct V3Divider: View { var inset: CGFloat = 16; var body: some View { Rectangl
 struct V3LaunchOverlay: View {
     let phase: Int
     let name: String
-    var sub: String = "C'est parti 💪"
+    let sub: String
     @State private var grow = false
     var body: some View {
         GeometryReader { g in
@@ -248,7 +253,7 @@ struct V3LaunchOverlay: View {
                     Text(sub).font(.headline).foregroundStyle(.white.opacity(0.85))
                 }
                 .opacity(phase == 2 ? 1 : 0)
-                .animation(.spring(response: 0.4, dampingFraction: 0.7), value: phase)
+                .animation(V3Motion.land, value: phase)
             }
             .frame(width: g.size.width, height: g.size.height)
             .scaleEffect(phase == 3 ? 1.25 : 1)
@@ -298,7 +303,7 @@ struct V3Home: View {
                                 .overlay(alignment: .topTrailing) { if social.fresh > 0 { Circle().fill(Color.red).frame(width: 13, height: 13).overlay(Circle().stroke(Color.black, lineWidth: 2)).offset(x: 2, y: -2) } }
                         }.buttonStyle(V3PressStyle()).accessibilityLabel("Mon profil").tourAnchor("avatar")))
                 V3RecapBanner(d: d)
-                Group { if let b = ready { CoachBriefCard(b: b, why: { brief = b }) } else { today } }.tourAnchor("today")
+                Group { if let b = ready { CoachBriefCard(b: b, plates: d.home.planned?.count ?? 0, why: { brief = b }) } else { today } }.v3StageCard().tourAnchor("today")
                 if pro.unlocked, let c = coach { CoachHomeRows(c: c, push: push, detail: { detail = IDBox(id: $0) }) }
                 V3ForYouSection(push: push, goTab: goTab, stamp: stamp)
                 week.tourAnchor("week")
@@ -321,19 +326,20 @@ struct V3Home: View {
         Button { Haptic.hit(.light); detail = IDBox(id: a.id) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(count > 1 ? "Fait aujourd'hui · \(count) activités" : "Fait aujourd'hui ✅").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                    Text(count > 1 ? "Fait aujourd'hui · \(count) activités" : "Fait aujourd'hui").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                     Spacer()
                     Text(Date(timeIntervalSince1970: a.at / 1000).formatted(.dateTime.hour().minute().locale(Locale(identifier: "fr_FR")))).font(.footnote).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 10) {
-                    Text(Fmt.emoji(a.kind)).font(.system(size: 30))
-                    Text(a.name).font(.system(size: 26, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading)
+                    if a.kind != "gym" { Image(systemName: Fmt.symbol(a.kind)).font(.title2.weight(.medium)).foregroundStyle(V3C.accentSoft).accessibilityHidden(true) }
+                    Text(a.name).font(.title.weight(.bold)).lineLimit(2).multilineTextAlignment(.leading)
                 }
+                if a.kind == "gym", let n = a.ex, n > 0 { V3Barbell(loads: Array(repeating: 1, count: n), height: 72).padding(.top, 10) }
                 HStack(spacing: 18) {
                     if a.kind == "gym" {
                         stat(a.min > 0 ? Fmt.minutes(a.min) : "—", "durée")
                         stat(Fmt.tons(a.vol), "soulevés")
-                        if a.prs > 0 { stat("\(a.prs) 🏆", "record\(a.prs > 1 ? "s" : "")") }
+                        if a.prs > 0 { stat("\(a.prs)", "record\(a.prs > 1 ? "s" : "")") }
                     } else {
                         stat(Fmt.num(a.km, a.km >= 100 ? 0 : 1) + " km", "distance")
                         if a.sec > 0 { stat(Fmt.minutes(Int(a.sec / 60)), "durée") }
@@ -353,27 +359,31 @@ struct V3Home: View {
         VStack(alignment: .leading, spacing: 0) { Text(v).v3Rounded(18, .bold).lineLimit(1).minimumScaleFactor(0.7); Text(l).font(.caption2).foregroundStyle(.secondary) }
     }
 
+    /// Le soir d'un jour de repos, la carte prépare déjà la séance du lendemain.
+    private var tomorrow: V3.Upcoming? {
+        guard Calendar.current.component(.hour, from: Date()) >= 18 else { return nil }
+        return d.home.upcoming.first { u in u.at.map { Calendar.current.isDateInTomorrow(Date(timeIntervalSince1970: $0 / 1000)) } ?? false }
+    }
+
     @ViewBuilder var today: some View {
         VStack(alignment: .leading, spacing: 4) {
             if ui.session.active {
                 Text("Séance en cours").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
-                Text(ui.session.session ?? "Séance").font(.system(size: 28, weight: .bold))
-                Text(ui.session.detail).foregroundStyle(.secondary)
+                Text(ui.session.session ?? "Séance").font(.title.weight(.bold))
+                if ui.session.isResting, let end = ui.session.restEndDate {
+                    (Text("Repos, encore ") + Text(timerInterval: Date()...max(end, Date()), countsDown: true)).monospacedDigit().foregroundStyle(.secondary)
+                } else { Text(ui.session.detail).foregroundStyle(.secondary) }
+                if let w = d.workout { V3Barbell(loads: w.loads, current: w.index, height: 72).padding(.top, 14) }
                 Button { ui.command("view", "workout") } label: { Label("Reprendre", systemImage: "play.fill") }
                     .buttonStyle(V3PrimaryStyle(height: 50)).padding(.top, 12)
             } else if let a = d.home.done?.first {
                 doneCard(a, count: d.home.done?.count ?? 1)
             } else if let p = d.home.planned {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Prévu aujourd'hui").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
-                        Text(p.name).font(.system(size: 28, weight: .bold))
-                        Text("\(p.count) exercices · environ \(p.minutes) min").foregroundStyle(.secondary)
-                        Text(p.muscles.joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer()
-                    BodyPair(muscles: p.muscles, height: 74)
-                }
+                Text("Prévu aujourd'hui").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                Text(p.name).font(.title.weight(.bold))
+                Text("\(p.count) exercices · environ \(p.minutes) min").foregroundStyle(.secondary)
+                Text(p.muscles.joined(separator: ", ")).foregroundStyle(.secondary).lineLimit(1)
+                V3Barbell(loads: Array(repeating: 0, count: p.count), height: 72).padding(.top, 14)
                 Button { Haptic.hit(.medium); ui.command("start", p.id) } label: {
                     Label("Commencer", systemImage: "play.fill")
                 }.buttonStyle(V3PrimaryStyle(height: 50)).padding(.top, 12)
@@ -382,18 +392,25 @@ struct V3Home: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Prévu aujourd'hui" + (p.moment.isEmpty ? "" : " · " + p.moment.lowercased())).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                         HStack(alignment: .top, spacing: 10) {
-                            Text(Fmt.emoji(p.kind)).font(.system(size: 30))
-                            Text(p.name).font(.system(size: 24, weight: .bold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            Image(systemName: Fmt.symbol(p.kind)).font(.title2.weight(.medium)).foregroundStyle(V3C.accentSoft).accessibilityHidden(true)
+                            Text(p.name).font(.title2.weight(.bold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         }
                         if !p.note.isEmpty { Text(p.note).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
                         HStack { Spacer(); Text("Voir la séance").font(.footnote.weight(.semibold)); Image(systemName: "chevron.right").font(.caption.weight(.bold)) }
                             .foregroundStyle(V3C.accentSoft).padding(.top, 6)
                     }.foregroundStyle(V3C.ink).contentShape(Rectangle())
                 }.buttonStyle(V3PressStyle())
+            } else if let n = tomorrow {
+                Text("Demain").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                Text(n.name).font(.title.weight(.bold))
+                if !n.sub.isEmpty { Text(n.sub).foregroundStyle(.secondary) }
+                if let t = d.templates.first(where: { $0.id == n.sid }) { V3Barbell(loads: Array(repeating: 0, count: t.count), height: 72).padding(.top, 14) }
+                Button { Haptic.select(); if let s = n.plan { planSel = s } else { goCal() } } label: { Text("Voir la séance") }
+                    .buttonStyle(CoachSoftButton()).padding(.top, 12)
             } else {
                 Text("Aujourd'hui").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
-                Text("Jour de repos 😌").font(.system(size: 28, weight: .bold))
-                Text("Rien de prévu. Envie de bouger quand même ?").foregroundStyle(.secondary)
+                Text("Jour de repos").font(.title.weight(.bold))
+                Text(d.home.upcoming.first.map { "Ensuite : \($0.name), \($0.day)" } ?? "Rien de prévu. Envie de bouger quand même ?").foregroundStyle(.secondary)
                 Button { goTab("program") } label: { Text("Choisir une séance") }
                     .buttonStyle(V3PrimaryStyle(height: 50)).padding(.top, 12)
             }
@@ -456,7 +473,7 @@ struct V3Segment: View {
         Group {
             if #available(iOS 26.0, *) {
                 // Le sélecteur d'Apple : la bulle devient du verre et glisse sous le doigt.
-                Picker("", selection: Binding(get: { selected }, set: { v in Haptic.select(); withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { selected = v } })) {
+                Picker("", selection: Binding(get: { selected }, set: { v in Haptic.select(); withAnimation(V3Motion.pass) { selected = v } })) {
                     ForEach(options.indices, id: \.self) { i in Text(options[i]).tag(i) }
                 }.pickerStyle(.segmented).controlSize(.large).labelsHidden()
             } else { classic }
@@ -465,7 +482,7 @@ struct V3Segment: View {
     private var classic: some View {
         HStack(spacing: 0) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
-                Button { Haptic.select(); withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { selected = i } } label: {
+                Button { Haptic.select(); withAnimation(V3Motion.touch) { selected = i } } label: {
                     Text(o).font(.subheadline.weight(.semibold)).foregroundStyle(i == selected ? .white : .secondary)
                         .frame(maxWidth: .infinity).frame(height: 34)
                         .background { if i == selected { Capsule().fill(V3C.ink.opacity(0.16)) } }
@@ -495,7 +512,7 @@ struct V3Program: View {
                 else if seg == 2 { V3ExerciseLibrary(d: d, open: open).transition(.opacity) }
                 else { models }
             }.padding(.horizontal, 16).padding(.bottom, 140)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: seg)
+            .animation(V3Motion.pass, value: seg)
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
@@ -670,12 +687,12 @@ struct V3AthleteCard: View {
                 .onChanged { drag = $0.translation }
                 .onEnded { g in
                     if abs(g.translation.width) < 6 && abs(g.translation.height) < 6 { return }
-                    withAnimation(.spring(response: 0.55, dampingFraction: 0.55)) { drag = .zero }
+                    withAnimation(V3Motion.land) { drag = .zero }
                 }
         )
         .simultaneousGesture(TapGesture().onEnded {
             Haptic.hit(.soft)
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.75)) { flipped.toggle() }
+            withAnimation(V3Motion.land) { flipped.toggle() }
         })
         .onAppear { motion.start() }.onDisappear { motion.stop() }
         .accessibilityAddTraits(.isButton).accessibilityHint("Touche pour retourner la carte, fais-la pencher avec le doigt")

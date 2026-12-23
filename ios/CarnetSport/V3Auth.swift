@@ -54,7 +54,7 @@ struct V3Auth: View {
         .tint(V3C.accent)
         .onAppear(perform: load)
         .onChange(of: m) { _, _ in load(); failure = false }
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: m)
+        .animation(V3Motion.pass, value: m)
     }
 
     func load() {

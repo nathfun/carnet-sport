@@ -33,14 +33,14 @@ final class V3Tour: ObservableObject {
         frames[id] = f
     }
     var step: Step? { index.map { Self.steps[$0] } }
-    func start() { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { index = 0 } }
+    func start() { withAnimation(V3Motion.pass) { index = 0 } }
     func next() {
         Haptic.select()
         guard let i = index else { return }
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { index = i + 1 < Self.steps.count ? i + 1 : nil }
+        withAnimation(V3Motion.pass) { index = i + 1 < Self.steps.count ? i + 1 : nil }
         if index == nil { finish() }
     }
-    func back() { guard let i = index, i > 0 else { return }; withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { index = i - 1 } }
+    func back() { guard let i = index, i > 0 else { return }; withAnimation(V3Motion.pass) { index = i - 1 } }
     func skip() { withAnimation(.easeOut(duration: 0.25)) { index = nil }; finish() }
     private func finish() {
         UserDefaults.standard.set(true, forKey: "tourDone"); PhoneUI.shared.command("tourdone")

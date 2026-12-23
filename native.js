@@ -155,7 +155,7 @@ function v3(){
       volume:Math.round(wk.reduce((n,l)=>n+(+l.vol||0),0)),upcoming,
       todayPlans:(()=>{ const t0=new Date(); t0.setHours(0,0,0,0); return (window.VIEWS.plansAll?.(+t0)||[]).map(p=>planItem(p,+t0)); })(),
       done:(()=>{ const t0=new Date(); t0.setHours(0,0,0,0); return logs.filter(l=>l.start>=+t0).sort((a,b)=>b.start-a.start).map(l=>{ const k=kindOf(l), min=Math.round(((l.end||l.start)-l.start)/6e4);
-        return {id:String(l.id),name:l.name||'Séance',kind:k,at:+l.start,min:Math.max(0,min),km:+l.km||0,sec:+l.sec||0,vol:Math.round(+l.vol||0),prs:(l.prs||[]).length,elev:+l.elev||0}; }); })()},
+        return {id:String(l.id),name:l.name||'Séance',kind:k,at:+l.start,min:Math.max(0,min),km:+l.km||0,sec:+l.sec||0,vol:Math.round(+l.vol||0),prs:(l.prs||[]).length,elev:+l.elev||0,ex:(l.ex||[]).length}; }); })()},
     templates:S.program.filter(p=>p.kind!=='pr').map(tplInfo),
     progress:{month:new Date().toLocaleDateString('fr-FR',{month:'long'}),gym:ml.filter(l=>kindOf(l)==='gym').length,
       run:Math.round(ml.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,

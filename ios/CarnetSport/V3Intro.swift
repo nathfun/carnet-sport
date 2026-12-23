@@ -66,7 +66,7 @@ struct V3PremiumIntro: View {
             }.tabViewStyle(.page(indexDisplayMode: .never))
             HStack(spacing: 6) { ForEach(0..<pages.count, id: \.self) { k in Capsule().fill(k == page ? V3C.accent : V3C.ink.opacity(0.18)).frame(width: k == page ? 18 : 6, height: 6) } }
                 .padding(.vertical, 14).accessibilityElement().accessibilityLabel("Page \(page + 1) sur \(pages.count)")
-            Button(last ? "C'est parti" : "Suivant") { last ? finish() : withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { page += 1 } }
+            Button(last ? "C'est parti" : "Suivant") { last ? finish() : withAnimation(V3Motion.pass) { page += 1 } }
                 .buttonStyle(V3PrimaryStyle(height: 56)).disabled(busy).padding(.horizontal, 20).padding(.bottom, 12)
         }
         .foregroundStyle(V3C.ink).background(V3Background()).preferredColorScheme(V3C.scheme).tint(V3C.accent)

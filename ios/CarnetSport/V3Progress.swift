@@ -12,7 +12,7 @@ struct V3ProgressTab: View {
     @State private var detailID: IDBox?
 
     func detail(_ id: String) { detailID = IDBox(id: id) }
-    func goPerf(_ c: Int) { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { cat = c; seg = 1 }; Haptic.select() }
+    func goPerf(_ c: Int) { withAnimation(V3Motion.pass) { cat = c; seg = 1 }; Haptic.select() }
 
     var body: some View {
         ScrollView {
@@ -23,8 +23,8 @@ struct V3ProgressTab: View {
                 else { performances.transition(.opacity.combined(with: .move(edge: .trailing))) }
             }
             .padding(.horizontal, 16).padding(.bottom, 140)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: seg)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: cat)
+            .animation(V3Motion.pass, value: seg)
+            .animation(V3Motion.pass, value: cat)
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
@@ -139,7 +139,7 @@ struct V3ProgressTab: View {
         let shown = sports.indices.filter { $0 == 0 || ($0 == 1 && d.hasRun) || ($0 == 2 && d.hasBike) }
         if shown.count > 1 { HStack(spacing: 8) {
             ForEach(shown, id: \.self) { i in
-                Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { cat = i }; Haptic.select() } label: {
+                Button { withAnimation(V3Motion.pass) { cat = i }; Haptic.select() } label: {
                     VStack(spacing: 2) {
                         Text(sports[i].0).font(.system(size: 22))
                         Text(sports[i].1).font(.subheadline.weight(.semibold))
@@ -308,7 +308,7 @@ struct V3ExerciseLibrary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 18) {
-                BodyPair(muscles: muscle == "Tous" ? [] : [muscle], height: 150).animation(.spring(response: 0.35), value: muscle)
+                BodyPair(muscles: muscle == "Tous" ? [] : [muscle], height: 150).animation(V3Motion.pass, value: muscle)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(muscle == "Tous" ? "Tous les muscles" : muscle).font(.title3.weight(.bold)).contentTransition(.opacity)
                     Text("\(list.count) exercice\(list.count > 1 ? "s" : "")").v3Rounded(15).foregroundStyle(.secondary).contentTransition(.numericText())
@@ -318,7 +318,7 @@ struct V3ExerciseLibrary: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(muscles, id: \.self) { m in
-                        Button { Haptic.select(); withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { muscle = m } } label: {
+                        Button { Haptic.select(); withAnimation(V3Motion.pass) { muscle = m } } label: {
                             Text(m).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(m == muscle ? Color.white : V3C.ink)
                                 .background {
                                     if m == muscle { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "chip", in: chipNS) }
@@ -337,11 +337,11 @@ struct V3ExerciseLibrary: View {
                     Section("Matériel") {
                         ForEach(Self.gears, id: \.0) { g in
                             Button {
-                                withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { if gear.contains(g.0) { gear.remove(g.0) } else { gear.insert(g.0) } }
+                                withAnimation(V3Motion.pass) { if gear.contains(g.0) { gear.remove(g.0) } else { gear.insert(g.0) } }
                             } label: { if gear.contains(g.0) { Label(g.1, systemImage: "checkmark") } else { Text(g.1) } }
                         }
                     }
-                    if !gear.isEmpty { Button("Tout le matériel", role: .destructive) { withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { gear = [] } } }
+                    if !gear.isEmpty { Button("Tout le matériel", role: .destructive) { withAnimation(V3Motion.pass) { gear = [] } } }
                 } label: {
                     Image(systemName: gear.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill").font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(gear.isEmpty ? V3C.ink : V3C.accent).frame(width: 44, height: 44).v3Glass(Circle(), interactive: true)
@@ -360,7 +360,7 @@ struct V3ExerciseLibrary: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(Self.gears.filter { gear.contains($0.0) }, id: \.0) { g in
-                            Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { _ = gear.remove(g.0) } } label: {
+                            Button { withAnimation(V3Motion.pass) { _ = gear.remove(g.0) } } label: {
                                 HStack(spacing: 4) { Text(g.1); Image(systemName: "xmark").font(.caption2.weight(.bold)) }
                                     .font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 30).foregroundStyle(V3C.accentSoft).background(V3C.accent.opacity(0.16), in: Capsule())
                             }.buttonStyle(.plain)

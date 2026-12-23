@@ -100,7 +100,7 @@ struct PhoneRoot: View {
         .overlay {
             if splash {
                 SplashView().transition(.opacity.combined(with: .scale(scale: 1.08)))
-                    .task { try? await Task.sleep(nanoseconds: 900_000_000); withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { splash = false } }
+                    .task { try? await Task.sleep(nanoseconds: 900_000_000); withAnimation(V3Motion.pass) { splash = false } }
             }
         }
         .environment(\.locale, Locale(identifier: "fr_FR"))
@@ -112,12 +112,13 @@ struct PhoneRoot: View {
 /// Écran d'ouverture : même fond et même logo que l'écran de lancement d'iOS, puis le logo « respire » avant de s'effacer.
 struct SplashView: View {
     @State private var beat=false
+    @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         ZStack {
             LinearGradient(colors:V3C.gradient,startPoint:.topLeading,endPoint:.bottomTrailing)
             Image("LaunchLogo").scaleEffect(beat ? 1.06 : 1)
                 .animation(.easeInOut(duration:0.45).repeatForever(autoreverses:true),value:beat)
-        }.ignoresSafeArea().onAppear { beat=true }
+        }.ignoresSafeArea().onAppear { beat = !reduce }
     }
 }
 

@@ -158,13 +158,13 @@ struct V3CalendarBody: View {
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in if abs(g.translation.width) > 60 && abs(g.translation.width) > abs(g.translation.height) * 1.5 { shift(g.translation.width < 0 ? 1 : -1) } })
     }
     func legend(_ c: Color, _ t: String) -> some View { HStack(spacing: 5) { Circle().fill(c).frame(width: 8, height: 8); Text(t) } }
-    func shift(_ n: Int) { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { month = cal.date(byAdding: .month, value: n, to: month) ?? month } }
+    func shift(_ n: Int) { withAnimation(V3Motion.pass) { month = cal.date(byAdding: .month, value: n, to: month) ?? month } }
     func cell(_ day: Date) -> some View {
         let info = d.cal[Self.key(day)]
         let isToday = cal.isDateInToday(day), isSel = cal.isDate(day, inSameDayAs: selected)
         let kinds = Array(Set(info?.k ?? [])).sorted()
         let planned = !(info?.p.isEmpty ?? true)
-        return Button { Haptic.select(); withAnimation(.spring(response: 0.3)) { selected = day } } label: {
+        return Button { Haptic.select(); withAnimation(V3Motion.touch) { selected = day } } label: {
             VStack(spacing: 3) {
                 Text("\(cal.component(.day, from: day))").font(.system(size: 16, weight: isToday || isSel ? .bold : .medium))
                 HStack(spacing: 2) {
@@ -547,7 +547,7 @@ struct V3ChargeMaxPage: View {
                 Text("Répétitions faites").font(.footnote).foregroundStyle(.secondary).padding(.top, 4)
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: 7), count: 6), spacing: 7) {
                     ForEach(1...12, id: \.self) { r in
-                        Button { withAnimation(.spring(response: 0.25)) { reps = r }; Haptic.select() } label: {
+                        Button { withAnimation(V3Motion.touch) { reps = r }; Haptic.select() } label: {
                             Text("\(r)").v3Rounded(15).frame(width: 40, height: 40).background(Circle().fill(r == reps ? V3C.accent : V3C.fill)).foregroundStyle(r == reps ? Color.white : V3C.ink)
                         }.buttonStyle(.plain)
                     }
@@ -583,7 +583,7 @@ struct V3ChargeMaxPage: View {
             Rectangle().fill(Color(white: 0.4)).frame(width: 6, height: 16)
             ForEach(Array(plates.enumerated()), id: \.offset) { _, p in plate(p) }
             Capsule().fill(Color.gray).frame(width: 20, height: 8)
-        }.frame(height: 70).animation(.spring(response: 0.35, dampingFraction: 0.8), value: plates)
+        }.frame(height: 70).animation(V3Motion.pass, value: plates)
     }
     func plate(_ p: Double) -> some View {
         RoundedRectangle(cornerRadius: 3).fill(plateColor(p)).frame(width: p >= 10 ? 12 : 8, height: CGFloat(30 + min(p, 25) * 1.6))
@@ -632,7 +632,7 @@ struct V3ChronosPage: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(modes.indices, id: \.self) { i in
-                        Button { Haptic.select(); withAnimation(.spring(response: 0.3)) { mode = i; e.start = nil; e.pausedAt = nil } } label: {
+                        Button { Haptic.select(); withAnimation(V3Motion.touch) { mode = i; e.start = nil; e.pausedAt = nil } } label: {
                             Text(modes[i]).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
                                 .background(Capsule().fill(i == mode ? V3C.accent : V3C.fill)).foregroundStyle(i == mode ? Color.white : V3C.ink)
                         }.buttonStyle(.plain)
@@ -677,10 +677,10 @@ struct V3ChronosPage: View {
                     Button { Haptic.hit(.medium); if e.pausedAt == nil { e.pausedAt = e.elapsed(Date()) } else { e.start = Date().addingTimeInterval(-(e.pausedAt ?? 0)); e.pausedAt = nil } } label: {
                         Text(e.pausedAt == nil ? "Pause" : "Reprendre").font(.headline).frame(maxWidth: .infinity).frame(height: 56)
                     }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true).v3GlassID("a", glass)
-                    Button { Haptic.hit(.medium); withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { e.start = nil; e.pausedAt = nil; lastIndex = -1 } } label: { Text("Arrêter").font(.headline).frame(maxWidth: .infinity).frame(height: 56) }
+                    Button { Haptic.hit(.medium); withAnimation(V3Motion.pass) { e.start = nil; e.pausedAt = nil; lastIndex = -1 } } label: { Text("Arrêter").font(.headline).frame(maxWidth: .infinity).frame(height: 56) }
                         .buttonStyle(.plain).v3Glass(Capsule(), tint: .red.opacity(0.4), interactive: true).v3GlassID("b", glass)
                 } else {
-                    Button { Haptic.hit(.heavy); build(); lastIndex = 0; withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { e.start = Date() } } label: { Label("Démarrer", systemImage: "play.fill") }
+                    Button { Haptic.hit(.heavy); build(); lastIndex = 0; withAnimation(V3Motion.pass) { e.start = Date() } } label: { Label("Démarrer", systemImage: "play.fill") }
                         .buttonStyle(V3PrimaryStyle()).v3GlassID("a", glass)
                 }
             } }

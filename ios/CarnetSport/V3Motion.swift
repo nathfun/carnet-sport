@@ -1,0 +1,128 @@
+import SwiftUI
+
+// MARK: - Le mouvement : trois ressorts pour toute l'app
+
+/// Toute l'app bouge avec ces trois ressorts, et rien d'autre. Un ressort se reprend en plein vol :
+/// si le doigt change d'avis, le mouvement repart d'où il est.
+/// Avec « Réduire les animations » (Réglages iOS), ils deviennent un fondu court, sans rebond.
+enum V3Motion {
+    /// Suivi par V3Layer depuis le réglage d'accessibilité de l'iPhone.
+    static var calm = false
+    private static var fade: Animation { .easeOut(duration: 0.2) }
+    /// Toucher : appuyer, cocher, choisir. Très court, parce qu'on le voit des dizaines de fois par séance.
+    static var touch: Animation { calm ? fade : .snappy(duration: 0.25) }
+    /// Passer : un écran, une carte ou un panneau prend la place d'un autre.
+    static var pass: Animation { calm ? fade : .smooth(duration: 0.45) }
+    /// Poser : une plaque complète, un record. Le seul qui rebondit, réservé aux réussites.
+    static var land: Animation { calm ? fade : .bouncy(duration: 0.5, extraBounce: 0.08) }
+}
+
+// MARK: - La barre qui se charge
+
+/// Une séance dessinée comme une barre d'haltère : une plaque par exercice, qui se remplit à chaque série
+/// et vient se poser contre les autres quand l'exercice est fini.
+struct V3Barbell: View {
+    /// Part faite de chaque exercice, de 0 à 1. Le premier est au centre.
+    let loads: [Double]
+    var current: Int? = nil
+    var height: CGFloat = 84
+
+    var body: some View {
+        GeometryReader { g in
+            let n = loads.count
+            let gap: CGFloat = 4, center = min(64, g.size.width * 0.18)
+            let room = (g.size.width - center) / 2 - 22 - gap * CGFloat(n)
+            let w = max(3, min(height * 0.16, room / CGFloat(max(n, 1))))
+            ZStack {
+                Capsule().fill(LinearGradient(colors: [Color(white: 0.78), Color(white: 0.45)], startPoint: .top, endPoint: .bottom))
+                    .frame(height: max(3, height * 0.05))
+                HStack(spacing: gap) {
+                    ForEach(Array((0..<n).reversed()), id: \.self) { plate($0, width: w, side: -1) }
+                    Color.clear.frame(width: center, height: 1)
+                    ForEach(0..<n, id: \.self) { plate($0, width: w, side: 1) }
+                }
+            }.frame(width: g.size.width, height: height)
+        }
+        .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(loads.filter { $0 >= 1 }.count) exercices terminés sur \(loads.count)")
+    }
+
+    private func plate(_ i: Int, width: CGFloat, side: CGFloat) -> some View {
+        let n = max(loads.count - 1, 1)
+        let h = height * (1 - 0.52 * CGFloat(i) / CGFloat(max(n, 3)))
+        let v = min(max(loads[i], 0), 1), done = v >= 1
+        let shape = RoundedRectangle(cornerRadius: min(width * 0.32, 6), style: .continuous)
+        return ZStack(alignment: .bottom) {
+            shape.fill(V3C.ink.opacity(0.05))
+            LinearGradient(colors: [V3C.gradient[0], V3C.gradient[1]], startPoint: .top, endPoint: .bottom)
+                .frame(height: h * v)
+            shape.strokeBorder(i == current ? V3C.accentSoft : V3C.ink.opacity(0.42), lineWidth: 1.2).opacity(done ? 0 : 1)
+        }
+        .frame(width: width, height: h).clipShape(shape)
+        // Une plaque inachevée attend un peu à l'écart ; finie, elle glisse contre les autres.
+        .offset(x: done ? 0 : side * 5)
+        .animation(done ? V3Motion.land : V3Motion.touch, value: v)
+    }
+}
+
+extension V3.Workout {
+    /// L'avancement de chaque exercice, pour la barre.
+    var loads: [Double] { plan.map { $0.count > 0 ? Double($0.done) / Double($0.count) : 0 } }
+}
+
+// MARK: - De la carte à la séance
+
+/// Ce que la carte de l'accueil et l'écran de séance partagent : la place de la carte et la dernière barre.
+enum V3Stage {
+    static var card: CGRect?
+    static var loads: [Double] = []
+}
+
+extension View {
+    /// La séance s'ouvre depuis cette carte et s'y referme.
+    func v3StageCard() -> some View {
+        background(GeometryReader { g in
+            Color.clear
+                .onAppear { V3Stage.card = g.frame(in: .global) }
+                .onChange(of: g.frame(in: .global)) { _, f in V3Stage.card = f }
+        })
+    }
+}
+
+/// Fenêtre qui grandit de la carte jusqu'au plein écran.
+struct V3ExpandShape: Shape {
+    var t: CGFloat
+    let card: CGRect?
+    var animatableData: CGFloat { get { t } set { t = newValue } }
+    func path(in rect: CGRect) -> Path {
+        // Coins arrondis comme l'écran : invisibles en plein écran, ils apparaissent quand on tire la séance vers le bas.
+        let corner: CGFloat = rect.height > rect.width * 1.9 ? 38 : 0
+        if t > 0.999 { return Path(roundedRect: rect, cornerRadius: corner, style: .continuous) }
+        // Carte absente ou sortie de l'écran : la séance part de la barre du bas.
+        let seen = card.flatMap { $0.width > 40 && $0.maxY > rect.minY + 80 && $0.minY < rect.maxY - 120 ? $0 : nil }
+        let from = seen ?? CGRect(x: rect.minX + 16, y: rect.maxY - 150, width: rect.width - 32, height: 54)
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
+        let r = CGRect(x: mix(from.minX, rect.minX), y: mix(from.minY, rect.minY), width: max(1, mix(from.width, rect.width)), height: max(1, mix(from.height, rect.height)))
+        return Path(roundedRect: r, cornerRadius: mix(26, corner), style: .continuous)
+    }
+}
+
+struct V3Expand: ViewModifier {
+    let t: CGFloat
+    let onCard: Bool
+    func body(content: Content) -> some View {
+        let card = onCard ? V3Stage.card : nil
+        content
+            .opacity(t)
+            .animation(t == 1 ? .easeOut(duration: 0.16) : .easeIn(duration: 0.18).delay(0.16), value: t)
+            .offset(y: (1 - t) * (card?.minY ?? 400) * 0.35)
+            .mask { V3ExpandShape(t: t, card: card).ignoresSafeArea() }
+    }
+}
+
+extension AnyTransition {
+    static func v3Expand(onCard: Bool) -> AnyTransition {
+        V3Motion.calm ? .opacity : .modifier(active: V3Expand(t: 0, onCard: onCard), identity: V3Expand(t: 1, onCard: onCard))
+    }
+}

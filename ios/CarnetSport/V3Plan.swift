@@ -121,7 +121,7 @@ struct V3PlanNew: View {
                     V3Header("Quel genre de séance ?")
                     HStack(spacing: 10) {
                         ForEach([("muscu", "🏋️", "Muscu"), ("run", "🏃", "Course"), ("bike", "🚴", "Vélo")], id: \.0) { k in
-                            Button { Haptic.select(); withAnimation(.spring(response: 0.3)) { kind = k.0 } } label: {
+                            Button { Haptic.select(); withAnimation(V3Motion.touch) { kind = k.0 } } label: {
                                 VStack(spacing: 4) { Text(k.1).font(.system(size: 28)); Text(k.2).font(.subheadline.weight(.semibold)) }
                                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                                     .foregroundStyle(kind == k.0 ? Color.white : V3C.ink)
@@ -232,7 +232,7 @@ struct V3GeneratorPage: View {
             if sports.count > 1 {
                 HStack(spacing: 10) {
                     ForEach(sports, id: \.self) { k in
-                        Button { Haptic.select(); withAnimation(.spring(response: 0.3)) { setKind(k) } } label: {
+                        Button { Haptic.select(); withAnimation(V3Motion.touch) { setKind(k) } } label: {
                             VStack(spacing: 4) { Text(Fmt.emoji(k)).font(.system(size: 26)); Text(k == "gym" ? "Muscu" : k == "run" ? "Course" : "Vélo").font(.subheadline.weight(.semibold)) }
                                 .frame(maxWidth: .infinity).padding(.vertical, 12)
                                 .foregroundStyle(kind == k ? Color.white : V3C.ink)
@@ -311,7 +311,7 @@ struct V3GeneratorPage: View {
             else { o["weeks"] = weeks; if kind == "bike" { o["km"] = km } }
             store.genOut = nil
             ui.command("gen", "", extra: ["o": o])
-            withAnimation(.spring(response: 0.4)) { showOut = true }
+            withAnimation(V3Motion.pass) { showOut = true }
         } label: { Label("Créer mon programme", systemImage: "sparkles") }.buttonStyle(V3PrimaryStyle(height: 54))
     }
     @ViewBuilder func preview(_ o: V3Store.GenOut) -> some View {
@@ -351,7 +351,7 @@ struct V3GeneratorPage: View {
         } else {
             ProgressView().frame(maxWidth: .infinity, minHeight: 120)
         }
-        Button { withAnimation(.spring(response: 0.4)) { showOut = false } } label: { Label("Modifier mes réponses", systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+        Button { withAnimation(V3Motion.pass) { showOut = false } } label: { Label("Modifier mes réponses", systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
             .foregroundStyle(V3C.accentSoft).padding(.top, 4)
     }
     func apply(_ mode: String) {

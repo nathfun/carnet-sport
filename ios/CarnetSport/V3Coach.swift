@@ -106,6 +106,7 @@ private var coachWash: LinearGradient { LinearGradient(colors: [V3C.accent.opaci
 
 struct CoachBriefCard: View {
     let b: CoachBrief
+    var plates = 0
     let why: () -> Void
     @State private var busy = false
     var body: some View {
@@ -117,6 +118,7 @@ struct CoachBriefCard: View {
                 Text(b.s).font(.callout).foregroundStyle(.secondary)
             }.fixedSize(horizontal: false, vertical: true).padding(18).frame(maxWidth: .infinity, alignment: .leading).background(coachWash)
             ForEach(b.rows, id: \.self) { r in V3Divider(inset: 18); CoachLoadRow(n: r.n, s: r.s, v: r.v, k: r.k) }
+            if plates > 0 { V3Divider(inset: 18); V3Barbell(loads: Array(repeating: 0, count: plates), height: 56).padding(.horizontal, 18).padding(.top, 16) }
             HStack(spacing: 10) {
                 Button {
                     guard !busy else { return }
@@ -331,6 +333,7 @@ struct V3EndSheet: View {
     @State private var me: CoachMe?
     @State private var feel = ""
     @State private var ate = false
+    @State private var shown = false
     @State private var publish = false
     @State private var buy = false
     @State private var error = ""
@@ -342,6 +345,7 @@ struct V3EndSheet: View {
                         Text("Séance terminée").font(.system(size: 32, weight: .heavy)).tracking(-0.5)
                         Text(d.name).font(.headline).foregroundStyle(.secondary)
                     }.padding(.top, 26)
+                    if !V3Stage.loads.isEmpty { V3Barbell(loads: shown ? V3Stage.loads : V3Stage.loads.map { _ in 0 }, height: 96).padding(.vertical, 6).onAppear { shown = true } }
                     HStack(spacing: 10) {
                         tile("\(d.min)", "min", "durée"); tile("\(d.sets)", "", d.sets > 1 ? "séries" : "série")
                         tile(Fmt.num(Double(d.vol), 0), "kg", d.diff == 0 ? "soulevés" : "\(d.diff > 0 ? "+" : "−")\(Fmt.num(Double(abs(d.diff)), 0)) kg")
@@ -368,6 +372,7 @@ struct V3EndSheet: View {
             catch { self.error = "Ta séance est bien enregistrée. Tu la retrouves dans ton historique." }
             me = await nut.get(CoachMe.self, "coachme")
         }
+        .onDisappear { V3Stage.loads = [] }
         .sheet(isPresented: $publish) { SActEditor(id: id, name: d?.name ?? "Séance", pub: ActPub(txt: "", ph: []), hide: false) }
         .sheet(isPresented: $buy) { V3Paywall() }
     }

@@ -3,7 +3,7 @@ name: Compiler l'app iPhone et montre
 on:
   workflow_dispatch:
   push:
-    branches: ['v2/**']
+    branches: ['v2/**', 'claude/**']
 jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compile]')
