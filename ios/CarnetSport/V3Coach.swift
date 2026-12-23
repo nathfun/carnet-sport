@@ -104,38 +104,76 @@ private var coachWash: LinearGradient { LinearGradient(colors: [V3C.accent.opaci
 
 // MARK: Accueil
 
-struct CoachBriefCard: View {
-    let b: CoachBrief
+/// Le coach dans « Ma journée » : ce qu'il a à dire maintenant, puis trois raccourcis. Une seule carte.
+struct CoachDayCard: View {
+    let c: CoachHome
+    /// Les charges de la séance qui attend, s'il y en a une.
+    let brief: CoachBrief?
     let why: () -> Void
-    var body: some View {
-        VStack(spacing: 10) {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 7) {
-                CoachWho(sub: "Pour \(b.name), aujourd'hui").padding(.bottom, 7)
-                Text(b.t).font(.system(size: 24, weight: .bold)).tracking(-0.2)
-                Text(b.s).font(.callout).foregroundStyle(.secondary)
-            }.fixedSize(horizontal: false, vertical: true).padding(18).frame(maxWidth: .infinity, alignment: .leading).background(coachWash)
-            ForEach(b.rows, id: \.self) { r in V3Divider(inset: 18); CoachLoadRow(n: r.n, s: r.s, v: r.v, k: r.k) }
-            if !b.all.isEmpty { Button("Pourquoi ces charges ?", action: why).buttonStyle(CoachSoftButton()).padding(16) }
-        }
-        .v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        V3Hint(key: "brief", title: "Ton coach a préparé ta séance", text: "« Commencer », en haut, lance la séance avec ces charges déjà remplies. « Pourquoi ces charges ? » t'explique chaque choix.")
-        }
-    }
-}
-/// Le coach dans Progrès : bilan, dernière analyse, question et suivi.
-struct V3CoachBlock: View {
-    let stamp: String
     let push: (V3Route) -> Void
     let detail: (String) -> Void
-    @ObservedObject private var pro = Premium.shared
-    @ObservedObject private var nut = Nut.shared
-    @State private var c: CoachHome?
+    @ObservedObject private var ai = CoachAI.shared
+    @State private var chat = false
+
+    private struct Tile: Identifiable { let id, icon, title, sub: String; let go: () -> Void }
+    private var tiles: [Tile] {
+        var l: [Tile] = []
+        if ai.open { l.append(Tile(id: "ask", icon: "bubble.left.and.text.bubble.right", title: "Question", sub: "Demande-lui") { chat = true }) }
+        if let x = c.last { l.append(Tile(id: "last", icon: "text.magnifyingglass", title: "Analyse", sub: x.name) { detail(x.id) }) }
+        if let w = c.week { l.append(Tile(id: "week", icon: "calendar.badge.checkmark", title: "Bilan", sub: "De la semaine") { push(.coachWeek(w.at)) }) }
+        if l.count < 3 { l.append(Tile(id: "track", icon: "chart.line.uptrend.xyaxis", title: "Suivi", sub: "Ses conseils") { push(.coach) }) }
+        return l
+    }
+    /// Le message du moment : la séance à venir d'abord, sinon la dernière analyse, sinon le bilan.
+    private var message: (who: String, t: String, s: String) {
+        if let b = brief { return ("Pour \(b.name), aujourd'hui", b.t, b.s) }
+        if let l = c.last { return ("Sur ta dernière séance", l.t, "\(l.name) · \(CoachC.day(l.at, "EEEE d MMMM"))") }
+        if let w = c.week { return ("Sur ta semaine", w.t, "") }
+        return ("À tes côtés", "Ton suivi commence ici", "Fais une première séance, il te dira ce qu'il en pense.")
+    }
+
     var body: some View {
-        VStack(spacing: 0) { if pro.unlocked, let c { CoachHomeRows(c: c, push: push, detail: detail) } }
-            .task(id: "\(stamp)-\(nut.rev)-\(pro.unlocked)") {
-                if pro.unlocked, let v = await nut.get(CoachHome.self, "coachhome") { withAnimation(.easeOut(duration: 0.25)) { c = v } }
+        VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                Button { Haptic.select(); push(.coach) } label: { head }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre le suivi du coach")
+                if let b = brief {
+                    ForEach(b.rows, id: \.self) { r in V3Divider(inset: 18); CoachLoadRow(n: r.n, s: r.s, v: r.v, k: r.k) }
+                    if !b.all.isEmpty { Button("Pourquoi ces charges ?", action: why).buttonStyle(CoachSoftButton()).padding(.horizontal, 16).padding(.top, 8) }
+                }
+                HStack(alignment: .top, spacing: 8) { ForEach(tiles) { tile($0) } }.fixedSize(horizontal: false, vertical: true).padding(16)
             }
+            .background(coachWash).v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            if brief != nil {
+                V3Hint(key: "brief", title: "Ton coach a préparé ta séance", text: "« Commencer », en haut, lance la séance avec ces charges déjà remplies. « Pourquoi ces charges ? » t'explique chaque choix.")
+            }
+        }
+        .task { await ai.load() }.sheet(isPresented: $chat) { V3CoachChat(on: "") }
+    }
+    private var head: some View {
+        let m = message
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                CoachWho(sub: m.who)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }.padding(.bottom, 6)
+            Text(m.t).font(.title2.weight(.bold))
+            if !m.s.isEmpty { Text(m.s).font(.callout).foregroundStyle(.secondary) }
+        }
+        .foregroundStyle(V3C.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    }
+    private func tile(_ x: Tile) -> some View {
+        Button { Haptic.select(); x.go() } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Image(systemName: x.icon).font(.system(size: 19, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(height: 26, alignment: .leading).padding(.bottom, 6)
+                Text(x.title).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
+                Text(x.sub).font(.caption).foregroundStyle(.secondary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.8).padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(V3C.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous)).contentShape(Rectangle())
+        }.buttonStyle(V3PressStyle()).accessibilityElement(children: .combine)
     }
 }
 struct CoachBriefSheet: View {
@@ -153,35 +191,6 @@ struct CoachBriefSheet: View {
             }.background(V3SheetBackground()).navigationTitle(b.name).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
         }.preferredColorScheme(V3C.scheme)
-    }
-}
-struct CoachHomeRows: View {
-    let c: CoachHome
-    let push: (V3Route) -> Void
-    let detail: (String) -> Void
-    @ObservedObject private var ai = CoachAI.shared
-    @State private var chat = false
-    var body: some View {
-        group.task { await ai.load() }.sheet(isPresented: $chat) { V3CoachChat(on: "") }
-    }
-    var group: some View {
-        V3Group {
-            if let w = c.week {
-                row("calendar.badge.checkmark", "Bilan de la semaine", w.t) { push(.coachWeek(w.at)) }
-                V3Divider(inset: 58)
-            }
-            if let l = c.last {
-                row("text.magnifyingglass", l.t, "\(l.name) · \(CoachC.day(l.at, "EEEE d MMMM"))") { detail(l.id) }
-                V3Divider(inset: 58)
-            }
-            if ai.open { row("bubble.left.and.text.bubble.right", "Une question ?", "Il connaît tes séances et ton programme") { chat = true }; V3Divider(inset: 58) }
-            row("chart.line.uptrend.xyaxis", "Mon suivi", "Tes analyses, tes bilans et ses conseils") { push(.coach) }
-        }
-    }
-    func row(_ icon: String, _ t: String, _ s: String, _ go: @escaping () -> Void) -> some View {
-        Button { Haptic.select(); go() } label: {
-            V3Row(leading: Image(systemName: icon).font(.system(size: 19, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 30), title: t, subtitle: s, pro: true)
-        }.buttonStyle(V3PressStyle())
     }
 }
 

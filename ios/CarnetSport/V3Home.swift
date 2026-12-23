@@ -21,7 +21,7 @@ struct V3Home: View {
     @State private var busy = false
     /// Le panneau a recouvert la scène : la séance reste à portée dans une pastille.
     @State private var covered = false
-    /// 0 : ma journée, 1 : mes amis.
+    /// 0 : ma journée, 1 : la communauté.
     @State private var side = 0
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 48
 
@@ -65,7 +65,7 @@ struct V3Home: View {
                 DispatchQueue.main.async { withAnimation(V3Motion.pass) { proxy.scrollTo(a == "avatar" ? "today" : a, anchor: top ? .top : .center) } }
             }
         }
-        // Le fil se charge d'avance : la pastille « Amis » est juste, et il est prêt quand on l'ouvre.
+        // Le fil se charge d'avance : la pastille « Communauté » est juste, et il est prêt quand on l'ouvre.
         .task { if !d.user.handle.isEmpty, !social.loaded { await social.refresh() } }
         .onChange(of: social.openProfile) { _, u in if let u { social.openProfile = nil; push(.person(u)) } }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
@@ -275,7 +275,7 @@ struct V3Home: View {
         VStack(alignment: .leading, spacing: 26) {
             Capsule().fill(V3C.ink.opacity(0.25)).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
             V3RecapBanner(d: d)
-            if !d.user.handle.isEmpty { V3Segment(options: ["Ma journée", social.fresh > 0 ? "Amis (\(social.fresh))" : "Amis"], selected: $side) }
+            if !d.user.handle.isEmpty { V3Segment(options: ["Ma journée", social.fresh > 0 ? "Communauté (\(social.fresh))" : "Communauté"], selected: $side) }
             if side == 1 && !d.user.handle.isEmpty { SFeedSection(d: d).tourAnchor("feed").id("feed").transition(.opacity) }
             else { mine.transition(.opacity) }
         }
@@ -298,12 +298,15 @@ struct V3Home: View {
 
     /// « Ma journée » : ce qui m'attend, ma semaine et ma flamme. La tendance et les bilans sont dans Progrès.
     @ViewBuilder private var mine: some View {
-        if let b = ready { CoachBriefCard(b: b, why: { brief = b }).v3Arrive() }
+        if pro.unlocked, let c = coach {
+            CoachDayCard(c: c, brief: ready, why: { brief = ready }, push: push, detail: { detail = IDBox(id: $0) }).v3Arrive()
+        }
         if waiting != nil {
             V3Hint(key: "barre", title: "Ta séance, c'est cette barre", text: "Une plaque de chaque côté pour chaque exercice. Elles sont vides au départ et se remplissent à chaque série validée.")
         }
         week.tourAnchor("week").id("week").v3Arrive()
         V3FlameCard(home: d.home).tourAnchor("flame").id("flame").v3Arrive()
+        V3VolumeChart(weeks: d.progress.weekly) { goTab("progress") }.v3Arrive()
         if !d.home.upcoming.isEmpty { upcoming.v3Arrive() }
         V3ForYouSection(push: push, goTab: goTab, stamp: stamp)
     }
@@ -321,10 +324,23 @@ struct V3Home: View {
                     Text("Calendrier").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft)
                 }
-                HStack(spacing: 0) { ForEach(0..<7, id: \.self) { day($0) } }
-                    .padding(.vertical, 14).padding(.horizontal, 8).v3Card()
+                VStack(spacing: 14) {
+                    HStack(spacing: 0) { ForEach(0..<7, id: \.self) { day($0) } }.padding(.horizontal, 8)
+                    goal.padding(.horizontal, 16)
+                }.padding(.vertical, 14).v3Card()
             }.contentShape(Rectangle())
         }.buttonStyle(V3PressStyle())
+    }
+    /// L'objectif de la semaine : une case par séance.
+    private var goal: some View {
+        let n = d.home.sessions, g = max(d.home.goal, 1), ok = n >= g
+        return HStack(spacing: 12) {
+            HStack(spacing: 5) {
+                ForEach(0..<min(g, 10), id: \.self) { i in Capsule().fill(i < n ? (ok ? V3C.green : V3C.accent) : V3C.track).frame(height: 8) }
+            }
+            Text(ok ? "Objectif atteint" : "\(n) sur \(g) séance\(g > 1 ? "s" : "")").font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(ok ? V3C.green : V3C.ink).fixedSize()
+        }.animation(V3Motion.land, value: n).accessibilityElement(children: .combine)
     }
     private func day(_ i: Int) -> some View {
         let cal = Calendar.current, s = i < d.home.week.count ? d.home.week[i] : 0
