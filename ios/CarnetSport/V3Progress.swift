@@ -88,7 +88,10 @@ struct V3ProgressTab: View {
             V3Group {
                 ForEach(Array(f.prefix(4).enumerated()), id: \.offset) { i, r in
                     if i > 0 { V3Divider(inset: 62) }
-                    V3Row(leading: V3Badge("🏆"), title: r.t, subtitle: r.d, chevron: false)
+                    if let id = r.id, !id.isEmpty {
+                        Button { Haptic.select(); push(.exercise(id)) } label: { V3Row(leading: V3Badge("🏆"), title: r.t, subtitle: r.d) }
+                            .buttonStyle(V3PressStyle()).accessibilityHint("Ouvre l'exercice et son historique")
+                    } else { V3Row(leading: V3Badge("🏆"), title: r.t, subtitle: r.d, chevron: false) }
                 }
             }.v3Arrive()
         }
@@ -245,12 +248,8 @@ struct V3ProgressTab: View {
             V3Group {
                 ForEach(Array(v.recs.enumerated()), id: \.offset) { i, r in
                     if i > 0 { V3Divider(inset: 62) }
-                    HStack(spacing: 12) {
-                        V3Badge(r.e)
-                        VStack(alignment: .leading, spacing: 2) { Text(r.l).font(.footnote).foregroundStyle(.secondary); Text(r.v).v3Rounded(20, .bold) }
-                        Spacer()
-                        Text(r.s).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-                    }.padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 62).accessibilityElement(children: .combine)
+                    if let id = r.id, !id.isEmpty { Button { detail(id) } label: { best(r, link: true) }.buttonStyle(V3PressStyle()) }
+                    else { best(r, link: false) }
                 }
             }.v3Arrive()
         }
@@ -258,14 +257,8 @@ struct V3ProgressTab: View {
             V3Section("Mes records de l'année")
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(f.enumerated()), id: \.offset) { i, r in
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(spacing: 0) {
-                            Circle().fill(color).frame(width: 10, height: 10).padding(.top, 5)
-                            if i < f.count - 1 { Rectangle().fill(color.opacity(0.3)).frame(width: 2).frame(maxHeight: .infinity) }
-                        }.frame(width: 10).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) { Text(r.d).font(.footnote).foregroundStyle(.secondary); Text(r.t).font(.subheadline.weight(.semibold)) }.padding(.bottom, 14)
-                        Spacer()
-                    }
+                    if let id = r.id, !id.isEmpty { Button { Haptic.select(); push(.exercise(id)) } label: { step(r, last: i == f.count - 1, link: true) }.buttonStyle(V3PressStyle()) }
+                    else { step(r, last: i == f.count - 1, link: false) }
                 }
             }.padding(18).v3Card().v3Arrive()
         }
@@ -278,6 +271,31 @@ struct V3ProgressTab: View {
                 }
             }.v3Arrive()
         }
+    }
+    /// Un record de course ou de vélo : touché, il ouvre la sortie où il a été battu.
+    private func best(_ r: V3.PVRec, link: Bool) -> some View {
+        HStack(spacing: 12) {
+            V3Badge(r.e)
+            VStack(alignment: .leading, spacing: 2) { Text(r.l).font(.footnote).foregroundStyle(.secondary); Text(r.v).v3Rounded(20, .bold).foregroundStyle(V3C.ink) }
+            Spacer()
+            Text(r.s).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+            if link { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true) }
+        }.padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 62).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+    /// Une étape de la frise des records de muscu : touchée, elle ouvre l'exercice.
+    private func step(_ r: V3.PVFrise, last: Bool, link: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 0) {
+                Circle().fill(color).frame(width: 10, height: 10).padding(.top, 5)
+                if !last { Rectangle().fill(color.opacity(0.3)).frame(width: 2).frame(maxHeight: .infinity) }
+            }.frame(width: 10).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(r.d).font(.footnote).foregroundStyle(.secondary)
+                Text(r.t).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
+            }.padding(.bottom, 14)
+            Spacer()
+            if link { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 12).accessibilityHidden(true) }
+        }.contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
     private func exo(_ e: V3.ExoItem) -> some View {
         HStack(spacing: 12) {

@@ -214,8 +214,8 @@ function perfViews(){
         {l:'Allure récente',v:avg?mm(avg)+'/km':'—',s:'5 dernières'},goal?{l:'Objectif '+mm(goal)+'/km',v:avg&&avg<=goal?'Atteint':avg?'+'+mm(avg-goal):'—',s:avg&&avg<=goal?'bravo':'à gagner par km'}:{l:'Sorties',v:String(R.length),s:'au total'}],
       charts:[{t:'Kilomètres par semaine',v:W.map(w=>R.filter(l=>inW(l,w)).reduce((a,l)=>a+l.km,0)),x:wl,f:'km1',n:'Les 12 dernières semaines.'},
         {t:'Allure moyenne par mois',v:M.map(m=>{const x=R.filter(l=>inM(l,m)&&l.km>=3&&l.sec); return x.length?x.reduce((a,l)=>a+l.sec,0)/x.reduce((a,l)=>a+l.km,0):0;}),x:ml(M),f:'pace',n:'Plus la barre est haute, plus tu étais rapide.',inv:true}],
-      recs:[ten&&{e:'🏁',l:'Meilleur 10 km et plus',v:mm(ten.sec/ten.km*10),s:dS(ten.start)},f5&&{e:'⚡',l:'Meilleure allure (5 km et plus)',v:mm(pace(f5))+'/km',s:fr(f5.km,1)+' km · '+dS(f5.start)},
-        lg&&{e:'📏',l:'Plus longue sortie',v:fr(lg.km,1)+' km',s:dS(lg.start)},cl&&cl.elev&&{e:'⛰️',l:'Plus de dénivelé',v:cl.elev+' m D+',s:fr(cl.km,1)+' km · '+dS(cl.start)}].filter(Boolean),
+      recs:[ten&&{e:'🏁',l:'Meilleur 10 km et plus',v:mm(ten.sec/ten.km*10),s:dS(ten.start),id:String(ten.id)},f5&&{e:'⚡',l:'Meilleure allure (5 km et plus)',v:mm(pace(f5))+'/km',s:fr(f5.km,1)+' km · '+dS(f5.start),id:String(f5.id)},
+        lg&&{e:'📏',l:'Plus longue sortie',v:fr(lg.km,1)+' km',s:dS(lg.start),id:String(lg.id)},cl&&cl.elev&&{e:'⛰️',l:'Plus de dénivelé',v:cl.elev+' m D+',s:fr(cl.km,1)+' km · '+dS(cl.start),id:String(cl.id)}].filter(Boolean),
       rows:[],last:R.slice(-6).reverse().map(row)}; }
   // vélo
   { const R=logs.filter(l=>l.kind==='bike'&&l.km), M=Mb(8), thisM=R.filter(l=>inM(l,now)), yr=R.filter(l=>new Date(l.start).getFullYear()===now.getFullYear());
@@ -226,7 +226,7 @@ function perfViews(){
       charts:[{t:'Kilomètres par mois',v:M.map(m=>R.filter(l=>inM(l,m)).reduce((a,l)=>a+l.km,0)),x:ml(M),f:'km0',n:'Les 8 derniers mois.'},
         {t:'Vitesse moyenne par mois',v:M.map(m=>{const x=R.filter(l=>inM(l,m)&&l.sec); return x.length?x.reduce((a,l)=>a+l.km,0)/x.reduce((a,l)=>a+l.sec,0)*3600:0;}),x:ml(M),f:'kmh',n:'En km/h. Le dénivelé fait baisser la moyenne.'},
         {t:'Kilomètres par semaine',v:W.map(w=>R.filter(l=>inW(l,w)).reduce((a,l)=>a+l.km,0)),x:wl,f:'km0',n:''}],
-      recs:[lg&&{e:'📏',l:'Plus longue sortie',v:fr(lg.km,1)+' km',s:dS(lg.start)},cl&&cl.elev&&{e:'⛰️',l:'Plus de dénivelé',v:cl.elev+' m D+',s:fr(cl.km)+' km · '+dS(cl.start)},fast&&{e:'⚡',l:'Plus rapide (30 km et plus)',v:fr(kmh(fast),1)+' km/h',s:fr(fast.km)+' km · '+dS(fast.start)}].filter(Boolean),
+      recs:[lg&&{e:'📏',l:'Plus longue sortie',v:fr(lg.km,1)+' km',s:dS(lg.start),id:String(lg.id)},cl&&cl.elev&&{e:'⛰️',l:'Plus de dénivelé',v:cl.elev+' m D+',s:fr(cl.km)+' km · '+dS(cl.start),id:String(cl.id)},fast&&{e:'⚡',l:'Plus rapide (30 km et plus)',v:fr(kmh(fast),1)+' km/h',s:fr(fast.km)+' km · '+dS(fast.start),id:String(fast.id)}].filter(Boolean),
       rows:[],last:R.slice(-6).reverse().map(row)}; }
   // muscu
   { const L=logs.filter(l=>kindOf(l)==='gym'), M=Mb(6), REC=c.REC(), bw=c.body().w||70, goal=+S.set.goal||0, dur=l=>((l.end||l.start)-l.start)/6e4;
@@ -237,7 +237,7 @@ function perfViews(){
       charts:[{t:'Séances par semaine',v:W.map(w=>L.filter(l=>inW(l,w)).length),x:wl,f:'int',n:goal?'Objectif : '+goal+' par semaine.':'',goal},
         {t:'Kilos soulevés par mois',v:M.map(m=>L.filter(l=>inM(l,m)).reduce((a,l)=>a+(+l.vol||0),0)),x:ml(M),f:'t',n:''}],
       recs:[],rows:[],
-      frise:yr.slice().reverse().slice(0,12).map(s=>({d:dS(s.start),t:s.prs.join(', ')})),last:L.slice(-6).reverse().map(row),exos:exoList()}; }
+      frise:yr.slice().reverse().flatMap(s=>s.prs.map(p=>({d:dS(s.start),t:p,id:String((s.ex||[]).find(e=>e.n===p)?.id??'')}))).slice(0,12),last:L.slice(-6).reverse().map(row),exos:exoList()}; }
   // bilan du mois
   { const start=new Date(now.getFullYear(),now.getMonth(),1), prev=new Date(now.getFullYear(),now.getMonth()-1,1), dayN=now.getDate();
     const inRange=(l,a,b)=>l.start>=+a&&l.start<+b, prevEnd=new Date(prev.getFullYear(),prev.getMonth(),Math.min(dayN,28)+1);

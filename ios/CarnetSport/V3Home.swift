@@ -490,10 +490,10 @@ extension View {
 struct V3VolumeChart: View {
     let weeks: [Int]
     let more: () -> Void
-    @State private var sel: String?
+    @State private var sel: Int?
 
     private var last: Int { weeks.count - 1 }
-    private var at: Int { sel.flatMap { Int($0) }.map { min(max($0, 0), last) } ?? last }
+    private var at: Int { sel.map { min(max($0, 0), last) } ?? last }
     /// Moyenne des semaines terminées, à partir de la première où la personne s'est entraînée.
     private var mean: Int {
         let past = Array(weeks.dropLast().drop(while: { $0 == 0 }))
@@ -547,10 +547,9 @@ struct V3VolumeChart: View {
                     .accessibilityLabel("Moyenne").accessibilityValue(kg(mean))
             }
         }
-        .chartXSelection(value: $sel)
         .chartYAxis(.hidden).chartXAxis(.hidden)
         .frame(height: 150)
-        .onChange(of: sel) { _, v in if v != nil { Haptic.select() } }
+        .v3PickBar(count: weeks.count, $sel)
         .animation(V3Motion.touch, value: at)
     }
 }

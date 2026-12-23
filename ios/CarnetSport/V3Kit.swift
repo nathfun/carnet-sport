@@ -206,16 +206,49 @@ enum V3Unit {
     }
 }
 
+/// Choisir une barre d'un graphique sans axes : un simple toucher suffit, et le doigt peut aussi glisser d'une barre à l'autre.
+/// La barre choisie reste affichée ; toucher la dernière ramène à la période en cours.
+private struct V3PickBar: ViewModifier {
+    let count: Int
+    @Binding var pick: Int?
+    @State private var hold: String?
+    @State private var width: CGFloat = 0
+
+    private func choose(_ i: Int) {
+        let i = min(max(i, 0), count - 1), new: Int? = i == count - 1 ? nil : i
+        guard new != pick else { return }
+        pick = new
+        Haptic.select()
+    }
+    func body(content: Content) -> some View {
+        content
+            .chartXSelection(value: $hold)
+            .onChange(of: hold) { _, v in if let v, let i = Int(v) { choose(i) } }
+            .background(GeometryReader { g in
+                Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w }
+            })
+            .contentShape(Rectangle())
+            .simultaneousGesture(SpatialTapGesture().onEnded { t in
+                guard count > 0, width > 0 else { return }
+                choose(Int(t.location.x / width * CGFloat(count)))
+            })
+    }
+}
+extension View {
+    /// Les barres doivent porter leur rang en abscisse (« 0 », « 1 »…).
+    func v3PickBar(count: Int, _ pick: Binding<Int?>) -> some View { modifier(V3PickBar(count: count, pick: pick)) }
+}
+
 /// Un graphique des performances : le chiffre de la dernière période en grand, le doigt donne les autres.
 struct V3PerfChart: View {
     let c: V3.PVChart
     let color: Color
     /// En grand sur la scène, sans carte ni titre.
     var big = false
-    @State private var sel: String?
+    @State private var sel: Int?
 
     private var last: Int { max(c.v.count - 1, 0) }
-    private var at: Int { sel.flatMap { Int($0) }.map { min(max($0, 0), last) } ?? last }
+    private var at: Int { sel.map { min(max($0, 0), last) } ?? last }
     private var label: String { c.x.indices.contains(at) ? c.x[at] : "" }
     private var mean: Double {
         let past = c.v.dropLast().drop(while: { $0 <= 0 }).filter { c.inv != true || $0 > 0 }
@@ -261,9 +294,9 @@ struct V3PerfChart: View {
             if let g = c.goal, g > 0 { rule(g, V3C.green, "Objectif") }
             else if c.inv != true, mean > 0 { rule(mean, V3C.ink.opacity(0.45), "Moyenne") }
         }
-        .chartXSelection(value: $sel).chartYAxis(.hidden).chartXAxis(.hidden)
+        .chartYAxis(.hidden).chartXAxis(.hidden)
         .frame(height: big ? 190 : 130)
-        .onChange(of: sel) { _, v in if v != nil { Haptic.select() } }
+        .v3PickBar(count: c.v.count, $sel)
         .animation(V3Motion.touch, value: at)
     }
     private func rule(_ v: Double, _ color: Color, _ name: String) -> some ChartContent {

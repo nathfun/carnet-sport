@@ -48,6 +48,10 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
 @MainActor final class Social: ObservableObject {
     static let shared = Social()
     @Published var feed: [SAct] = []
+    struct SMine { let on: Bool; let count: Int; let at: Date }
+    /// Mes réactions récentes, par séance.
+    @Published private(set) var reacts: [String: SMine] = [:]
+    private var liking: Set<String> = []
     @Published var me: SMe?
     @Published var gymPeople: [SPerson] = []
     @Published var notifs: [SNotif] = []
@@ -120,7 +124,7 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
             async let m = get(SMe.self, "/social/me")
             async let n = get([SNotif].self, "/notifs")
             let (ff, mm, nn) = try await (f, m, n)
-            if turn == feedTurn { feed = ff; end = ff.count < size; moreFailed = false }
+            if turn == feedTurn { settle(ff.map(\.key)); feed = ff; end = ff.count < size; moreFailed = false }
             me = mm; notifs = nn; error = nil; loaded = true
             if !UserDefaults.standard.bool(forKey: "avatarSent"), let img = ProfilePhoto.shared.image { await uploadAvatar(img) }
             if mm.privacy.gym != nil, let g = try? await get(SGymRes.self, "/social/gym") { gymPeople = g.people } else { gymPeople = [] }
@@ -152,14 +156,24 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
             await reloadMe(); return r.rel
         } catch { self.error = error.localizedDescription; return nil }
     }
-    func like(_ a: SAct) async {
-        guard let i = feed.firstIndex(where: { $0.key == a.key }) else { _ = try? await get(SReact.self, "/social/like", "POST", ["owner": a.owner, "id": a.id]); return }
-        let was = feed[i].liked == true
-        feed[i].liked = !was; feed[i].likes = (feed[i].likes ?? 0) + (was ? -1 : 1)
+    /// Ma réaction à une séance. Elle s'affiche dès le toucher, partout où la séance apparaît (fil, profil, page de la séance),
+    /// puis le serveur confirme. S'il ne répond pas, on revient en arrière.
+    func like(owner: String, id: String, on: Bool, count: Int) async {
+        let key = owner + "/" + id
+        guard liking.insert(key).inserted else { return }
+        defer { liking.remove(key) }
+        let before = reacts[key]
+        reacts[key] = SMine(on: !on, count: max(0, count + (on ? -1 : 1)), at: Date())
         Haptic.hit(.medium)
-        if let r = try? await get(SReact.self, "/social/like", "POST", ["owner": a.owner, "id": a.id]), let j = feed.firstIndex(where: { $0.key == a.key }) {
-            feed[j].liked = r.liked; feed[j].likes = r.likes
-        }
+        do {
+            let r = try await get(SReact.self, "/social/like", "POST", ["owner": owner, "id": id])
+            reacts[key] = SMine(on: r.liked, count: r.likes, at: Date())
+            if let i = feed.firstIndex(where: { $0.key == key }) { feed[i].liked = r.liked; feed[i].likes = r.likes }
+        } catch { reacts[key] = before; Haptic.note(.error) }
+    }
+    /// Le serveur peut renvoyer un ancien compte pendant une minute : ma réaction toute fraîche passe avant.
+    func settle(_ keys: [String]) {
+        for k in keys where !liking.contains(k) { if let m = reacts[k], Date().timeIntervalSince(m.at) > 90 { reacts[k] = nil } }
     }
     func savePrivacy(_ body: [String: Any]) async {
         do { _ = try await call("/social/privacy", "POST", body); await reloadMe() } catch { self.error = error.localizedDescription }
@@ -393,17 +407,19 @@ struct SFeedCard: View {
     var mine = false
     var full = false
     @ObservedObject private var s = Social.shared
+    private var on: Bool { s.reacts[a.key]?.on ?? (a.liked == true) }
+    private var count: Int { s.reacts[a.key]?.count ?? a.likes ?? 0 }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             NavigationLink(value: V3Route.socAct(a.owner, a.id)) { content.contentShape(Rectangle()) }.buttonStyle(V3PressStyle())
             Rectangle().fill(V3C.line).frame(height: 0.5)
             HStack(spacing: 8) {
-                Button { Task { await s.like(a) } } label: {
-                    Label("\(a.likes ?? 0)", systemImage: a.liked == true ? "hands.clap.fill" : "hands.clap")
+                Button { Task { await s.like(owner: a.owner, id: a.id, on: on, count: count) } } label: {
+                    Label("\(count)", systemImage: on ? "hands.clap.fill" : "hands.clap").symbolEffect(.bounce, value: on)
                         .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
-                        .foregroundStyle(a.liked == true ? V3C.accentSoft : V3C.ink)
-                        .background(a.liked == true ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
-                }.buttonStyle(.plain).disabled(mine).accessibilityLabel(a.liked == true ? "Retirer ma réaction" : "Réagir")
+                        .foregroundStyle(on ? V3C.accentSoft : V3C.ink)
+                        .background(on ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
+                }.buttonStyle(.plain).disabled(mine).accessibilityLabel(on ? "Retirer ma réaction" : "Réagir").accessibilityValue("\(count) réaction\(count > 1 ? "s" : "")")
                 NavigationLink(value: V3Route.socAct(a.owner, a.id)) {
                     Label("\(a.comments ?? 0)", systemImage: "bubble.left").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
                         .foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule())
@@ -491,6 +507,7 @@ struct SActPage: View {
     let owner: String
     let id: String
     @ObservedObject private var store = V3Store.shared
+    @ObservedObject private var social = Social.shared
     @State private var det: SActDetail?
     @State private var err: String?
     @State private var txt = ""
@@ -502,6 +519,16 @@ struct SActPage: View {
     @State private var mineEdit = false
     @FocusState private var focus: Bool
     private var me: String { store.data?.user.handle ?? "" }
+    private func on(_ det: SActDetail) -> Bool { social.reacts[det.act.key]?.on ?? det.liked }
+    private func count(_ det: SActDetail) -> Int { social.reacts[det.act.key]?.count ?? det.likes.count }
+    /// Les prénoms viennent du serveur ; le mien suit ma réaction sans attendre.
+    private func names(_ det: SActDetail) -> [String] {
+        var l = det.likes
+        let mine = store.data?.user.name ?? "Toi"
+        if on(det), !det.liked { l.append(mine) }
+        if !on(det), det.liked, let i = l.lastIndex(of: mine) { l.remove(at: i) }
+        return l
+    }
     var body: some View {
         V3Page(title: "Séance") {
             if let det {
@@ -566,8 +593,8 @@ struct SActPage: View {
                         }
                     }
                 }
-                V3Header("\(det.likes.count) réaction\(det.likes.count > 1 ? "s" : "") · \(det.comments.count) commentaire\(det.comments.count > 1 ? "s" : "")")
-                if !det.likes.isEmpty { Text(symbol: "hand.thumbsup.fill", det.likes.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16) }
+                V3Header("\(count(det)) réaction\(count(det) > 1 ? "s" : "") · \(det.comments.count) commentaire\(det.comments.count > 1 ? "s" : "")")
+                if !names(det).isEmpty { Text(symbol: "hands.clap.fill", names(det).joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16) }
                 if !det.comments.isEmpty {
                     V3Group {
                         ForEach(Array(det.comments.enumerated()), id: \.element.id) { i, c in
@@ -593,11 +620,11 @@ struct SActPage: View {
                 }
                 HStack(spacing: 10) {
                     if a.owner != me {
-                        Button { Task { await toggleLike() } } label: {
-                            Label("\(det.likes.count)", systemImage: det.liked ? "hands.clap.fill" : "hands.clap").font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 14).frame(height: 44).foregroundStyle(det.liked ? V3C.accentSoft : V3C.ink)
-                                .background(det.liked ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
-                        }.buttonStyle(.plain)
+                        Button { Task { await social.like(owner: owner, id: id, on: on(det), count: count(det)) } } label: {
+                            Label("\(count(det))", systemImage: on(det) ? "hands.clap.fill" : "hands.clap").symbolEffect(.bounce, value: on(det)).font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14).frame(height: 44).foregroundStyle(on(det) ? V3C.accentSoft : V3C.ink)
+                                .background(on(det) ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
+                        }.buttonStyle(.plain).accessibilityLabel(on(det) ? "Retirer ma réaction" : "Réagir")
                     }
                     TextField("Ajouter un commentaire…", text: $txt, axis: .vertical).lineLimit(1...4).focused($focus)
                         .padding(.horizontal, 16).padding(.vertical, 11).v3Glass(Capsule(), interactive: true).submitLabel(.send).onSubmit(send)
@@ -637,14 +664,7 @@ struct SActPage: View {
         }
     }
     func load() async {
-        do { det = try await Social.shared.get(SActDetail.self, "/social/act/\(owner)/\(id)") } catch { err = error.localizedDescription }
-    }
-    func toggleLike() async {
-        Haptic.hit(.medium)
-        if let r = try? await Social.shared.get(SReact.self, "/social/like", "POST", ["owner": owner, "id": id]) {
-            det?.liked = r.liked; await load()
-            if let i = Social.shared.feed.firstIndex(where: { $0.owner == owner && $0.id == id }) { Social.shared.feed[i].liked = r.liked; Social.shared.feed[i].likes = r.likes }
-        }
+        do { let d = try await Social.shared.get(SActDetail.self, "/social/act/\(owner)/\(id)"); social.settle([d.act.key]); det = d } catch { err = error.localizedDescription }
     }
     func send() {
         let t = txt.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }

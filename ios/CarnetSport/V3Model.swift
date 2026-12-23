@@ -119,9 +119,9 @@ struct V3: Decodable {
     struct Body: Decodable { var weights: [Weight] = []; var meas: [Meas] = []; var logs: [Double] = []; var comp: [Comp]? }
     struct PVTile: Decodable { let l, v, s: String }
     struct PVChart: Decodable { let t: String; let v: [Double]; let x: [String]; let f, n: String; var goal: Double?; var inv: Bool? }
-    struct PVRec: Decodable { let e, l, v, s: String }
+    struct PVRec: Decodable { let e, l, v, s: String; var id: String? }
     struct PVRow: Decodable, Identifiable { let id, t, s, v, v2: String }
-    struct PVFrise: Decodable { let d, t: String }
+    struct PVFrise: Decodable { let d, t: String; var id: String? }
     struct PVLast: Decodable, Identifiable { let id, e, t, s: String }
     struct ExLast: Decodable { let t: Double; let sets: [ExoSet] }
     struct ExInfoRec: Decodable { let kg: Double; let r: Int; let e1, t: Double }
