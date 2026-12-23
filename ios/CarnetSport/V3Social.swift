@@ -321,23 +321,17 @@ struct SFeedSection: View {
     var body: some View {
         if d.user.handle.isEmpty { EmptyView() } else {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(spacing: 6) {
-                    Capsule().fill(V3C.ink.opacity(0.25)).frame(width: 36, height: 5)
-                    Text("Le fil de tes amis").font(.footnote).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity).padding(.top, 4)
-                HStack {
-                    Text("Fil d'actu").font(.system(size: 22, weight: .bold))
+                HStack(spacing: 8) {
+                    Text("Fil d'actu").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
                     Spacer()
+                    NavigationLink(value: V3Route.socFriends(0)) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Circle(), interactive: true).accessibilityLabel("Rechercher un athlète ou une salle")
                     NavigationLink(value: V3Route.socNotifs) {
-                        Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 40)
+                        Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
                             .overlay(alignment: .topTrailing) { if s.fresh > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).offset(x: -6, y: 6) } }
-                    }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Circle(), interactive: true)
+                    }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Circle(), interactive: true).accessibilityLabel("Notifications")
                 }
-                NavigationLink(value: V3Route.socFriends(0)) {
-                    HStack(spacing: 8) { Image(systemName: "magnifyingglass"); Text("Rechercher un athlète, une salle…"); Spacer() }
-                        .font(.system(size: 17)).foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 42)
-                        .v3Glass(Capsule(), interactive: true)
-                }.buttonStyle(.plain)
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(Array(["Tout", "Amis", "Ma salle", "Abonnements"].enumerated()), id: \.offset) { i, t in

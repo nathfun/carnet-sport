@@ -14,14 +14,16 @@ struct V3ForYouSection: View {
     let goTab: (String) -> Void
     /// Change quand les données de l'accueil changent, pour relire les conseils.
     let stamp: String
+    /// Sur l'accueil : seulement le conseil le plus utile, sans titre.
+    var single = false
     @ObservedObject private var nut = Nut.shared
     @State private var d: ForYou?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let d, !d.list.isEmpty {
-                V3Header(d.name.isEmpty ? "Pour toi" : "Pour toi, \(d.name)")
+                if !single { V3Header(d.name.isEmpty ? "Pour toi" : "Pour toi, \(d.name)") }
                 V3Group {
-                    ForEach(Array(d.list.enumerated()), id: \.element.id) { i, x in
+                    ForEach(Array(d.list.prefix(single ? 1 : d.list.count).enumerated()), id: \.element.id) { i, x in
                         if i > 0 { V3Divider(inset: 66) }
                         Button { Haptic.hit(.light); open(x.go) } label: { row(x) }.buttonStyle(V3PressStyle())
                     }

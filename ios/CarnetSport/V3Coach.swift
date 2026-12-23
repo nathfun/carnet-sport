@@ -104,23 +104,19 @@ private var coachWash: LinearGradient { LinearGradient(colors: [V3C.accent.opaci
 
 // MARK: Accueil
 
-struct CoachBriefCard: View {
-    let b: CoachBrief
-    let why: () -> Void
+/// Le coach dans Progrès : bilan, dernière analyse, question et suivi.
+struct V3CoachBlock: View {
+    let stamp: String
+    let push: (V3Route) -> Void
+    let detail: (String) -> Void
+    @ObservedObject private var pro = Premium.shared
+    @ObservedObject private var nut = Nut.shared
+    @State private var c: CoachHome?
     var body: some View {
-        VStack(spacing: 10) {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 7) {
-                CoachWho(sub: "Pour \(b.name), aujourd'hui").padding(.bottom, 7)
-                Text(b.t).font(.system(size: 24, weight: .bold)).tracking(-0.2)
-                Text(b.s).font(.callout).foregroundStyle(.secondary)
-            }.fixedSize(horizontal: false, vertical: true).padding(18).frame(maxWidth: .infinity, alignment: .leading).background(coachWash)
-            ForEach(b.rows, id: \.self) { r in V3Divider(inset: 18); CoachLoadRow(n: r.n, s: r.s, v: r.v, k: r.k) }
-            if !b.all.isEmpty { Button("Pourquoi ces charges ?", action: why).buttonStyle(CoachSoftButton()).padding(16) }
-        }
-        .v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        V3Hint(key: "brief", title: "Ton coach a préparé ta séance", text: "« Commencer », en haut, lance la séance avec ces charges déjà remplies. « Pourquoi ces charges ? » t'explique chaque choix.")
-        }
+        VStack(spacing: 0) { if pro.unlocked, let c { CoachHomeRows(c: c, push: push, detail: detail) } }
+            .task(id: "\(stamp)-\(nut.rev)-\(pro.unlocked)") {
+                if pro.unlocked, let v = await nut.get(CoachHome.self, "coachhome") { withAnimation(.easeOut(duration: 0.25)) { c = v } }
+            }
     }
 }
 struct CoachBriefSheet: View {

@@ -269,16 +269,12 @@ struct V3Home: View {
         VStack(alignment: .leading, spacing: 26) {
             Capsule().fill(V3C.ink.opacity(0.25)).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
             V3RecapBanner(d: d)
-            if let b = ready { CoachBriefCard(b: b, why: { brief = b }).v3Arrive() }
+            // Une seule suggestion à la fois : la liste complète vit dans Progrès.
+            if let b = ready { coachLine(b) } else { V3ForYouSection(push: push, goTab: goTab, stamp: stamp, single: true) }
             if waiting != nil {
                 V3Hint(key: "barre", title: "Ta séance, c'est cette barre", text: "Une plaque de chaque côté pour chaque exercice. Elles sont vides au départ et se remplissent à chaque série validée.")
             }
-            week.tourAnchor("week").id("week").v3Arrive()
-            if !d.home.upcoming.isEmpty { upcoming.v3Arrive() }
-            V3VolumeChart(weeks: d.progress.weekly) { goTab("progress") }.v3Arrive()
-            flame.tourAnchor("flame").id("flame").v3Arrive()
-            if pro.unlocked, let c = coach { CoachHomeRows(c: c, push: push, detail: { detail = IDBox(id: $0) }) }
-            V3ForYouSection(push: push, goTab: goTab, stamp: stamp)
+            week.id("week").v3Arrive()
             SFeedSection(d: d).tourAnchor("feed").id("feed")
         }
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 140)
@@ -302,19 +298,38 @@ struct V3Home: View {
         Text(t).font(.title2.weight(.bold)).foregroundStyle(V3C.ink).accessibilityAddTraits(.isHeader)
     }
 
+    /// La semaine en un bloc : les jours, la flamme et la prochaine séance.
     private var week: some View {
-        Button { Haptic.select(); goCal() } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    title("Cette semaine")
-                    Spacer()
-                    Text("Calendrier").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft)
-                }
-                HStack(spacing: 0) { ForEach(0..<7, id: \.self) { day($0) } }
-                    .padding(.vertical, 14).padding(.horizontal, 8).v3Card()
-            }.contentShape(Rectangle())
-        }.buttonStyle(V3PressStyle())
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                title("Cette semaine")
+                Spacer()
+                flame.tourAnchor("flame").id("flame")
+            }
+            VStack(spacing: 0) {
+                Button { Haptic.select(); goCal() } label: {
+                    HStack(spacing: 0) { ForEach(0..<7, id: \.self) { day($0) } }
+                        .padding(.vertical, 14).padding(.horizontal, 8).contentShape(Rectangle())
+                }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre le calendrier")
+                if let u = d.home.upcoming.first { V3Divider(inset: 16); nextRow(u) }
+            }.v3Card().tourAnchor("week")
+        }
+    }
+    /// La flamme en petit : son détail est dans Progrès.
+    @ViewBuilder private var flame: some View {
+        let n = d.home.flame
+        if n > 0 {
+            Button { Haptic.select(); goPerf(-1) } label: {
+                Label("\(n) sem.", systemImage: "flame.fill").font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(V3C.accentSoft).padding(.horizontal, 12).frame(height: 32)
+                    .background(V3C.accent.opacity(0.18), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(V3PressStyle()).accessibilityLabel("Flamme : \(n) semaine\(n > 1 ? "s" : "") de suite")
+        }
+    }
+    private func coachLine(_ b: CoachBrief) -> some View {
+        Button { Haptic.select(); brief = b } label: {
+            V3Row(leading: CoachMark(size: 34), title: b.t, subtitle: "Ton coach a préparé tes charges", pro: true)
+        }.buttonStyle(V3PressStyle()).v3Card()
     }
     private func day(_ i: Int) -> some View {
         let cal = Calendar.current, s = i < d.home.week.count ? d.home.week[i] : 0
@@ -347,17 +362,6 @@ struct V3Home: View {
         return c.dateComponents([.day], from: c.startOfDay(for: Date()), to: c.startOfDay(for: Date(timeIntervalSince1970: at / 1000))).day
     }
 
-    private var upcoming: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            title("Ensuite")
-            V3Group {
-                ForEach(Array(d.home.upcoming.enumerated()), id: \.offset) { i, u in
-                    if i > 0 { V3Divider(inset: 80) }
-                    nextRow(u)
-                }
-            }
-        }
-    }
     private func nextRow(_ u: V3.Upcoming) -> some View {
         let n = Self.days(u) ?? 0
         let when = u.at.map { Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.weekday(.wide).locale(Self.fr)) } ?? u.day
@@ -390,14 +394,18 @@ struct V3Home: View {
         }
     }
     private func show(_ u: V3.Upcoming) { if let s = u.plan { planSel = s } else { goCal() } }
+}
 
-    private var flame: some View {
-        let n = d.home.flame
-        return HStack(spacing: 16) {
+/// La flamme en grand, dans Progrès.
+struct V3FlameCard: View {
+    let home: V3.Home
+    var body: some View {
+        let n = home.flame
+        HStack(spacing: 16) {
             V3Flame(weeks: max(n, 1), base: 46)
             VStack(alignment: .leading, spacing: 2) {
                 Text(n > 0 ? "\(n) semaine\(n > 1 ? "s" : "")" : "C'est parti").font(.title2.weight(.bold)).contentTransition(.numericText())
-                Text(n > 0 ? (d.home.sessions > 0 ? "de suite · cette semaine est validée" : "de suite · une séance cette semaine pour la garder") : "Ta flamme s'allume dès ta première semaine")
+                Text(n > 0 ? (home.sessions > 0 ? "de suite · cette semaine est validée" : "de suite · une séance cette semaine pour la garder") : "Ta flamme s'allume dès ta première semaine")
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
