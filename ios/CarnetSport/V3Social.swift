@@ -242,30 +242,6 @@ enum SFmt {
     static func gym(_ g: SGym?) -> String { guard let g else { return "" }; return g.club.isEmpty ? g.chain : "\(g.chain) · \(g.club)" }
 }
 
-private struct SChip: View {
-    let text: String
-    var on = false
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Text(text).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34)
-                .foregroundStyle(on ? Color.black : V3C.ink)
-                .background(on ? AnyShapeStyle(Color.white) : AnyShapeStyle(V3C.fill), in: Capsule())
-        }.buttonStyle(.plain)
-    }
-}
-
-private struct SStat: View {
-    let label: String
-    let value: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(value).v3Rounded(19, .bold).lineLimit(1).minimumScaleFactor(0.7)
-        }
-    }
-}
-
 /// Le bouton d'action à côté d'une personne, selon votre relation.
 struct SRelButton: View {
     let u: String
@@ -336,23 +312,26 @@ struct SFeedSection: View {
         if d.user.handle.isEmpty { EmptyView() } else {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    Text("Fil d'actu").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    NavigationLink(value: V3Route.socFriends(0)) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
-                    }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Circle(), interactive: true).accessibilityLabel("Rechercher un athlète ou une salle")
-                    NavigationLink(value: V3Route.socNotifs) {
-                        Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
-                            .overlay(alignment: .topTrailing) { if s.fresh > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).offset(x: -6, y: 6) } }
-                    }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Circle(), interactive: true).accessibilityLabel("Notifications")
-                }
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(["Tout", "Amis", "Ma salle", "Abonnements"].enumerated()), id: \.offset) { i, t in
-                            SChip(text: t, on: filter == i) { withAnimation(.snappy) { filter = i } }
-                        }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Fil d'actu").font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                        filters
                     }
-                }.scrollIndicators(.hidden)
+                    Spacer()
+                    V3GlassGroup { HStack(spacing: 10) {
+                        NavigationLink(value: V3Route.socFriends(0)) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+                        }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Circle(), interactive: true).accessibilityLabel("Rechercher un athlète ou une salle")
+                        NavigationLink(value: V3Route.socNotifs) {
+                            Image(systemName: "bell").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+                                .overlay(alignment: .topTrailing) { if s.fresh > 0 { Circle().fill(Color.red).frame(width: 10, height: 10).offset(x: -6, y: 6) } }
+                        }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Circle(), interactive: true).accessibilityLabel(s.fresh > 0 ? "Notifications, \(s.fresh) nouvelles" : "Notifications")
+                    } }
+                }
+                if let inc = s.me?.incoming, !inc.isEmpty {
+                    V3Header(inc.count > 1 ? "\(inc.count) demandes d'ami" : "Une demande d'ami")
+                    V3Group { ForEach(Array(inc.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SRequestRow(p: p) } }
+                }
+                if !circle.isEmpty { friends }
                 if let e = s.error, s.feed.isEmpty {
                     Text(e).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 20)
                 } else if !s.loaded {
@@ -386,6 +365,55 @@ struct SFeedSection: View {
 }
 
 extension SFeedSection {
+    /// Le filtre tient dans un menu : on lit d'abord les séances, pas les réglages.
+    static var kinds: [(String, String)] { [("Tout le monde", "globe.europe.africa"), ("Amis", "person.2"), ("Ma salle", "building.2"), ("Abonnements", "star")] }
+    var filters: some View {
+        Menu {
+            Picker("Afficher", selection: Binding(get: { filter }, set: { v in Haptic.select(); withAnimation(V3Motion.pass) { filter = v } })) {
+                ForEach(Array(Self.kinds.enumerated()), id: \.offset) { i, k in Label(k.0, systemImage: k.1).tag(i) }
+            }
+        } label: {
+            HStack(spacing: 4) { Text(Self.kinds[filter].0); Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold)) }
+                .font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).frame(minHeight: 30).contentShape(Rectangle())
+        }.accessibilityLabel("Afficher : \(Self.kinds[filter].0)")
+    }
+
+    struct Mate: Identifiable { let u, name: String; let last: SAct?; var id: String { u } }
+    /// Amis et abonnements, les derniers entraînés d'abord.
+    var circle: [Mate] {
+        guard let m = s.me else { return [] }
+        var seen = Set<String>()
+        return (m.friends + m.following).filter { seen.insert($0.u).inserted }
+            .map { p in Mate(u: p.u, name: p.name, last: s.feed.first { $0.owner == p.u }) }
+            .sorted { ($0.last?.start ?? 0, $1.name) > ($1.last?.start ?? 0, $0.name) }
+    }
+    /// Un anneau autour de ceux qui se sont entraînés depuis hier : le toucher ouvre leur séance.
+    var friends: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(circle.prefix(30)) { p in
+                    let hot = p.last.flatMap { a in Date().timeIntervalSince1970 * 1000 - a.start < 36 * 3_600_000 ? a : nil }
+                    NavigationLink(value: hot.map { V3Route.socAct($0.owner, $0.id) } ?? V3Route.person(p.u)) {
+                        VStack(spacing: 6) {
+                            SAvatar(name: p.name, size: 56, u: p.u).padding(4)
+                                .overlay { Circle().strokeBorder(hot == nil ? AnyShapeStyle(V3C.ink.opacity(0.14)) : AnyShapeStyle(V3C.accentGradient), lineWidth: hot == nil ? 1 : 2.5) }
+                                .overlay(alignment: .bottomTrailing) {
+                                    if let hot { V3Glyph(Fmt.emoji(hot.kind), size: 11).frame(width: 24, height: 24).background(V3C.sheet, in: Circle()) }
+                                }
+                            Text(p.name.split(separator: " ").first.map(String.init) ?? p.name).font(.caption.weight(.medium)).foregroundStyle(hot == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(V3C.ink)).lineLimit(1)
+                        }.frame(width: 68)
+                    }.buttonStyle(V3PressStyle()).accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+                        .accessibilityLabel(hot == nil ? "Profil de \(p.name)" : "\(p.name), dernière séance : \(hot?.name ?? "")")
+                }
+                NavigationLink(value: V3Route.socFriends(0)) {
+                    VStack(spacing: 6) {
+                        Image(systemName: "person.badge.plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(V3C.accentSoft).frame(width: 56, height: 56).background(V3C.fill, in: Circle()).padding(4)
+                        Text("Ajouter").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    }.frame(width: 68)
+                }.buttonStyle(V3PressStyle()).accessibilityLabel("Ajouter des amis")
+            }.padding(.horizontal, 16)
+        }.scrollIndicators(.hidden).padding(.horizontal, -16)
+    }
     /// Bas du fil : la suite arrive toute seule, puis une vraie fin.
     @ViewBuilder func bottom(_ empty: Bool) -> some View {
         if s.moreFailed {
@@ -402,34 +430,56 @@ extension SFeedSection {
     }
 }
 
+/// Les chiffres d'une séance partagée : l'effort d'abord, le reste à côté.
+struct SActFigures: View {
+    let a: SAct
+    var size: CGFloat = 40
+    var body: some View {
+        if a.kind == "gym" {
+            let sets = (value: "\(a.nsets ?? 0)", label: "séries"), time = (value: SFmt.dur(a), label: "durée")
+            if let v = a.vol, v > 0 { V3Figures(main: (Fmt.tons(Int(v)), "soulevés"), others: [sets, time], size: size) }
+            else { V3Figures(main: ("\(a.nsets ?? 0)", "séries"), others: [time], size: size) }
+        } else {
+            V3Figures(main: (Fmt.num(a.km ?? 0, 1) + " km", a.kind == "bike" ? "à vélo" : "parcourus"), others: more, size: size)
+        }
+    }
+    private var more: [(value: String, label: String)] {
+        var l: [(value: String, label: String)] = []
+        if let sec = a.sec, sec > 0 {
+            l.append((Fmt.minutes(Int(sec / 60)), "durée"))
+            if let km = a.km, km > 0 { l.append(a.kind == "bike" ? (Fmt.num(km / sec * 3600, 1) + " km/h", "vitesse") : (V3Unit.text(sec / km, "pace"), "allure")) }
+        }
+        if let e = a.elev, e > 0, l.count < 2 || a.kind == "bike" { l.append(("\(Int(e)) m", "dénivelé")) }
+        return l
+    }
+}
+
 struct SFeedCard: View {
     let a: SAct
     var mine = false
-    var full = false
     @ObservedObject private var s = Social.shared
     private var on: Bool { s.reacts[a.key]?.on ?? (a.liked == true) }
     private var count: Int { s.reacts[a.key]?.count ?? a.likes ?? 0 }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             NavigationLink(value: V3Route.socAct(a.owner, a.id)) { content.contentShape(Rectangle()) }.buttonStyle(V3PressStyle())
-            Rectangle().fill(V3C.line).frame(height: 0.5)
             HStack(spacing: 8) {
                 Button { Task { await s.like(owner: a.owner, id: a.id, on: on, count: count) } } label: {
                     Label("\(count)", systemImage: on ? "hands.clap.fill" : "hands.clap").symbolEffect(.bounce, value: on)
-                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
+                        .font(.subheadline.weight(.semibold)).monospacedDigit().padding(.horizontal, 16).frame(height: 44)
                         .foregroundStyle(on ? V3C.accentSoft : V3C.ink)
                         .background(on ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
                 }.buttonStyle(.plain).disabled(mine).accessibilityLabel(on ? "Retirer ma réaction" : "Réagir").accessibilityValue("\(count) réaction\(count > 1 ? "s" : "")")
                 NavigationLink(value: V3Route.socAct(a.owner, a.id)) {
-                    Label("\(a.comments ?? 0)", systemImage: "bubble.left").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
+                    Label((a.comments ?? 0) > 0 ? "\(a.comments ?? 0)" : "Commenter", systemImage: "bubble.left").font(.subheadline.weight(.semibold)).monospacedDigit().padding(.horizontal, 16).frame(height: 44)
                         .foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule())
-                }.buttonStyle(.plain).accessibilityLabel("Commentaires")
+                }.buttonStyle(.plain).accessibilityLabel("\(a.comments ?? 0) commentaire\((a.comments ?? 0) > 1 ? "s" : "")")
                 Spacer()
             }
-        }.padding(16).v3Card()
+        }.padding(18).v3Card()
     }
     @ViewBuilder var content: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 if mine { V3Avatar(name: a.ownerName ?? a.owner, size: 40) } else { SAvatar(name: a.ownerName ?? a.owner, size: 40, u: a.owner) }
                 VStack(alignment: .leading, spacing: 1) {
@@ -437,57 +487,49 @@ struct SFeedCard: View {
                     Text(SFmt.ago(a.start)).font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer()
-                V3Glyph(Fmt.emoji(a.kind))
+                V3Badge(Fmt.emoji(a.kind))
             }
-            Text(a.name.isEmpty ? "Séance" : a.name).font(.title2.weight(.bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
-            if let t = a.txt, !t.isEmpty { Text(t).font(.callout).foregroundStyle(V3C.ink.opacity(0.9)).lineLimit(4).multilineTextAlignment(.leading) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(a.name.isEmpty ? "Séance" : a.name).font(.title2.weight(.bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
+                if let t = a.txt, !t.isEmpty { Text(t).font(.callout).foregroundStyle(V3C.ink.opacity(0.9)).lineLimit(4).multilineTextAlignment(.leading) }
+            }
             if let ph = a.ph, !ph.isEmpty { SPhotoStrip(u: a.owner, ids: ph, tap: false) }
-            if let p = a.prs, !p.isEmpty {
-                Label(p.count == 1 ? "Record · \(p[0])" : "\(p.count) records · \(p.prefix(2).joined(separator: ", "))", systemImage: "trophy.fill")
-                    .font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft).padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(V3C.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 10)).lineLimit(1)
+            SActFigures(a: a)
+            if a.kind == "gym", let n = a.nex, n > 0 {
+                V3Barbell(loads: Array(repeating: 1, count: min(n, 12)), height: 58).padding(.horizontal, -6).accessibilityHidden(true)
             }
-            HStack(spacing: 26) {
-                if a.kind == "gym" {
-                    SStat(label: "Durée", value: SFmt.dur(a))
-                    if let v = a.vol, v > 0 { SStat(label: "Volume", value: Fmt.tons(Int(v))) }
-                    SStat(label: "Séries", value: "\(a.nsets ?? 0)")
-                } else {
-                    SStat(label: "Distance", value: Fmt.num(a.km ?? 0, 1) + " km")
-                    if let sec = a.sec, sec > 0 { SStat(label: "Durée", value: Fmt.minutes(Int(sec / 60))) }
-                    if let e = a.elev, e > 0 { SStat(label: "D+", value: "\(Int(e)) m") }
-                }
+            if let p = a.prs, !p.isEmpty {
+                Label(p.count == 1 ? "Record : \(p[0])" : "\(p.count) records : \(p.prefix(2).joined(separator: ", "))", systemImage: "trophy.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(V3C.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).lineLimit(1)
             }
             if let ex = a.exos, !ex.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(ex.prefix(full ? 99 : 3).enumerated()), id: \.offset) { _, e in exoRow(e) }
-                    if !full, ex.count > 3 { Text("+ \(ex.count - 3) exercice\(ex.count - 3 > 1 ? "s" : "") · voir tout").font(.subheadline).foregroundStyle(.secondary) }
+                    ForEach(Array(ex.prefix(3).enumerated()), id: \.offset) { _, e in exoRow(e) }
+                    if ex.count > 3 { Text("Et \(ex.count - 3) autre\(ex.count - 3 > 1 ? "s" : "") exercice\(ex.count - 3 > 1 ? "s" : "")").font(.subheadline).foregroundStyle(.secondary) }
                 }
             }
         }.foregroundStyle(V3C.ink)
     }
+    /// L'exercice et sa meilleure série ; toutes les séries juste dessous, en discret.
     func exoRow(_ e: SExo) -> some View {
-        let isPR = a.prs?.contains(e.n) == true
-        let top = (e.s ?? []).map { $0.kg ?? 0 }.max() ?? 0
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(e.n).font(.subheadline.weight(.semibold)).lineLimit(1)
-            if let sets = e.s, !sets.isEmpty {
-                SFlow(spacing: 5) {
-                    ForEach(Array(sets.enumerated()), id: \.offset) { _, st in
-                        let hot = isPR && (st.kg ?? 0) == top && top > 0
-                        Text(SFmt.set(st)).v3Rounded(13, .semibold).padding(.horizontal, 8).padding(.vertical, 4)
-                            .foregroundStyle(hot ? V3C.accentSoft : V3C.ink)
-                            .background(hot ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: RoundedRectangle(cornerRadius: 8))
-                    }
+        let sets = e.s ?? []
+        let top = sets.max { ($0.kg ?? 0, $0.r ?? 0) < ($1.kg ?? 0, $1.r ?? 0) }
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(e.n).font(.subheadline.weight(.semibold))
+                    if a.prs?.contains(e.n) == true { Image(systemName: "trophy.fill").font(.caption).foregroundStyle(.yellow).accessibilityLabel("Record") }
                 }
-            } else {
-                Text("\(e.sets ?? 0) série\((e.sets ?? 0) > 1 ? "s" : "")").font(.footnote).foregroundStyle(.secondary)
-            }
-        }
+                Text(sets.isEmpty ? "\(e.sets ?? 0) série\((e.sets ?? 0) > 1 ? "s" : "")" : sets.map(SFmt.set).joined(separator: "  ")).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+            }.lineLimit(1)
+            Spacer(minLength: 6)
+            if let top { Text((top.kg ?? 0) > 0 ? "\(SFmt.kg(top.kg)) kg" : "\(Int(top.r ?? 0)) rép.").v3Rounded(17, .bold).fixedSize() }
+        }.accessibilityElement(children: .combine)
     }
 }
 
-/// Retour à la ligne automatique (pastilles des séries).
+/// Retour à la ligne automatique.
 struct SFlow: Layout {
     var spacing: CGFloat = 6
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -530,22 +572,26 @@ struct SActPage: View {
         return l
     }
     var body: some View {
-        V3Page(title: "Séance") {
-            if let det {
-                let a = det.act
-                HStack(spacing: 12) {
+        V3DetailStage(title: det?.act.name ?? "Séance") {
+            if let a = det?.act {
+                VStack(alignment: .leading, spacing: 18) {
                     NavigationLink(value: V3Route.person(a.owner)) {
                         HStack(spacing: 12) {
-                            if a.owner == me { V3Avatar(name: a.ownerName ?? a.owner, size: 48) } else { SAvatar(name: a.ownerName ?? a.owner, size: 48, u: a.owner) }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(a.ownerName ?? a.owner).font(.headline)
-                                Text(SFmt.ago(a.start)).font(.subheadline).foregroundStyle(.secondary)
+                            if a.owner == me { V3Avatar(name: a.ownerName ?? a.owner, size: 44) } else { SAvatar(name: a.ownerName ?? a.owner, size: 44, u: a.owner) }
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(a.owner == me ? "Toi" : (a.ownerName ?? a.owner)).font(.headline)
+                                Text(SFmt.ago(a.start)).font(.subheadline).foregroundStyle(V3C.ink.opacity(0.75))
                             }
-                        }
-                    }.buttonStyle(.plain)
-                    Spacer()
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityHint("Ouvre le profil")
+                    Text(a.name.isEmpty ? "Séance" : a.name).font(.largeTitle.weight(.heavy)).tracking(-0.6).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    SActFigures(a: a, size: 52)
+                    if a.kind == "gym", let n = a.nex, n > 0 { V3Barbell(loads: Array(repeating: 1, count: min(n, 12)), height: 96).padding(.horizontal, -14).accessibilityLabel("\(n) exercices") }
                 }
-                Text(a.name).font(.system(size: 30, weight: .bold))
+            }
+        } panel: {
+            if let det {
+                let a = det.act
                 if let t = a.txt, !t.isEmpty { Text(t).font(.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
                 if let ph = a.ph, !ph.isEmpty { SPhotoStrip(u: a.owner, ids: ph) }
                 if a.owner == me {
@@ -553,18 +599,6 @@ struct SActPage: View {
                         .buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
                 }
                 if let f = a.feel, !f.isEmpty { Text("« \(f) »").foregroundStyle(.secondary) }
-                HStack {
-                    if a.kind == "gym" {
-                        SStat(label: "Durée", value: SFmt.dur(a)); Spacer()
-                        SStat(label: "Volume", value: a.vol.map { Fmt.tons(Int($0)) } ?? "—"); Spacer()
-                        SStat(label: "Séries", value: "\(a.nsets ?? 0)"); Spacer()
-                        SStat(label: "Exercices", value: "\(a.nex ?? 0)")
-                    } else {
-                        SStat(label: "Distance", value: Fmt.num(a.km ?? 0, 1) + " km"); Spacer()
-                        SStat(label: "Durée", value: Fmt.minutes(Int((a.sec ?? 0) / 60))); Spacer()
-                        SStat(label: "D+", value: "\(Int(a.elev ?? 0)) m")
-                    }
-                }.padding(16).v3Card()
                 if let p = a.prs, !p.isEmpty {
                     HStack(spacing: 12) {
                         Image(systemName: "trophy.fill").font(.system(size: 26)).foregroundStyle(V3C.accentSoft)
@@ -618,25 +652,11 @@ struct SActPage: View {
                         }
                     }
                 }
-                HStack(spacing: 10) {
-                    if a.owner != me {
-                        Button { Task { await social.like(owner: owner, id: id, on: on(det), count: count(det)) } } label: {
-                            Label("\(count(det))", systemImage: on(det) ? "hands.clap.fill" : "hands.clap").symbolEffect(.bounce, value: on(det)).font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 14).frame(height: 44).foregroundStyle(on(det) ? V3C.accentSoft : V3C.ink)
-                                .background(on(det) ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
-                        }.buttonStyle(.plain).accessibilityLabel(on(det) ? "Retirer ma réaction" : "Réagir")
-                    }
-                    TextField("Ajouter un commentaire…", text: $txt, axis: .vertical).lineLimit(1...4).focused($focus)
-                        .padding(.horizontal, 16).padding(.vertical, 11).v3Glass(Capsule(), interactive: true).submitLabel(.send).onSubmit(send)
-                    if !txt.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 44, height: 44).background(V3C.accent, in: Circle()) }
-                            .buttonStyle(.plain).disabled(sending).accessibilityLabel("Envoyer")
-                    }
-                }
             } else if let err {
                 Text(err).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40)
             } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
         }
+        .v3BottomBar(bar)
         .task { await load() }
         .toolbar {
             if owner != me, let a = det?.act {
@@ -654,6 +674,25 @@ struct SActPage: View {
             TextField("Commentaire", text: $editTxt)
             Button("Annuler", role: .cancel) { editing = nil }
             Button("Enregistrer") { if let c = editing { saveEdit(c) }; editing = nil }
+        }
+    }
+    /// Réagir et commenter restent sous le pouce, même en bas d'une longue séance.
+    @ViewBuilder private var bar: some View {
+        if let det {
+            V3GlassGroup { HStack(alignment: .bottom, spacing: 10) {
+                if owner != me {
+                    Button { Task { await social.like(owner: owner, id: id, on: on(det), count: count(det)) } } label: {
+                        Label("\(count(det))", systemImage: on(det) ? "hands.clap.fill" : "hands.clap").symbolEffect(.bounce, value: on(det)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                            .padding(.horizontal, 16).frame(height: 48).foregroundStyle(on(det) ? V3C.accentSoft : V3C.ink)
+                    }.buttonStyle(.plain).v3Glass(Capsule(), tint: on(det) ? V3C.accent.opacity(0.3) : nil, interactive: true).accessibilityLabel(on(det) ? "Retirer ma réaction" : "Réagir").accessibilityValue("\(count(det)) réactions")
+                }
+                TextField("Ajouter un commentaire", text: $txt, axis: .vertical).lineLimit(1...4).focused($focus)
+                    .padding(.horizontal, 16).padding(.vertical, 13).v3Glass(RoundedRectangle(cornerRadius: 24, style: .continuous), interactive: true).submitLabel(.send).onSubmit(send)
+                if !txt.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 48, height: 48).background(V3C.accent, in: Circle()) }
+                        .buttonStyle(.plain).disabled(sending).accessibilityLabel("Envoyer")
+                }
+            } }.padding(.horizontal, 16).padding(.vertical, 8).foregroundStyle(V3C.ink)
         }
     }
     func saveEdit(_ c: SComment) {
@@ -692,23 +731,25 @@ struct SMyProfilePage: View {
     @State private var edit = false
     @State private var scan = false
     var body: some View {
-        V3Page(title: "Mon profil") {
-            VStack(spacing: 8) {
-                V3AvatarEditor(name: d.user.name, size: 96)
-                Text(d.user.name).font(.title.weight(.bold))
-                Text(["@" + d.user.handle, SFmt.gym(s.me?.privacy.gym)].filter { !$0.isEmpty && $0 != "@" }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                if let b = s.me?.privacy.bio, !b.isEmpty { Text(b).multilineTextAlignment(.center).padding(.top, 2) }
+        V3DetailStage(title: "Mon profil") {
+            VStack(spacing: 18) {
+                VStack(spacing: 6) {
+                    V3AvatarEditor(name: d.user.name, size: 104)
+                    Text(d.user.name).font(.largeTitle.weight(.heavy)).tracking(-0.6).accessibilityAddTraits(.isHeader)
+                    Text(["@" + d.user.handle, SFmt.gym(s.me?.privacy.gym)].filter { !$0.isEmpty && $0 != "@" }.joined(separator: " · ")).font(.subheadline).foregroundStyle(V3C.ink.opacity(0.75))
+                    if let b = s.me?.privacy.bio, !b.isEmpty { Text(b).padding(.top, 2) }
+                }.multilineTextAlignment(.center)
+                HStack(spacing: 0) {
+                    count(s.me?.friends.count ?? 0, "amis", 0)
+                    count(s.me?.followers.count ?? 0, "abonnés", 1)
+                    count(s.me?.following.count ?? 0, "abonnements", 2)
+                }
+                HStack(spacing: 10) {
+                    NavigationLink(value: V3Route.socFriends(0)) { Label("Ajouter des amis", systemImage: "person.badge.plus") }.buttonStyle(V3SceneButton())
+                    V3RoundButton(symbol: "pencil", size: 56, tint: V3C.ink) { edit = true }.accessibilityLabel("Modifier mon profil")
+                }
             }.frame(maxWidth: .infinity)
-            HStack(spacing: 0) {
-                count(s.me?.friends.count ?? 0, "amis", 0)
-                count(s.me?.followers.count ?? 0, "abonnés", 1)
-                count(s.me?.following.count ?? 0, "abonnements", 2)
-            }.padding(.vertical, 12).v3Card()
-            HStack(spacing: 10) {
-                NavigationLink(value: V3Route.socFriends(0)) { Label("Ajouter des amis", systemImage: "person.badge.plus") }.buttonStyle(V3PrimaryStyle(height: 46))
-                Button { edit = true } label: { Label("Modifier", systemImage: "pencil").font(.body.weight(.semibold)).padding(.horizontal, 18).frame(height: 46) }
-                    .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
-            }
+        } panel: {
             if let inc = s.me?.incoming, !inc.isEmpty {
                 V3Header("Demandes · \(inc.count)")
                 V3Group { ForEach(Array(inc.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SRequestRow(p: p) } }
@@ -749,7 +790,7 @@ struct SMyProfilePage: View {
     }
     func count(_ n: Int, _ l: String, _ tab: Int) -> some View {
         NavigationLink(value: V3Route.socFriends(tab)) {
-            VStack(spacing: 1) { Text("\(n)").v3Rounded(20, .bold); Text(l).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
+            VStack(spacing: 0) { Text("\(n)").v3Rounded(26, .bold); Text(l).font(.footnote).foregroundStyle(V3C.ink.opacity(0.75)) }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(V3C.ink)
     }
     func icon(_ n: String, _ c: Color) -> some View {
@@ -971,7 +1012,25 @@ struct SPersonPage: View {
     @State private var report: SReportTarget?
     @State private var askBlock = false
     var body: some View {
-        V3Page(title: "") {
+        V3DetailStage(title: p?.name ?? "Profil") {
+            if let p, p.rel != "blocked" {
+                VStack(spacing: 18) {
+                    VStack(spacing: 6) {
+                        if p.rel == "self" { V3Avatar(name: p.name, size: 104) } else { SAvatar(name: p.name, size: 104, u: p.u) }
+                        Text(p.name).font(.largeTitle.weight(.heavy)).tracking(-0.6).accessibilityAddTraits(.isHeader)
+                        Text(["@" + p.u, SFmt.gym(p.gym)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(V3C.ink.opacity(0.75))
+                        Label(visName(p.vis) == "Tout le monde" ? "Profil public" : visName(p.vis) == "Personne" ? "Profil privé" : "Profil réservé aux amis",
+                              systemImage: p.vis == "public" ? "globe" : p.vis == "private" ? "lock.fill" : "person.2.fill").font(.footnote).foregroundStyle(V3C.ink.opacity(0.75))
+                        if let b = p.bio, !b.isEmpty { Text(b).padding(.top, 2) }
+                    }.multilineTextAlignment(.center)
+                    HStack(spacing: 0) {
+                        total(p.friends ?? 0, "amis"); total(p.followers ?? 0, "abonnés")
+                        if let st = p.stats { total(st.n ?? 0, "séances") }
+                    }
+                    if p.rel != "self" { actions(p) }
+                }.frame(maxWidth: .infinity)
+            }
+        } panel: {
             if let p, p.rel == "blocked" {
                 VStack(spacing: 12) {
                     Image(systemName: "hand.raised.fill").font(.system(size: 34)).foregroundStyle(.secondary)
@@ -980,28 +1039,14 @@ struct SPersonPage: View {
                     Button("Débloquer") { go("unblock") }.buttonStyle(V3PrimaryStyle(height: 46))
                 }.frame(maxWidth: .infinity).padding(24).v3Card()
             } else if let p {
-                VStack(spacing: 8) {
-                    if p.rel == "self" { V3Avatar(name: p.name, size: 88) } else { SAvatar(name: p.name, size: 88, u: p.u) }
-                    Text(p.name).font(.title.weight(.bold))
-                    Text(["@" + p.u, SFmt.gym(p.gym)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Label(visName(p.vis) == "Tout le monde" ? "Profil public" : visName(p.vis) == "Personne" ? "Profil privé" : "Profil réservé aux amis",
-                          systemImage: p.vis == "public" ? "globe" : p.vis == "private" ? "lock.fill" : "person.2.fill").font(.footnote).foregroundStyle(.secondary)
-                    if let b = p.bio, !b.isEmpty { Text(b).multilineTextAlignment(.center).padding(.top, 2) }
-                }.frame(maxWidth: .infinity)
-                HStack(spacing: 0) {
-                    VStack(spacing: 1) { Text("\(p.friends ?? 0)").v3Rounded(20, .bold); Text("amis").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
-                    VStack(spacing: 1) { Text("\(p.followers ?? 0)").v3Rounded(20, .bold); Text("abonnés").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
-                    if let st = p.stats { VStack(spacing: 1) { Text("\(st.n ?? 0)").v3Rounded(20, .bold); Text("séances").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity) }
-                }.padding(.vertical, 12).v3Card()
-                if p.rel != "self" { actions(p) }
                 if p.visible == true {
                     if let st = p.stats {
                         V3Header("Ce mois-ci")
-                        HStack {
-                            SStat(label: "Muscu", value: "\(st.gym ?? 0) séance\((st.gym ?? 0) > 1 ? "s" : "")"); Spacer()
-                            SStat(label: "Course", value: Fmt.num(st.run ?? 0, 1) + " km"); Spacer()
-                            SStat(label: "Vélo", value: Fmt.num(st.bike ?? 0, 0) + " km")
-                        }.padding(16).v3Card()
+                        HStack(spacing: 10) {
+                            V3Tile(emoji: "🏋️", value: "\(st.gym ?? 0)", label: (st.gym ?? 0) > 1 ? "séances" : "séance")
+                            V3Tile(emoji: "🏃", value: Fmt.num(st.run ?? 0, 1), unit: " km", label: "course")
+                            V3Tile(emoji: "🚴", value: Fmt.num(st.bike ?? 0, 0), unit: " km", label: "vélo")
+                        }
                     }
                     let acts = p.acts ?? []
                     if !acts.isEmpty {
@@ -1036,6 +1081,9 @@ struct SPersonPage: View {
         .refreshable { await load() }
     }
     func load() async { do { p = try await Social.shared.get(SProfile.self, "/social/profile/\(u)") } catch { err = error.localizedDescription } }
+    func total(_ n: Int, _ l: String) -> some View {
+        VStack(spacing: 0) { Text("\(n)").v3Rounded(26, .bold); Text(l).font(.footnote).foregroundStyle(V3C.ink.opacity(0.75)) }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+    }
     @ViewBuilder func actions(_ p: SProfile) -> some View {
         let r = p.rel ?? "none"
         HStack(spacing: 10) {

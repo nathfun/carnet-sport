@@ -170,6 +170,55 @@ struct V3StagePage<Hero: View, Panel: View, Trailing: View>: View {
     }
 }
 
+/// La même mise en page pour une page ouverte depuis une autre : la flèche de retour reste, le titre arrive quand le panneau recouvre la scène.
+struct V3DetailStage<Hero: View, Panel: View>: View {
+    let title: String
+    @ViewBuilder let hero: Hero
+    @ViewBuilder let panel: Panel
+    @State private var covered = false
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) { hero }
+                    .foregroundStyle(V3C.ink).padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 36).frame(maxWidth: .infinity, alignment: .leading)
+                    .v3Lag()
+                VStack(alignment: .leading, spacing: 22) { V3Grip(); panel }.modifier(V3Panel(covered: $covered)).zIndex(1)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .background(V3Scene())
+        .overlay(alignment: .top) {
+            LinearGradient(colors: [V3C.sheet, V3C.sheet.opacity(0)], startPoint: .center, endPoint: .bottom)
+                .ignoresSafeArea(edges: .top).frame(height: 24).opacity(covered ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .principal) { Text(title).font(.headline).foregroundStyle(V3C.ink).lineLimit(1).opacity(covered ? 1 : 0) } }
+    }
+}
+
+/// Les chiffres d'une scène : le premier en très grand, les autres à côté.
+struct V3Figures: View {
+    typealias Item = (value: String, label: String)
+    let main: Item
+    var others: [Item] = []
+    var size: CGFloat = 44
+    @ScaledMetric(relativeTo: .largeTitle) private var unit: CGFloat = 1
+    init(main: Item, others: [Item] = [], size: CGFloat = 44) { self.main = main; self.others = others; self.size = size }
+    var body: some View {
+        HStack(alignment: .lastTextBaseline, spacing: 22) {
+            item(main.value, main.label, .system(size: size * unit, weight: .heavy)).layoutPriority(1)
+            ForEach(Array(others.enumerated()), id: \.offset) { _, o in item(o.value, o.label, .title3.weight(.bold)) }
+            Spacer(minLength: 0)
+        }.foregroundStyle(V3C.ink)
+    }
+    private func item(_ v: String, _ l: String, _ f: Font) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(v).font(f).monospacedDigit().tracking(-0.5).contentTransition(.numericText())
+            Text(l).font(.footnote).foregroundStyle(V3C.ink.opacity(0.7))
+        }.lineLimit(1).minimumScaleFactor(0.6).accessibilityElement(children: .combine)
+    }
+}
+
 /// Titre d'une partie de page.
 struct V3Section: View {
     let text: String

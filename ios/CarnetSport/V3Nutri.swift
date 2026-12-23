@@ -128,19 +128,24 @@ struct V3NutritionPage: View {
     @State private var edit: NutRow?
     @State private var saving: NutMeal?
     @State private var saveName = ""
+    @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 64
     struct AddTo: Identifiable { let meal: String; let t: Double; var id: String { meal } }
 
     var body: some View {
-        V3Page(title: "Nutrition") {
+        V3DetailStage(title: "Nutrition") {
             days
+            if let d { gauge(d).padding(.top, 14); macros(d).padding(.top, 6) }
+            else { ProgressView().frame(maxWidth: .infinity, minHeight: 300) }
+        } panel: {
             if let d {
                 if !d.set { start }
-                summary(d)
-                quick(d)
+                if let tr = d.train { training(tr, d.more) }
                 meals(d)
                 water(d)
-            } else { ProgressView().frame(maxWidth: .infinity, minHeight: 240) }
+                more
+            }
         }
+        .v3BottomBar(bar)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: V3Route.nutGoal) { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Objectif") } }
         .task(id: "\(Int(t))-\(nut.rev)") { if let v = await nut.get(NutDay.self, "day", ["t": t]) { nut.hide = v.hide; withAnimation(V3Motion.pass) { d = v } } }
         .sheet(item: $add) { a in NAddSheet(meal: a.meal, t: a.t) }
@@ -155,13 +160,19 @@ struct V3NutritionPage: View {
     struct EditBox: Identifiable { let row: NutRow; var id: String { "\(row.i)-\(row.at)" } }
 
     var days: some View {
-        HStack {
-            V3RoundButton(symbol: "chevron.left", size: 36, tint: V3C.ink) { move(-1) }.accessibilityLabel("Jour précédent")
+        let today = d?.today == true
+        return HStack {
+            V3RoundButton(symbol: "chevron.left", tint: V3C.ink) { move(-1) }.accessibilityLabel("Jour précédent")
             Spacer()
-            Text(d?.today == true ? "Aujourd'hui" : NutC.date(t, "EEEE d MMMM").capitalized).font(.headline)
+            Button { if !today { t = NutC.now; Haptic.select() } } label: {
+                VStack(spacing: 0) {
+                    Text(today ? "Aujourd'hui" : NutC.date(t, "EEEE d MMMM").capitalized).font(.headline)
+                    if !today, d != nil { Text("Revenir à aujourd'hui").font(.caption).foregroundStyle(V3C.ink.opacity(0.75)) }
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).allowsHitTesting(!today)
             Spacer()
-            V3RoundButton(symbol: "chevron.right", size: 36, tint: V3C.ink) { move(1) }.accessibilityLabel("Jour suivant").disabled(d?.today == true).opacity(d?.today == true ? 0.3 : 1)
-        }
+            V3RoundButton(symbol: "chevron.right", tint: V3C.ink) { move(1) }.accessibilityLabel("Jour suivant").disabled(today).opacity(today ? 0.3 : 1)
+        }.foregroundStyle(V3C.ink)
     }
     func move(_ n: Int) {
         let x = Calendar.current.date(byAdding: .day, value: n, to: Date(timeIntervalSince1970: t / 1000)) ?? Date()
@@ -181,82 +192,93 @@ struct V3NutritionPage: View {
         }.buttonStyle(V3PressStyle())
     }
 
-    func summary(_ d: NutDay) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 18) {
-                ring(d)
-                VStack(alignment: .leading, spacing: 11) {
-                    Text("Il te reste").font(.footnote).foregroundStyle(.secondary)
-                    macro("Protéines", d.p, d.tp, NutC.p); macro("Glucides", d.g, d.tg, NutC.g); macro("Lipides", d.l, d.tl, NutC.l)
-                }
-            }
-            if let tr = d.train {
-                Rectangle().fill(V3C.line).frame(height: 0.5)
-                NavigationLink(value: V3Route.nutTrain) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "dumbbell.fill").foregroundStyle(V3C.accentSoft)
-                        Text(trainText(tr, d.more)).font(.subheadline).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
-                        V3ProStar(size: 14)
-                        Spacer(minLength: 4)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                }.buttonStyle(V3PressStyle())
-            }
-        }.padding(18).v3Card()
+    /// Ce que la séance du jour change dans l'assiette.
+    func training(_ tr: NutTrain, _ more: Double) -> some View {
+        NavigationLink(value: V3Route.nutTrain) {
+            HStack(spacing: 12) {
+                V3Badge("🏋️", size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) { Text("Autour de ta séance").font(.callout.weight(.semibold)); V3ProStar(size: 13) }
+                    Text(trainText(tr, more)).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }.fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }.foregroundStyle(V3C.ink).padding(14).v3Card(22)
+        }.buttonStyle(V3PressStyle())
     }
     func trainText(_ tr: NutTrain, _ more: Double) -> String {
         var s = tr.n
         if tr.done { s += " : séance faite" } else if tr.at > 0 { s += " à " + NutC.date(tr.at, "H 'h' mm").replacingOccurrences(of: " 00", with: "") }
         return more > 0 ? s + ", \(Fmt.num(more, 0)) g de glucides en plus aujourd'hui" : s
     }
-    func ring(_ d: NutDay) -> some View {
+    /// Le compteur de la journée : ce qu'il reste, en très grand, dans un arc qui se remplit.
+    func gauge(_ d: NutDay) -> some View {
         let v = nut.hide ? d.p : d.kcal, m = max(nut.hide ? d.tp : d.tk, 1), left = m - v
+        let unit = nut.hide ? "g" : "kcal"
         return ZStack {
-            Circle().stroke(V3C.track, lineWidth: 12)
-            Circle().trim(from: 0, to: CGFloat(min(1, v / m))).stroke(V3C.accent, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
-            VStack(spacing: 1) {
-                Text(Fmt.num(abs(left), 0)).font(.system(.title, design: .rounded, weight: .bold)).contentTransition(.numericText())
-                Text(nut.hide ? (left >= 0 ? "g de protéines" : "g en plus") : (left >= 0 ? "kcal restantes" : "kcal en plus")).font(.caption2).foregroundStyle(.secondary)
-            }
-        }.frame(width: 126, height: 126)
-    }
-    func macro(_ n: String, _ v: Double, _ m: Double, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack { Text(n).font(.subheadline); Spacer(); (m - v > 0.5 ? Text("\(Fmt.num(m - v, 0)) g") : Text("\(Image(systemName: "checkmark"))")).v3Rounded(14) }
-            NBar(v: v, max: m, color: c)
+            Circle().trim(from: 0, to: 0.75).stroke(V3C.ink.opacity(0.16), style: StrokeStyle(lineWidth: 18, lineCap: .round)).rotationEffect(.degrees(135))
+            Circle().trim(from: 0, to: 0.75 * CGFloat(min(1, max(0, v / m)))).stroke(V3C.ink, style: StrokeStyle(lineWidth: 18, lineCap: .round)).rotationEffect(.degrees(135))
+                .opacity(v > 0 ? 1 : 0).animation(V3Motion.pass, value: v)
+            VStack(spacing: 0) {
+                Text(Fmt.num(abs(left), 0)).font(.system(size: big, weight: .heavy)).monospacedDigit().tracking(-1.5).contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.5)
+                Text(nut.hide ? (left >= 0 ? "g de protéines à manger" : "g de protéines en plus") : (left >= 0 ? "kcal restantes" : "kcal en plus")).font(.headline)
+                Text("\(Fmt.num(v, 0)) sur \(Fmt.num(m, 0)) \(unit)").font(.subheadline).monospacedDigit().foregroundStyle(V3C.ink.opacity(0.75)).padding(.top, 2)
+            }.padding(.horizontal, 34)
         }
+        .frame(width: 248, height: 248).padding(9).frame(maxWidth: .infinity)
+        // L'arc est ouvert en bas : les macros remontent dans ce vide.
+        .padding(.bottom, -28).accessibilityElement(children: .combine)
+    }
+    func macros(_ d: NutDay) -> some View {
+        HStack(alignment: .top, spacing: 18) {
+            macro("Protéines", d.p, d.tp); macro("Glucides", d.g, d.tg); macro("Lipides", d.l, d.tl)
+        }
+    }
+    func macro(_ n: String, _ v: Double, _ m: Double) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(n).font(.footnote.weight(.medium)).foregroundStyle(V3C.ink.opacity(0.75))
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(Fmt.num(v, 0)).v3Rounded(22, .bold).contentTransition(.numericText())
+                Text("/ \(Fmt.num(m, 0)) g").font(.footnote).foregroundStyle(V3C.ink.opacity(0.75))
+            }.lineLimit(1).minimumScaleFactor(0.6)
+            NBar(v: v, max: m, color: V3C.ink)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore).accessibilityLabel("\(n) : \(Fmt.num(v, 0)) grammes sur \(Fmt.num(m, 0))")
     }
 
-    func quick(_ d: NutDay) -> some View {
-        HStack(spacing: 10) {
-            tile("barcode.viewfinder", "Scanner") { scan = true }
-            tile("magnifyingglass", "Chercher") { add = AddTo(meal: d.today ? d.next : "midi", t: t) }
-            NavigationLink(value: V3Route.recipes) { tileBody("fork.knife", "Recettes") }.buttonStyle(V3PressStyle())
+    /// Ajouter un repas reste sous le pouce, où qu'on soit dans la page.
+    @ViewBuilder var bar: some View {
+        if let d {
+            let k = d.today ? d.next : "midi"
+            V3GlassGroup { HStack(spacing: 10) {
+                V3RoundButton(symbol: "barcode.viewfinder", size: 52, tint: V3C.ink) { Haptic.hit(.light); scan = true }.accessibilityLabel("Scanner un produit")
+                Button { Haptic.hit(.light); add = AddTo(meal: k, t: t) } label: { Label("Ajouter \(Self.to[k] ?? "un repas")", systemImage: "plus").lineLimit(1).minimumScaleFactor(0.8) }
+                    .buttonStyle(V3PrimaryStyle(height: 52))
+            } }.padding(.horizontal, 16).padding(.vertical, 8)
         }
     }
-    func tile(_ i: String, _ n: String, _ a: @escaping () -> Void) -> some View {
-        Button { Haptic.hit(.light); a() } label: { tileBody(i, n) }.buttonStyle(V3PressStyle())
-    }
-    func tileBody(_ i: String, _ n: String) -> some View {
-        VStack(spacing: 7) {
-            Image(systemName: i).font(.system(size: 22, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(height: 26)
-            Text(n).font(.footnote.weight(.semibold)).foregroundStyle(V3C.ink)
-        }.frame(maxWidth: .infinity).padding(.vertical, 13).v3Card(22)
+    static let to = ["matin": "au petit-déjeuner", "midi": "au déjeuner", "collation": "à la collation", "soir": "au dîner"]
+    var more: some View {
+        V3Group {
+            NavigationLink(value: V3Route.recipes) { V3Row(leading: V3Badge("🍳"), title: "Recettes", subtitle: "Les tiennes et celles de la communauté") }.buttonStyle(V3PressStyle())
+            V3Divider(inset: 62)
+            NavigationLink(value: V3Route.nutReview) { V3Row(leading: V3Badge("📈"), title: "Bilan", subtitle: "Ta vraie dépense et tes graphiques", pro: true) }.buttonStyle(V3PressStyle())
+        }
     }
 
     func meals(_ d: NutDay) -> some View {
         ForEach(d.meals) { m in
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(m.n.uppercased()).font(.footnote).foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(m.n).font(.title3.weight(.bold)).foregroundStyle(V3C.ink).accessibilityAddTraits(.isHeader)
                     Spacer()
                     if !m.rows.isEmpty {
-                        Text(nut.hide ? "\(Fmt.num(m.p, 0)) g de protéines" : "\(Fmt.num(m.kcal, 0)) kcal").font(.footnote).foregroundStyle(.secondary)
+                        Text(nut.hide ? "\(Fmt.num(m.p, 0)) g de protéines" : "\(Fmt.num(m.kcal, 0)) kcal").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
                         Menu {
                             Button { saveName = ""; saving = m } label: { Label("Enregistrer ce repas", systemImage: "bookmark") }
-                        } label: { Image(systemName: "ellipsis").font(.footnote.weight(.bold)).foregroundStyle(.secondary).frame(width: 32, height: 24) }.accessibilityLabel("Options du repas")
+                        } label: { Image(systemName: "ellipsis").font(.footnote.weight(.bold)).foregroundStyle(.secondary).frame(width: 44, height: 32).contentShape(Rectangle()) }.accessibilityLabel("Options du repas")
                     }
-                }.padding(.horizontal, 16)
+                }.padding(.horizontal, 4)
                 V3Group {
                     ForEach(m.rows, id: \.self) { r in
                         Button { edit = r } label: {
@@ -283,15 +305,26 @@ struct V3NutritionPage: View {
             }
         }
     }
+    /// Une goutte par verre de 25 cl.
     func water(_ d: NutDay) -> some View {
-        HStack(spacing: 12) {
-            V3Glyph("💧", size: 24)
-            VStack(alignment: .leading) { Text("Eau").font(.headline); Text("\(Fmt.num(Double(d.water) * 0.25, 2)) L").v3Rounded(13, .medium).foregroundStyle(.secondary) }
-            Spacer()
-            V3RoundButton(symbol: "minus", size: 36, tint: V3C.ink) { Task { await nut.act("water", ["t": t, "d": -1]) } }.accessibilityLabel("Retirer un verre")
-            Button { Haptic.hit(.light); Task { await nut.act("water", ["t": t, "d": 1]) } } label: { Text("+ 25 cl").font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36) }
-                .buttonStyle(.plain).foregroundStyle(V3C.accentSoft).v3Glass(Capsule(), interactive: true)
-        }.padding(16).v3Card()
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Eau").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("\(Fmt.num(Double(d.water) * 0.25, 2)) L").v3Rounded(22, .bold).contentTransition(.numericText())
+            }
+            HStack(spacing: 6) {
+                ForEach(0..<max(8, min(d.water, 12)), id: \.self) { i in
+                    Image(systemName: i < d.water ? "drop.fill" : "drop").font(.system(size: 18, weight: .medium)).foregroundStyle(i < d.water ? AnyShapeStyle(Color.cyan) : AnyShapeStyle(V3C.ink.opacity(0.22))).frame(maxWidth: .infinity)
+                }
+            }.animation(V3Motion.touch, value: d.water).accessibilityHidden(true)
+            HStack(spacing: 10) {
+                Button { Haptic.hit(.light); Task { await nut.act("water", ["t": t, "d": -1]) } } label: { Image(systemName: "minus").font(.headline).frame(width: 56, height: 44).background(V3C.fill, in: Capsule()) }
+                    .buttonStyle(V3PressStyle()).disabled(d.water == 0).opacity(d.water == 0 ? 0.4 : 1).accessibilityLabel("Retirer un verre")
+                Button { Haptic.hit(.light); Task { await nut.act("water", ["t": t, "d": 1]) } } label: { Label("Un verre (25 cl)", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44).background(V3C.fill, in: Capsule()) }
+                    .buttonStyle(V3PressStyle())
+            }
+        }.foregroundStyle(V3C.ink).padding(18).v3Card()
     }
 }
 

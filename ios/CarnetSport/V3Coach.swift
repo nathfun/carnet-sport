@@ -465,12 +465,12 @@ struct V3CoachPage: View {
         return out
     }
     var body: some View {
-        V3Page(title: "Mon suivi") {
-            if !pro.unlocked { locked }
+        V3DetailStage(title: "Mon suivi") {
+            if !pro.unlocked { locked } else if let d { says(d) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+        } panel: {
+            if !pro.unlocked { offer }
             else if let d {
-                if ai.open {
-                    Button { chat = true } label: { V3Row(leading: CoachMark(), title: "Parler à ton coach", subtitle: "Une douleur, un doute, un changement de programme", pro: true).padding(.vertical, 4).v3Card(22) }.buttonStyle(V3PressStyle())
-                } else if !ai.problem.isEmpty {
+                if !ai.open, !ai.problem.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Discussion indisponible", systemImage: "bubble.left.and.exclamationmark.bubble.right").font(.subheadline.weight(.semibold))
                         Text(ai.problem).font(.footnote).foregroundStyle(.secondary)
@@ -480,13 +480,16 @@ struct V3CoachPage: View {
                 V3Hint(key: "suivi", title: "Tout est rangé ici", text: "Chaque analyse, chaque bilan et chaque conseil, avec ce que tu en as fait. L'icône en haut à droite règle son ton et ce qu'il sait de toi.")
                 if let g = d.graph { graph(g) }
                 if !d.adv.isEmpty {
-                    V3Header("Ses conseils")
+                    V3Section("Ses conseils")
+                    HStack(spacing: 10) {
+                        score(d.adv.filter { $0.st == "ok" }.count, "suivis", "checkmark.circle.fill", V3C.green)
+                        score(d.adv.filter { $0.st != "ok" && $0.st != "no" }.count, "en cours", "clock.fill", CoachC.watch)
+                        score(d.adv.filter { $0.st == "no" }.count, "à reprendre", "arrow.counterclockwise.circle.fill", V3C.ink.opacity(0.6))
+                    }
                     V3Group { ForEach(Array(d.adv.enumerated()), id: \.offset) { i, a in if i > 0 { V3Divider(inset: 18) }; advice(a) } }
                 }
-                if d.hist.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) { CoachMark(size: 44); Text("Ton suivi commence ici").font(.title3.weight(.bold)); Text("Après ta première séance, tu trouveras ici son analyse, puis un bilan chaque semaine.").foregroundStyle(.secondary) }
-                        .fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
-                } else {
+                if !d.hist.isEmpty {
+                    V3Section("Tout son suivi")
                     V3Segment(options: ["Tout", "Séances", "Bilans", "Cardio"], selected: $seg)
                     if list.isEmpty { Text("Rien dans cette catégorie pour l'instant.").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 4) }
                     ForEach(months, id: \.0) { m in
@@ -494,7 +497,7 @@ struct V3CoachPage: View {
                         V3Group { ForEach(Array(m.1.enumerated()), id: \.element.id) { i, e in if i > 0 { V3Divider(inset: 72) }; entry(e) } }
                     }
                 }
-            } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+            }
         }
         .toolbar { if pro.unlocked { ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: V3Route.coachMe) { Image(systemName: "slider.horizontal.3") }.accessibilityLabel("Régler mon coach") } } }
         .task(id: "\(nut.rev)-\(pro.unlocked)") { if pro.unlocked, let v = await nut.get(CoachFollow.self, "coachfollow") { d = v }; if pro.unlocked { await ai.load() } }
@@ -502,13 +505,53 @@ struct V3CoachPage: View {
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
         .sheet(isPresented: $buy) { V3Paywall() }
     }
+    /// Sa dernière parole en grand, puis de quoi lui répondre.
+    func says(_ d: CoachFollow) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let e = d.hist.first {
+                HStack(spacing: 10) {
+                    CoachMark(size: 40)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(e.k == "week" ? "Sur ta semaine" : e.k == "gym" ? "Sur ta dernière séance" : "Sur ta dernière sortie").font(.headline)
+                        Text(CoachC.day(e.at, "EEEE d MMMM")).font(.subheadline).foregroundStyle(V3C.ink.opacity(0.75))
+                    }
+                }.accessibilityElement(children: .combine)
+                Text(e.t).font(.largeTitle.weight(.heavy)).tracking(-0.6).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(e.s).font(.body).foregroundStyle(V3C.ink.opacity(0.78))
+                HStack(spacing: 10) {
+                    open(e) { Text(e.k == "week" ? "Lire le bilan" : "Lire l'analyse") }.buttonStyle(V3SceneButton())
+                    if ai.open { V3RoundButton(symbol: "bubble.left.and.text.bubble.right", size: 56, tint: V3C.ink) { Haptic.select(); chat = true }.accessibilityLabel("Parler à ton coach") }
+                }.padding(.top, 8)
+            } else {
+                CoachMark(size: 48)
+                Text("Ton suivi commence ici").font(.largeTitle.weight(.heavy)).tracking(-0.6).accessibilityAddTraits(.isHeader)
+                Text("Après ta première séance, tu trouveras ici son analyse, puis un bilan chaque semaine.").foregroundStyle(V3C.ink.opacity(0.78))
+                if ai.open { Button { chat = true } label: { Label("Parler à ton coach", systemImage: "bubble.left.and.text.bubble.right") }.buttonStyle(V3SceneButton()).padding(.top, 8) }
+            }
+        }.fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+    }
+    func score(_ n: Int, _ l: String, _ icon: String, _ c: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(c).frame(height: 26)
+            Text("\(n)").v3Rounded(24, .bold)
+            Text(l).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(22).accessibilityElement(children: .combine)
+    }
     var locked: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             CoachMark(size: 48)
-            HStack(spacing: 8) { Text("Un coach qui suit chaque séance").font(.title2.weight(.bold)); V3ProStar(size: 18) }
-            Text("Il prépare tes charges, t'aide entre les séries, analyse ta séance et fait le bilan de ta semaine.").foregroundStyle(.secondary)
-            Button("Découvrir Premium") { buy = true }.buttonStyle(V3PrimaryStyle(height: 52)).padding(.top, 6)
-        }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+            Text("Un coach qui suit chaque séance").font(.largeTitle.weight(.heavy)).tracking(-0.6).accessibilityAddTraits(.isHeader)
+            Button { buy = true } label: { Label("Découvrir Premium", systemImage: "star.fill") }.buttonStyle(V3SceneButton()).padding(.top, 8)
+        }.fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+    }
+    /// Ce qu'il fait, en quatre moments.
+    var offer: some View {
+        V3Group {
+            V3Row(leading: V3Badge("🎯"), title: "Avant", subtitle: "Il prépare tes charges", chevron: false); V3Divider(inset: 62)
+            V3Row(leading: V3Badge("⏱️"), title: "Pendant", subtitle: "Il t'aide entre les séries", chevron: false); V3Divider(inset: 62)
+            V3Row(leading: V3Badge("📋"), title: "Après", subtitle: "Il analyse ta séance", chevron: false); V3Divider(inset: 62)
+            V3Row(leading: V3Badge("📅"), title: "Le dimanche", subtitle: "Il fait le bilan de ta semaine", chevron: false)
+        }
     }
     func graph(_ g: CoachFollow.Graph) -> some View {
         let lo = g.pts.map(\.v).min() ?? 0, hi = g.pts.map(\.v).max() ?? 1, pad = Swift.max(1, (hi - lo) * 0.25)
@@ -532,11 +575,10 @@ struct V3CoachPage: View {
             Text(a.st == "ok" ? "Suivi" : a.st == "no" ? "À reprendre" : "En cours").font(.footnote.weight(.bold)).foregroundStyle(a.st == "ok" ? V3C.green : a.st == "no" ? .secondary : CoachC.watch).fixedSize()
         }.padding(.horizontal, 18).padding(.vertical, 12)
     }
-    func entry(_ e: CoachFollow.Entry) -> some View {
-        Group {
-            if e.k == "week", let t = Double(e.id.dropFirst()) { NavigationLink(value: V3Route.coachWeek(t)) { line(e) } }
-            else { Button { detail = IDBox(id: e.id) } label: { line(e) } }
-        }.buttonStyle(V3PressStyle())
+    func entry(_ e: CoachFollow.Entry) -> some View { open(e) { line(e) }.buttonStyle(V3PressStyle()) }
+    @ViewBuilder func open<L: View>(_ e: CoachFollow.Entry, @ViewBuilder _ label: () -> L) -> some View {
+        if e.k == "week", let t = Double(e.id.dropFirst()) { NavigationLink(value: V3Route.coachWeek(t)) { label() } }
+        else { Button { detail = IDBox(id: e.id) } label: { label() } }
     }
     func line(_ e: CoachFollow.Entry) -> some View {
         HStack(spacing: 14) {
@@ -560,18 +602,22 @@ struct V3CoachWeekPage: View {
     @State private var done = false
     @State private var error = ""
     var body: some View {
-        V3Page(title: "Bilan") {
+        V3DetailStage(title: "Bilan") {
             if let d {
-                VStack(alignment: .leading, spacing: 12) {
-                    CoachWho(sub: "\(CoachC.day(d.at)) au \(CoachC.day(d.to, "d MMMM"))\(d.over ? "" : ", en cours")")
-                    Text(d.title).font(.system(size: 27, weight: .bold)).tracking(-0.3).fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 10) {
-                    tile("\(d.sessions)", "/ \(d.goal)", d.sessions > 1 ? "séances" : "séance")
-                    if d.run > 0 { tile(Fmt.num(d.run), "km", "de course") }
-                    if d.bike > 0 { tile(Fmt.num(d.bike), "km", "de vélo") }
-                    if d.prot > 0 { tile("\(d.prot)", "g", "protéines par jour") }
-                }
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 10) {
+                        CoachMark(size: 40)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Ta semaine").font(.headline)
+                            Text("\(CoachC.day(d.at)) au \(CoachC.day(d.to, "d MMMM"))\(d.over ? "" : ", en cours")").font(.subheadline).foregroundStyle(V3C.ink.opacity(0.75))
+                        }
+                    }.accessibilityElement(children: .combine)
+                    Text(d.title).font(.largeTitle.weight(.heavy)).tracking(-0.6).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    V3Figures(main: ("\(d.sessions)/\(d.goal)", d.goal > 1 ? "séances" : "séance"), others: figures(d), size: 52)
+                }.padding(.top, 8)
+            } else if error.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+        } panel: {
+            if let d {
                 if !d.mus.isEmpty { muscles(d) }
                 if !d.text.isEmpty { Text(d.text).font(.callout).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
                 if writing { HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Ton coach écrit son bilan…").font(.footnote).foregroundStyle(.secondary) } }
@@ -579,7 +625,7 @@ struct V3CoachWeekPage: View {
                 else if !d.props.isEmpty { props(d) }
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
                 if d.ia == true { Text("Les chiffres sont calculés par l'app. Le texte est écrit par une IA et ne remplace pas un médecin.").font(.caption).foregroundStyle(.secondary) }
-            } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+            } else if !error.isEmpty { Text(error).font(.subheadline).foregroundStyle(.secondary) }
         }
         .task { if let v = await nut.get(CoachWeek.self, "coachweek", ["t": t + 3_600_000]) { d = v; on = Set(v.props.indices.filter { v.props[$0].on }); await write(v) } else { error = "Le bilan n'a pas pu être calculé. Reviens sur cette page dans un instant." } }
     }
@@ -590,15 +636,16 @@ struct V3CoachWeekPage: View {
         if let n = await nut.get(CoachWeek.self, "coachweek", ["t": t + 3_600_000]) { withAnimation { d = n } }
         withAnimation { writing = false }
     }
-    func tile(_ v: String, _ u: String, _ l: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) { Text(v).v3Rounded(24, .bold); Text(u).font(.footnote).foregroundStyle(.secondary) }.lineLimit(1).minimumScaleFactor(0.6)
-            Text(l).font(.footnote).foregroundStyle(.secondary).lineLimit(2, reservesSpace: d?.prot ?? 0 > 0)
-        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).v3Card(20)
+    func figures(_ d: CoachWeek) -> [V3Figures.Item] {
+        var l: [V3Figures.Item] = []
+        if d.run > 0 { l.append((Fmt.num(d.run) + " km", "de course")) }
+        if d.bike > 0 { l.append((Fmt.num(d.bike) + " km", "de vélo")) }
+        if d.prot > 0 { l.append(("\(d.prot) g", "protéines/jour")) }
+        return l
     }
     func muscles(_ d: CoachWeek) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Séries par muscle").font(.headline)
+            Text("Séries par muscle").font(.title3.weight(.bold))
             ForEach(d.mus, id: \.self) { m in
                 HStack(spacing: 12) {
                     Text(m.n).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8).frame(width: 92, alignment: .leading)
@@ -615,7 +662,7 @@ struct V3CoachWeekPage: View {
     }
     func props(_ d: CoachWeek) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            V3Header("Je te propose")
+            V3Section("Je te propose").padding(.bottom, 10)
             V3Group {
                 ForEach(Array(d.props.enumerated()), id: \.offset) { i, p in
                     if i > 0 { V3Divider(inset: 18) }
