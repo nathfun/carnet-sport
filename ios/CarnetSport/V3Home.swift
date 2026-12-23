@@ -90,8 +90,8 @@ struct V3Home: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(hello).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink.opacity(0.82))
-                Spacer()
+                Text(hello).font(.title.weight(.bold)).tracking(-0.4).foregroundStyle(V3C.ink).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 12)
                 avatar
             }.padding(.horizontal, 20)
             stage.padding(.top, 10)
