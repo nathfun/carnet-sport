@@ -304,6 +304,9 @@ struct V3Home: View {
                         }.buttonStyle(V3PressStyle()).accessibilityLabel("Mon profil").tourAnchor("avatar")))
                 V3RecapBanner(d: d)
                 Group { if let b = ready { CoachBriefCard(b: b, plates: d.home.planned?.count ?? 0, why: { brief = b }) } else { today } }.v3StageCard().tourAnchor("today")
+                if d.home.planned != nil && d.home.done?.isEmpty != false {
+                    V3Hint(key: "barre", title: "Ta séance, c'est cette barre", text: "Une plaque de chaque côté pour chaque exercice. Elles sont vides au départ et se remplissent à chaque série validée.")
+                }
                 if pro.unlocked, let c = coach { CoachHomeRows(c: c, push: push, detail: { detail = IDBox(id: $0) }) }
                 V3ForYouSection(push: push, goTab: goTab, stamp: stamp)
                 week.tourAnchor("week")
