@@ -130,7 +130,7 @@ struct V3Offline: View {
             V3Background()
             VStack(spacing: 18) {
                 Image(systemName: "wifi.slash").font(.system(size: 46, weight: .semibold)).foregroundStyle(V3C.accent)
-                Text("Pas de réseau").font(.system(size: 28, weight: .heavy))
+                Text("Pas de réseau").font(.title.weight(.heavy))
                 Text("Au tout premier lancement, l'app a besoin d'internet une fois pour se copier sur ton iPhone. Ensuite, elle marche partout, même sans réseau.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Button { Haptic.hit(.light); NativeBridge.shared.retry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }

@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-/// Onglet Progrès : Journal et Performances au même endroit (on bascule sans changer de page).
+/// Onglet Progrès : la tendance en grand sur la scène, puis le journal et les performances dans le panneau.
 struct V3ProgressTab: View {
     let d: V3
     let open: (String) -> Void
@@ -10,87 +10,143 @@ struct V3ProgressTab: View {
     @Binding var cat: Int
     @ObservedObject var ui = PhoneUI.shared
     @State private var detailID: IDBox?
+    /// Le graphique choisi sur la scène.
+    @State private var metric = 0
 
-    func detail(_ id: String) { detailID = IDBox(id: id) }
-    func goPerf(_ c: Int) { withAnimation(V3Motion.pass) { cat = c; seg = 1 }; Haptic.select() }
+    func detail(_ id: String) { Haptic.select(); detailID = IDBox(id: id) }
+    func goPerf(_ c: Int) { withAnimation(V3Motion.pass) { cat = c; metric = 0; seg = 1 }; Haptic.select() }
+
+    /// Les sports pratiqués, dans l'ordre de l'app.
+    private var sports: [Int] { [0] + (d.hasRun ? [1] : []) + (d.hasBike ? [2] : []) }
+    private var sport: Int { sports.contains(cat) ? cat : 0 }
+    private var view: V3.PView? { sport == 1 ? d.pv.run : sport == 2 ? d.pv.bike : d.pv.gym }
+    private var color: Color { sport == 1 ? .blue : sport == 2 ? V3C.green : V3C.accentSoft }
+    /// Tous les graphiques du sport. En muscu, la charge de chaque semaine passe en premier.
+    private var charts: [V3.PVChart] {
+        let mine = (view?.charts ?? []).filter { $0.v.contains { $0 > 0 } }
+        guard sport == 0, d.progress.weekly.contains(where: { $0 > 0 }) else { return mine }
+        let n = d.progress.weekly.count
+        let names = (0..<n).map { i in i == n - 1 ? "cette semaine" : i == n - 2 ? "la semaine dernière" : "il y a \(n - 1 - i) semaines" }
+        return [V3.PVChart(t: "Charge soulevée par semaine", v: d.progress.weekly.map(Double.init), x: names, f: "t", n: "")] + mine
+    }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                V3Title(title: "Progrès")
-                V3Segment(options: ["Journal", "Performances"], selected: $seg)
-                if seg == 0 { journal.transition(.opacity.combined(with: .move(edge: .leading))) }
-                else { performances.transition(.opacity.combined(with: .move(edge: .trailing))) }
-            }
-            .padding(.horizontal, 16).padding(.bottom, 140)
-            .animation(V3Motion.pass, value: seg)
-            .animation(V3Motion.pass, value: cat)
+        V3StagePage(title: "Progrès") { hero } panel: {
+            V3Segment(options: ["Journal", "Performances"], selected: $seg)
+            if seg == 0 { journal.transition(.opacity) } else { performances.transition(.opacity) }
+        } trailing: {
+            V3RoundButton(symbol: "clock.arrow.circlepath", tint: V3C.ink) { Haptic.select(); push(.history) }.accessibilityLabel("Tout l'historique")
         }
-        .scrollIndicators(.hidden)
-        .background(V3Background())
         .sheet(item: $detailID) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
+    }
+
+    // MARK: La scène
+
+    private var hero: some View {
+        let list = charts, at = min(metric, max(list.count - 1, 0))
+        return VStack(alignment: .leading, spacing: 14) {
+            if sports.count > 1 {
+                V3Segment(options: sports.map { ["Muscu", "Course", "Vélo"][$0] }, selected: Binding(get: { sports.firstIndex(of: sport) ?? 0 }, set: { cat = sports[$0]; metric = 0 }))
+            }
+            if list.isEmpty { nothing } else {
+                Menu {
+                    Picker("Graphique", selection: Binding(get: { at }, set: { v in Haptic.select(); withAnimation(V3Motion.pass) { metric = v } })) {
+                        ForEach(list.indices, id: \.self) { i in Text(list[i].t).tag(i) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(list[at].t).font(.headline)
+                        if list.count > 1 { Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)) }
+                    }.foregroundStyle(V3C.light ? V3C.ink.opacity(0.7) : V3C.accentSoft).frame(minHeight: 32).contentShape(Rectangle())
+                }.disabled(list.count < 2).padding(.bottom, -14).accessibilityHint("Choisir un autre graphique")
+                V3PerfChart(c: list[at], color: V3C.ink, big: true).id("\(sport)-\(at)").transition(.opacity)
+            }
+        }.padding(.horizontal, 20).padding(.top, 8)
+    }
+    /// Rien à montrer encore : on dit ce qui va arriver, et comment.
+    private var nothing: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: Fmt.symbol(sport == 1 ? "run" : sport == 2 ? "bike" : "gym")).font(.system(size: 64, weight: .light)).accessibilityHidden(true)
+            Text(sport == 0 ? "Ta progression se dessine ici dès ta première séance." : "Tes sorties arrivent toutes seules depuis Apple Santé : Apple Watch, Garmin, Polar, Coros…")
+                .font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            if sport != 0 && HealthImport.shared.importCardio {
+                Button { Task { await HealthImport.shared.sync(request: true) } } label: { Label("Importer depuis Apple Santé", systemImage: "heart.fill") }.buttonStyle(V3SceneButton())
+            }
+        }.padding(.vertical, 20)
     }
 
     // MARK: Journal
 
     @ViewBuilder var journal: some View {
-        // D'abord la tendance, puis le détail.
-        V3VolumeChart(weeks: d.progress.weekly) { goPerf(0) }
-        V3RecapsRow(d: d)
-        V3GoalsSection(d: d)
-        if let w = d.pv.week {
-            V3Header("Cette semaine")
-            HStack(spacing: 10) {
-                tap(0) { V3Tile(emoji: "🏋️", value: "\(w.gym)", unit: " / \(w.goal)", label: "séances") }
-                tap(1) { V3Tile(emoji: "🏃", value: Fmt.num(w.run), unit: " km", label: "course") }
-                tap(2) { V3Tile(emoji: "🚴", value: Fmt.num(w.bike, 0), unit: " km", label: "vélo") }
-            }
-            HStack(spacing: 10) {
-                tap(0) { V3Tile(emoji: "💪", value: Fmt.tons(Int(w.vol)), label: "soulevés cette semaine") }
-                V3Tile(emoji: "⏱️", value: Fmt.minutes(w.minutes), label: "de sport")
-            }
-        }
-        if let c = d.badges.ch {
-            Button { push(.succes) } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text("Défi de \(c.month) · encore \(c.left) j").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
-                    Text("🎯 \(c.n)").font(.title3.weight(.bold)).foregroundStyle(V3C.ink)
-                    ProgressView(value: min(c.v, c.g), total: max(c.g, 1)).tint(V3C.accent)
-                    Text("\(Fmt.num(min(c.v, c.g)))\(c.u) sur \(Fmt.num(c.g))\(c.u)\(c.done ? " · réussi !" : "")").v3Rounded(13, .medium).foregroundStyle(.secondary)
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                .background(LinearGradient(colors: [V3C.accent.opacity(0.25), V3C.card], startPoint: .topLeading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            }.buttonStyle(V3PressStyle())
-        }
-        if let m = d.pv.month { monthCard(m) }
+        if let w = d.pv.week { week(w).v3Arrive() }
+        V3GoalsSection(d: d).v3Arrive()
+        if let c = d.badges.ch { challenge(c).v3Arrive() }
+        if let m = d.pv.month { monthCard(m).v3Arrive() }
+        V3RecapsRow(d: d).v3Arrive()
         if let f = d.pv.gym?.frise, !f.isEmpty {
-            V3Header("Derniers records")
+            V3Section("Derniers records", more: "Tout voir") { goPerf(0) }
             V3Group {
                 ForEach(Array(f.prefix(4).enumerated()), id: \.offset) { i, r in
                     if i > 0 { V3Divider(inset: 62) }
-                    Button { goPerf(0) } label: { V3Row(leading: Text("🏆").font(.system(size: 22)).frame(width: 34), title: r.t, subtitle: r.d) }.buttonStyle(V3PressStyle())
+                    V3Row(leading: V3Badge("🏆"), title: r.t, subtitle: r.d, chevron: false)
                 }
-            }
+            }.v3Arrive()
         }
         if !d.progress.recent.isEmpty {
-            V3Header("Dernières séances")
+            V3Section("Dernières séances", more: "Historique") { push(.history) }
             V3Group {
                 ForEach(Array(d.progress.recent.enumerated()), id: \.element.id) { i, e in
                     if i > 0 { V3Divider(inset: 62) }
-                    Button { detail(e.id) } label: {
-                        V3Row(leading: Text(Fmt.emoji(e.kind)).font(.system(size: 24)).frame(width: 34), title: e.name, subtitle: dateText(e.at) + " · " + e.sub)
-                    }.buttonStyle(V3PressStyle())
+                    Button { detail(e.id) } label: { V3Row(leading: V3Badge(Fmt.emoji(e.kind)), title: e.name, subtitle: dateText(e.at) + " · " + e.sub) }
+                        .buttonStyle(V3PressStyle())
                 }
-                V3Divider(inset: 62)
-                Button { push(.history) } label: { V3Row(leading: Image(systemName: "list.bullet").foregroundStyle(V3C.accentSoft).frame(width: 34), title: "Tout l'historique") }.buttonStyle(V3PressStyle())
-            }
+            }.v3Arrive()
         }
         V3Group {
-            Button { push(.succes) } label: { V3Row(leading: Text("🏅").font(.system(size: 22)).frame(width: 34), title: "Succès", subtitle: "Ceux gagnés et ceux à débloquer") }.buttonStyle(V3PressStyle())
+            Button { push(.succes) } label: { V3Row(leading: V3Badge("🏅"), title: "Succès", subtitle: "Ceux gagnés et ceux à débloquer") }.buttonStyle(V3PressStyle())
+        }.v3Arrive()
+    }
+
+    private func week(_ w: V3.WeekR) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            V3Section("Cette semaine")
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    tap(0) { V3Tile(emoji: "🏋️", value: "\(w.gym)", unit: " / \(w.goal)", label: "séances") }
+                    tap(0) { V3Tile(emoji: "💪", value: Fmt.tons(Int(w.vol)), label: "soulevés") }
+                    V3Tile(emoji: "⏱️", value: Fmt.minutes(w.minutes), label: "de sport")
+                }
+                if d.hasRun || d.hasBike {
+                    HStack(spacing: 10) {
+                        if d.hasRun { tap(1) { V3Tile(emoji: "🏃", value: Fmt.num(w.run), unit: " km", label: "course") } }
+                        if d.hasBike { tap(2) { V3Tile(emoji: "🚴", value: Fmt.num(w.bike, 0), unit: " km", label: "vélo") } }
+                    }
+                }
+            }
         }
     }
 
+    private func challenge(_ c: V3.Challenge) -> some View {
+        Button { Haptic.select(); push(.succes) } label: {
+            HStack(spacing: 16) {
+                // Un anneau : on voit d'un coup d'œil ce qu'il reste.
+                Gauge(value: min(c.v, c.g), in: 0...max(c.g, 1)) { EmptyView() } currentValueLabel: { V3Glyph("🎯", size: 18, tint: c.done ? V3C.green : V3C.accentSoft) }
+                    .gaugeStyle(.accessoryCircularCapacity).tint(c.done ? V3C.green : V3C.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Défi de \(c.month), encore \(c.left) jour\(c.left > 1 ? "s" : "")").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                    Text(c.n).font(.headline).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
+                    Text(c.done ? "Réussi" : "\(Fmt.num(min(c.v, c.g)))\(c.u) sur \(Fmt.num(c.g))\(c.u)").font(.subheadline).monospacedDigit().foregroundStyle(c.done ? V3C.green : .secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(LinearGradient(colors: [V3C.accent.opacity(0.22), .clear], startPoint: .topLeading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .v3Card()
+        }.buttonStyle(V3PressStyle())
+    }
+
     func tap<V: View>(_ c: Int, @ViewBuilder _ v: () -> V) -> some View {
-        Button { goPerf(c) } label: { v() }.buttonStyle(V3PressStyle())
+        Button { goPerf(c) } label: { v() }.buttonStyle(V3PressStyle()).foregroundStyle(V3C.ink)
     }
     func dateText(_ ms: Double) -> String {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEE d MMM"
@@ -99,190 +155,141 @@ struct V3ProgressTab: View {
 
     func monthCard(_ m: V3.MonthR) -> some View {
         let delta = m.volPrev > 0 ? Int(((m.vol - m.volPrev) / m.volPrev * 100).rounded()) : 0
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Bilan de \(m.name)".uppercased()).font(.caption.weight(.bold)).tracking(1).foregroundStyle(V3C.accentSoft)
+        return VStack(alignment: .leading, spacing: 14) {
             Button { goPerf(0) } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(m.gym) séance\(m.gym > 1 ? "s" : "") · \(Fmt.tons(Int(m.vol)))").v3Rounded(24, .bold).foregroundStyle(V3C.ink)
-                    HStack(spacing: 6) {
-                        if m.volPrev > 0 { Text("\(delta >= 0 ? "+" : "−") \(abs(delta)) % de volume").foregroundStyle(delta >= 0 ? V3C.green : .orange) }
-                        Text("vs même période du mois dernier").foregroundStyle(.secondary)
-                    }.font(.footnote)
-                }
+                    Text("Bilan de \(m.name)").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                    Text("\(m.gym) séance\(m.gym > 1 ? "s" : ""), \(Fmt.tons(Int(m.vol)))").font(.title.weight(.bold)).monospacedDigit().foregroundStyle(V3C.ink)
+                    if m.volPrev > 0 {
+                        // La flèche dit le sens sans compter sur la couleur seule.
+                        Text(symbol: delta >= 0 ? "arrow.up.right" : "arrow.down.right", "\(abs(delta)) % par rapport au mois dernier, à la même date").font(.subheadline)
+                            .foregroundStyle(delta >= 0 ? V3C.green : .orange).fixedSize(horizontal: false, vertical: true)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(V3PressStyle())
             Chart(Array(m.weeks.enumerated()), id: \.offset) { i, v in
-                BarMark(x: .value("j", "J\(7 * i + 1)"), y: .value("kg", v), width: .ratio(0.6)).foregroundStyle(V3C.accent.gradient).cornerRadius(5)
-            }.chartYAxis(.hidden).frame(height: 80)
+                BarMark(x: .value("Semaine", "Sem. \(i + 1)"), y: .value("Kilos", v), width: .ratio(0.6)).foregroundStyle(V3C.accent.gradient).cornerRadius(6)
+                    .accessibilityLabel("Semaine \(i + 1)").accessibilityValue(Fmt.tons(Int(v)))
+            }
+            .chartYAxis(.hidden).chartXAxis { AxisMarks { _ in AxisValueLabel().font(.caption2) } }.frame(height: 110)
             HStack(spacing: 8) {
-                mini("🏆", "\(m.prs)", "records") { goPerf(0) }
-                mini("🏃", Fmt.num(m.run) + " km", "course") { goPerf(1) }
-                mini("🚴", Fmt.num(m.bike, 0) + " km", "vélo") { goPerf(2) }
+                mini("🏆", "\(m.prs)", m.prs > 1 ? "records" : "record") { goPerf(0) }
+                if d.hasRun { mini("🏃", Fmt.num(m.run) + " km", "course") { goPerf(1) } }
+                if d.hasBike { mini("🚴", Fmt.num(m.bike, 0) + " km", "vélo") { goPerf(2) } }
                 mini("⏱️", Fmt.minutes(m.minutes), "de sport") { goPerf(0) }
             }
             if m.w0 > 0 && m.w1 > 0 && m.w0 != m.w1 {
-                Text("⚖️ Poids ce mois : \(Fmt.num(m.w0)) → \(Fmt.num(m.w1)) kg").font(.footnote).foregroundStyle(.secondary)
+                Text(symbol: "scalemass", "Poids ce mois : de \(Fmt.num(m.w0)) à \(Fmt.num(m.w1)) kg").font(.footnote).foregroundStyle(.secondary)
             }
-        }.padding(16).v3Card()
+        }.padding(18).v3Card()
     }
     func mini(_ e: String, _ v: String, _ l: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 2) {
-                Text(e).font(.system(size: 16))
-                Text(v).v3Rounded(14, .bold).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(V3C.ink)
-                Text(l).font(.caption2).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity).padding(.vertical, 8).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            VStack(spacing: 3) {
+                V3Glyph(e, size: 16).frame(height: 20)
+                Text(v).v3Rounded(15, .bold).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(V3C.ink)
+                Text(l).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }.frame(maxWidth: .infinity).padding(.vertical, 10).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }.buttonStyle(V3PressStyle())
     }
 
     // MARK: Performances
 
     @ViewBuilder var performances: some View {
-        let sports: [(String, String, Color, V3.PView?)] = [("🏋️", "Muscu", V3C.accent, d.pv.gym), ("🏃", "Course", .blue, d.pv.run), ("🚴", "Vélo", V3C.green, d.pv.bike)]
-        let shown = sports.indices.filter { $0 == 0 || ($0 == 1 && d.hasRun) || ($0 == 2 && d.hasBike) }
-        if shown.count > 1 { HStack(spacing: 8) {
-            ForEach(shown, id: \.self) { i in
-                Button { withAnimation(V3Motion.pass) { cat = i }; Haptic.select() } label: {
-                    VStack(spacing: 2) {
-                        Text(sports[i].0).font(.system(size: 22))
-                        Text(sports[i].1).font(.subheadline.weight(.semibold))
-                    }.frame(maxWidth: .infinity).frame(height: 66).foregroundStyle(V3C.ink)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(i == cat ? sports[i].2.opacity(0.3) : V3C.card))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(i == cat ? sports[i].2 : V3C.ink.opacity(0.08), lineWidth: i == cat ? 1.5 : 0.5))
-                }.buttonStyle(V3PressStyle())
-            }
-        } }
-        if let v = sports[shown.contains(cat) ? cat : 0].3 {
-            if v.empty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(cat == 0 ? "Tes chiffres de muscu apparaîtront après ta première séance en mode salle." : "Tes sorties apparaîtront ici. Elles arrivent toutes seules depuis Apple Santé : Apple Watch, Garmin, Polar, Coros…")
-                        .foregroundStyle(.secondary)
-                    if cat != 0 && HealthImport.shared.importCardio {
-                        Button { Task { await HealthImport.shared.sync(request: true) } } label: { Label("Importer depuis Apple Santé", systemImage: "heart.fill") }
-                            .buttonStyle(V3PrimaryStyle(height: 46))
-                    }
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
-            } else {
-                pview(v, color: sports[shown.contains(cat) ? cat : 0].2)
-            }
+        if let v = view, !v.empty { pview(v) }
+        else {
+            ContentUnavailableView("Rien à montrer pour l'instant", systemImage: Fmt.symbol(sport == 1 ? "run" : sport == 2 ? "bike" : "gym"),
+                                   description: Text(sport == 0 ? "Tes chiffres apparaîtront après ta première séance." : "Tes sorties apparaîtront ici dès qu'elles seront dans Apple Santé."))
+                .padding(.vertical, 20).v3Card()
         }
     }
 
-    @ViewBuilder func pview(_ v: V3.PView, color: Color) -> some View {
+    @ViewBuilder func pview(_ v: V3.PView) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
             ForEach(Array(v.tiles.enumerated()), id: \.offset) { _, t in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(t.l).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Text(t.v).v3Rounded(24, .bold).lineLimit(1).minimumScaleFactor(0.6)
-                    Text(t.s).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
+                    Text(t.l).font(.subheadline.weight(.semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(t.v).v3Rounded(26, .bold).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(t.s).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).v3Card(22).accessibilityElement(children: .combine)
             }
         }
-        ForEach(Array(v.charts.enumerated()), id: \.offset) { _, c in chart(c, color: color) }
+        // Le graphique de la scène n'est pas répété ici.
+        ForEach(Array(v.charts.enumerated()), id: \.offset) { _, c in
+            if charts.indices.contains(metric), charts[metric].t != c.t { V3PerfChart(c: c, color: color).v3Arrive() }
+        }
         if let ex = v.exos, !ex.isEmpty {
-            NavigationLink(value: V3Route.exercises) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("🏋️ Par exercice").font(.headline)
-                        Spacer()
-                        Text("\(ex.count) exercices").font(.footnote).foregroundStyle(.secondary)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                    ForEach(ex.prefix(3)) { e in
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(e.n).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(e.rec.isEmpty ? "\(e.count) séance\(e.count > 1 ? "s" : "")" : "record \(e.rec)").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if e.spark.count > 1 { V3Spark(values: e.spark).frame(width: 60, height: 22) }
-                        }
-                    }
-                    Text("Courbe, record, 1RM estimé et toutes tes séances pour chaque exercice.").font(.caption2).foregroundStyle(.secondary)
-                }.padding(16).v3Card().foregroundStyle(V3C.ink)
-            }.buttonStyle(V3PressStyle())
+            V3Section("Par exercice", more: "Les \(ex.count)") { push(.exercises) }
+            V3Group {
+                ForEach(Array(ex.prefix(4).enumerated()), id: \.element.id) { i, e in
+                    if i > 0 { V3Divider(inset: 70) }
+                    Button { Haptic.select(); push(.exercise(e.id)) } label: { exo(e) }.buttonStyle(V3PressStyle())
+                }
+            }.v3Arrive()
         }
         if !v.rows.isEmpty {
-            V3Header("Mes 1RM estimés")
+            V3Section("Mes 1RM estimés")
             V3Group {
                 ForEach(Array(v.rows.enumerated()), id: \.offset) { i, r in
                     if i > 0 { V3Divider() }
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) { Text(r.t).font(.system(size: 16, weight: .semibold)).lineLimit(1); Text(r.s).font(.footnote).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 2) { Text(r.t).font(.body.weight(.semibold)).lineLimit(1); Text(r.s).font(.footnote).foregroundStyle(.secondary) }
                         Spacer()
-                        VStack(alignment: .trailing, spacing: 2) { Text(r.v).v3Rounded(17); Text(r.v2).font(.caption2).foregroundStyle(.secondary) }
-                    }.padding(.horizontal, 16).frame(minHeight: 58)
+                        VStack(alignment: .trailing, spacing: 2) { Text(r.v).v3Rounded(17); Text(r.v2).font(.caption).foregroundStyle(.secondary) }
+                    }.padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 58)
                 }
-            }
+            }.v3Arrive()
         }
         if !v.recs.isEmpty {
-            V3Header("Mes records")
+            V3Section("Mes records")
             V3Group {
                 ForEach(Array(v.recs.enumerated()), id: \.offset) { i, r in
                     if i > 0 { V3Divider(inset: 62) }
                     HStack(spacing: 12) {
-                        Text(r.e).font(.system(size: 22)).frame(width: 34)
-                        VStack(alignment: .leading, spacing: 2) { Text(r.l).font(.footnote).foregroundStyle(.secondary); Text(r.v).v3Rounded(19, .bold) }
+                        V3Badge(r.e)
+                        VStack(alignment: .leading, spacing: 2) { Text(r.l).font(.footnote).foregroundStyle(.secondary); Text(r.v).v3Rounded(20, .bold) }
                         Spacer()
                         Text(r.s).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-                    }.padding(.horizontal, 16).frame(minHeight: 60)
+                    }.padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 62).accessibilityElement(children: .combine)
                 }
-            }
+            }.v3Arrive()
         }
         if let f = v.frise, !f.isEmpty {
-            V3Header("Mes PR de l'année")
+            V3Section("Mes records de l'année")
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(f.enumerated()), id: \.offset) { i, r in
                     HStack(alignment: .top, spacing: 12) {
                         VStack(spacing: 0) {
-                            Circle().fill(color).frame(width: 10, height: 10).padding(.top, 4)
+                            Circle().fill(color).frame(width: 10, height: 10).padding(.top, 5)
                             if i < f.count - 1 { Rectangle().fill(color.opacity(0.3)).frame(width: 2).frame(maxHeight: .infinity) }
-                        }.frame(width: 10)
-                        VStack(alignment: .leading, spacing: 2) { Text(r.d).font(.caption).foregroundStyle(.secondary); Text(r.t).font(.subheadline.weight(.semibold)) }.padding(.bottom, 14)
+                        }.frame(width: 10).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) { Text(r.d).font(.footnote).foregroundStyle(.secondary); Text(r.t).font(.subheadline.weight(.semibold)) }.padding(.bottom, 14)
                         Spacer()
                     }
                 }
-            }.padding(16).v3Card()
+            }.padding(18).v3Card().v3Arrive()
         }
         if !v.last.isEmpty {
-            V3Header(cat == 0 ? "Dernières séances" : "Dernières sorties")
+            V3Section(sport == 0 ? "Dernières séances" : "Dernières sorties", more: "Historique") { push(.history) }
             V3Group {
                 ForEach(Array(v.last.enumerated()), id: \.offset) { i, l in
                     if i > 0 { V3Divider(inset: 62) }
-                    Button { detail(l.id) } label: { V3Row(leading: Text(l.e).font(.system(size: 24)).frame(width: 34), title: l.t, subtitle: l.s) }.buttonStyle(V3PressStyle())
+                    Button { detail(l.id) } label: { V3Row(leading: V3Badge(l.e), title: l.t, subtitle: l.s) }.buttonStyle(V3PressStyle())
                 }
-            }
+            }.v3Arrive()
         }
     }
-
-    func fmt(_ v: Double, _ f: String) -> String {
-        switch f {
-        case "pace": return v > 0 ? "\(Int(v) / 60):\(String(format: "%02d", Int(v) % 60))" : ""
-        case "km1": return Fmt.num(v, v < 10 ? 1 : 0)
-        case "kmh": return Fmt.num(v, 1)
-        case "t": return v >= 1000 ? Fmt.num(v / 1000) + " t" : Fmt.num(v, 0)
-        default: return Fmt.num(v, 0)
-        }
-    }
-    func chart(_ c: V3.PVChart, color: Color) -> some View {
-        let inv = c.inv ?? false
-        let vals = c.v.filter { $0 > 0 }
-        let top = (vals.max() ?? 1), low = (vals.min() ?? 0)
-        func h(_ v: Double) -> Double { guard v > 0 else { return 0 }; return inv ? (top - v) + (top - low) * 0.35 + 1 : v }
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(c.t).font(.headline)
-            Chart {
-                ForEach(Array(c.v.enumerated()), id: \.offset) { i, v in
-                    BarMark(x: .value("x", "\(i)·\(c.x.indices.contains(i) ? c.x[i] : "")"), y: .value("y", h(v)), width: .ratio(0.62))
-                        .foregroundStyle(i == c.v.count - 1 ? color : color.opacity(0.4)).cornerRadius(4)
-                        .annotation(position: .top) { if v > 0 { Text(fmt(v, c.f)).font(.system(size: 9, weight: .medium, design: .rounded)).foregroundStyle(.secondary) } }
-                }
-                if let g = c.goal, g > 0 { RuleMark(y: .value("objectif", g)).foregroundStyle(V3C.green).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3])) }
+    private func exo(_ e: V3.ExoItem) -> some View {
+        HStack(spacing: 12) {
+            BodyPair(muscles: e.m.isEmpty ? [] : [e.m], height: 44).frame(width: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(e.n).font(.body.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(1)
+                Text(e.rec.isEmpty ? "\(e.count) séance\(e.count > 1 ? "s" : "")" : "Record \(e.rec)").font(.footnote).foregroundStyle(.secondary)
             }
-            .chartYAxis(.hidden)
-            .chartXAxis { AxisMarks { v in AxisValueLabel { if let s = v.as(String.self) { Text(String(s.split(separator: "·").last ?? "")).font(.system(size: 9)) } } } }
-            .frame(height: 120)
-            if !c.n.isEmpty { Text(c.n).font(.caption).foregroundStyle(.secondary) }
-        }.padding(16).v3Card()
+            Spacer(minLength: 6)
+            if e.spark.count > 1 { V3Spark(values: e.spark).frame(width: 60, height: 24).accessibilityHidden(true) }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }.padding(.horizontal, 14).frame(minHeight: 66).contentShape(Rectangle())
     }
 }
 
@@ -348,7 +355,7 @@ struct V3ExerciseLibrary: View {
                     Image(systemName: gear.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill").font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(gear.isEmpty ? V3C.ink : V3C.accent).frame(width: 44, height: 44).v3Glass(Circle(), interactive: true)
                         .overlay(alignment: .topTrailing) {
-                            if !gear.isEmpty { Text("\(gear.count)").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white).frame(width: 18, height: 18).background(V3C.accent, in: Circle()).offset(x: 4, y: -4) }
+                            if !gear.isEmpty { Text("\(gear.count)").font(.caption2.weight(.heavy)).foregroundStyle(.white).frame(width: 18, height: 18).background(V3C.accent, in: Circle()).offset(x: 4, y: -4) }
                         }
                 }.menuActionDismissBehavior(.disabled)
             }

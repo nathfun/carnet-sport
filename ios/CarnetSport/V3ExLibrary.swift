@@ -33,7 +33,7 @@ struct V3ExCard: View {
                     if hasDemo { Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 22).background(.black.opacity(0.45), in: Circle()).padding(8) }
                 }
             VStack(alignment: .leading, spacing: 3) {
-                Text(e.n).font(.system(size: 14, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(2).multilineTextAlignment(.leading)
+                Text(e.n).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(2).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
                 Text([e.m, e.eq].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }.padding(10)
@@ -71,7 +71,7 @@ struct V3ExerciseSheet: View {
                         .overlay { if busy { ProgressView().controlSize(.large).padding(20).v3Glass(Circle()) } }
                     if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(e.n).font(.system(size: 26, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+                        Text(e.n).font(.title.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
                             chip(e.m, V3C.accent)
                             if !e.eq.isEmpty { chip(e.eq, V3C.ink.opacity(0.5)) }
@@ -84,7 +84,7 @@ struct V3ExerciseSheet: View {
                     }
                     if let t = info?.tip, !t.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("💡 Le bon geste").font(.headline)
+                            Text(symbol: "lightbulb.fill", "Le bon geste").font(.headline)
                             Text(t).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
                     }
@@ -92,7 +92,7 @@ struct V3ExerciseSheet: View {
                     V3SalleAlts(id: e.id) { other = $0 }
                     stats
                     if let p = info?.inProgram, !p.isEmpty {
-                        Text("📋 Dans tes modèles : " + p.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                        Text(symbol: "list.clipboard.fill", "Dans tes modèles : " + p.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                     }
                     if let q = (info?.q ?? e.n).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed), let url = URL(string: "https://www.youtube.com/results?search_query=" + q) {
                         Link(destination: url) {
@@ -134,7 +134,7 @@ struct V3ExerciseSheet: View {
 
     var noteCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("✍️ Ma note").font(.headline)
+            Text(symbol: "square.and.pencil", "Ma note").font(.headline)
             TextField("Réglage de la machine, sensation, point à travailler…", text: $note, axis: .vertical)
                 .lineLimit(2...6).focused($noteFocus).font(.subheadline)
                 .onSubmit { saveNote() }
@@ -151,13 +151,13 @@ struct V3ExerciseSheet: View {
         if let i = info, i.count > 0 {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("📈 Mes chiffres").font(.headline)
+                    Text(symbol: "chart.line.uptrend.xyaxis", "Mes chiffres").font(.headline)
                     Spacer()
                     Text("\(i.count) séance\(i.count > 1 ? "s" : "")").font(.footnote).foregroundStyle(.secondary)
                 }
                 if let r = i.rec {
                     HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) { Text("🏆 Record").font(.caption).foregroundStyle(.secondary); Text("\(Fmt.num(r.kg)) kg × \(r.r)").v3Rounded(20, .bold) }
+                        VStack(alignment: .leading, spacing: 2) { Text(symbol: "trophy.fill", "Record").font(.caption).foregroundStyle(.secondary); Text("\(Fmt.num(r.kg)) kg × \(r.r)").v3Rounded(20, .bold) }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 2) { Text("1RM estimé").font(.caption).foregroundStyle(.secondary); Text("\(Fmt.num(r.e1)) kg").v3Rounded(20, .bold) }
                             .frame(maxWidth: .infinity, alignment: .leading)

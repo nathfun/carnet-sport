@@ -56,7 +56,7 @@ struct V3NutReviewPage: View {
     @ViewBuilder func content(_ r: NutReview) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("\(NutC.date(r.from, "d MMM")) au \(NutC.date(r.to, "d MMMM"))").font(.subheadline).foregroundStyle(.secondary)
-            Text(title(r)).font(.system(size: 26, weight: .bold))
+            Text(title(r)).font(.title.weight(.bold))
         }
         if !r.ready {
             VStack(alignment: .leading, spacing: 14) {
@@ -95,7 +95,7 @@ struct V3NutReviewPage: View {
     @ViewBuilder func advice(_ r: NutReview) -> some View {
         let up = r.sug > r.cur, gap = abs(r.sug - r.cur)
         VStack(alignment: .leading, spacing: 8) {
-            if r.applied { Text("Bilan de la semaine fait ✓").font(.title3.weight(.bold)); Text("Continue comme ça, on refait le point dans quelques jours.").font(.subheadline).foregroundStyle(.secondary) }
+            if r.applied { Text("Bilan de la semaine fait").font(.title3.weight(.bold)); Text("Continue comme ça, on refait le point dans quelques jours.").font(.subheadline).foregroundStyle(.secondary) }
             else if r.sug == 0 {
                 Text("On ne change rien").font(.title3.weight(.bold)); Text("Tes repères collent à ce que ton corps dépense.").font(.subheadline).foregroundStyle(.secondary)
                 Button("Parfait") { go(true) }.buttonStyle(V3PrimaryStyle(height: 48)).disabled(busy)
@@ -149,7 +149,7 @@ struct V3NutTrainPage: View {
     }
     func timeline(_ d: NutAround, _ tr: NutTrain) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            step("🍌", tr.at > 0 ? "Vers \(NutC.date(tr.at - 5_400_000, "H 'h'"))" : "1 à 2 h avant", "Banane et 2 galettes de riz", d.preDone ? "Tu as mangé avant ta séance ✓" : tr.done ? "Des glucides faciles à digérer, pour la prochaine fois." : "Des glucides faciles à digérer. Si tu as mangé un vrai repas il y a moins de 3 h, pas besoin.", last: false)
+            step("🍌", tr.at > 0 ? "Vers \(NutC.date(tr.at - 5_400_000, "H 'h'"))" : "1 à 2 h avant", "Banane et 2 galettes de riz", d.preDone ? "Tu as mangé avant ta séance" : tr.done ? "Des glucides faciles à digérer, pour la prochaine fois." : "Des glucides faciles à digérer. Si tu as mangé un vrai repas il y a moins de 3 h, pas besoin.", last: false)
             if !d.preDone && !tr.done { Button("Ajouter") { Task { await nut.add(d.pre.map(\.dict), meal: "collation", t: NutC.now) } }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).padding(.leading, 58).padding(.bottom, 14).padding(.top, -8) }
             step("🏋️", trainSub(tr), tr.n, tr.done ? "Bien joué. Pense à boire." : "Pense à boire pendant la séance.", last: d.rec == nil)
             if let r = d.rec {
@@ -166,7 +166,7 @@ struct V3NutTrainPage: View {
     func step(_ e: String, _ s: String, _ t: String, _ b: String, last: Bool) -> some View {
         HStack(alignment: .top, spacing: 14) {
             NEmoji(e: e)
-            VStack(alignment: .leading, spacing: 3) { Text(s).font(.footnote).foregroundStyle(.secondary); Text(t).font(.system(size: 18, weight: .bold)); Text(b).font(.subheadline).foregroundStyle(.secondary) }.fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) { Text(s).font(.footnote).foregroundStyle(.secondary); Text(t).font(.body.weight(.bold)); Text(b).font(.subheadline).foregroundStyle(.secondary) }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }.padding(.bottom, last ? 0 : 20)
         .background(alignment: .leading) { if !last { Rectangle().fill(V3C.line).frame(width: 2).padding(.top, 50).padding(.bottom, 6).padding(.leading, 21) } }
@@ -174,7 +174,7 @@ struct V3NutTrainPage: View {
     func stall(_ s: NutAround.Stall) -> some View {
         let label = s.wk.indices.map { $0 == s.wk.count - 1 ? "cette sem." : "−\(s.wk.count - 1 - $0)" }
         return VStack(alignment: .leading, spacing: 12) {
-            Text("\(s.n) : \(Fmt.num(s.kg)) kg depuis \(s.weeks) semaines").font(.system(size: 19, weight: .bold))
+            Text("\(s.n) : \(Fmt.num(s.kg)) kg depuis \(s.weeks) semaines").font(.title3.weight(.bold))
             Chart { ForEach(Array(s.wk.enumerated()), id: \.offset) { i, w in if w.kg > 0 { LineMark(x: .value("Semaine", label[i]), y: .value("kg", w.kg)).foregroundStyle(V3C.accent).lineStyle(StrokeStyle(lineWidth: 3)); PointMark(x: .value("Semaine", label[i]), y: .value("kg", w.kg)).foregroundStyle(V3C.accent) } } }
                 .chartYScale(domain: .automatic(includesZero: false)).chartXScale(domain: label).chartXAxis(.hidden).frame(height: 90).accessibilityLabel("Charge par semaine")
             if !nut.hide && s.days >= 8 {
@@ -295,7 +295,7 @@ struct V3RecipesPage: View {
                 .overlay(alignment: .topTrailing) { if r.fav { heart } }
                 .overlay(alignment: .bottomLeading) { if !r.why.isEmpty { badge(r.why) } }
             VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline) { Text(r.n).font(.system(size: 18, weight: .bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Spacer(); Text("\(r.min) min").font(.subheadline).foregroundStyle(.secondary) }
+                HStack(alignment: .firstTextBaseline) { Text(r.n).font(.body.weight(.bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Spacer(); Text("\(r.min) min").font(.subheadline).foregroundStyle(.secondary) }
                 HStack { if !nut.hide { Text("\(Fmt.num(r.kcal, 0)) kcal").v3Rounded(15).foregroundStyle(V3C.ink) }; Spacer(); NMacroText(p: r.p, g: r.g, l: r.l) }
             }.padding(16)
         }.v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -308,7 +308,7 @@ struct V3RecipesPage: View {
                 .overlay(alignment: .topTrailing) { if c.saved == true { heart } else if c.likes > 0 { badge("♥ \(c.likes)") } }
                 .overlay(alignment: .bottomLeading) { badge(c.mine == true ? "Ton plat" : "par @\(c.u)") }
             VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline) { Text(c.n).font(.system(size: 18, weight: .bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Spacer(); if c.min > 0 { Text("\(Int(c.min)) min").font(.subheadline).foregroundStyle(.secondary) } }
+                HStack(alignment: .firstTextBaseline) { Text(c.n).font(.body.weight(.bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Spacer(); if c.min > 0 { Text("\(Int(c.min)) min").font(.subheadline).foregroundStyle(.secondary) } }
                 HStack { if !nut.hide { Text("\(Fmt.num(c.kcal, 0)) kcal").v3Rounded(15).foregroundStyle(V3C.ink) }; Spacer(); Text("P \(Fmt.num(c.p, 0)) g").v3Rounded(14).foregroundStyle(NutC.p) }
                 if let w = c.warn, !w.isEmpty, c.mine != true { Label("Contient : \(w.joined(separator: ", ").lowercased())", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(NutC.mid).lineLimit(1) }
             }.padding(16)
@@ -374,7 +374,7 @@ struct NRecipeSheet: View {
     private var ingredients: some View {
         V3Group { ForEach(Array(r.items.enumerated()), id: \.offset) { i, x in
             if i > 0 { V3Divider(inset: 60) }
-            HStack(spacing: 12) { Text(x.e).font(.system(size: 22)).frame(width: 32); Text(x.n); Spacer(); Text("\(Fmt.num(x.g * Double(people), 0)) g").v3Rounded(16) }.padding(.horizontal, 16).frame(minHeight: 48)
+            HStack(spacing: 12) { V3Badge(x.e); Text(x.n); Spacer(); Text("\(Fmt.num(x.g * Double(people), 0)) g").v3Rounded(16) }.padding(.horizontal, 16).frame(minHeight: 48)
         } }
     }
     private var steps: some View {

@@ -30,7 +30,7 @@ struct V3ExosPage: View {
         HStack(spacing: 12) {
             BodyPair(muscles: e.m.isEmpty ? [] : [e.m], height: 46).frame(width: 46)
             VStack(alignment: .leading, spacing: 2) {
-                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(1)
+                Text(e.n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(1)
                 Text("\(Fmt.shortDate(e.at)) · \(e.count) séance\(e.count > 1 ? "s" : "")\(e.rec.isEmpty ? "" : " · record " + e.rec)").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -73,7 +73,7 @@ struct V3ExoPage: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(e.n).font(.system(size: 28, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+                    Text(e.n).font(.title.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
                     if let s = e.since { Text("\(pts.count) séance\(pts.count > 1 ? "s" : "") notée\(pts.count > 1 ? "s" : "") depuis le \(Fmt.shortDate(s))").foregroundStyle(.secondary) }
                 }
                 hero(e, pts)
@@ -124,9 +124,9 @@ struct V3ExoPage: View {
     func record(_ r: V3.ExoRec) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 14) {
-                Text("🏆").font(.system(size: 40))
+                V3Glyph("🏆", size: 38).v3Cheer()
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Record : \(Fmt.num(r.kg)) kg × \(r.r)").font(.system(size: 20, weight: .heavy))
+                    Text("Record : \(Fmt.num(r.kg)) kg × \(r.r)").font(.title3.weight(.heavy))
                     Text("le \(Fmt.shortDate(r.t))").font(.subheadline).foregroundStyle(V3C.ink.opacity(0.8))
                 }
                 Spacer(minLength: 0)

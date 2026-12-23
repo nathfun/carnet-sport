@@ -86,7 +86,7 @@ struct CoachLoadRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(n).font(.system(size: 16, weight: .semibold)).lineLimit(2)
+                Text(n).font(.callout.weight(.semibold)).lineLimit(2)
                 Text(s).font(.footnote).foregroundStyle(.secondary)
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
@@ -202,7 +202,7 @@ struct CoachTipCard: View {
         HStack(alignment: .top, spacing: 12) {
             CoachMark()
             VStack(alignment: .leading, spacing: 3) {
-                Text(tip.t).font(.system(size: 18, weight: .bold))
+                Text(tip.t).font(.body.weight(.bold))
                 Text(tip.s).font(.subheadline).foregroundStyle(.secondary)
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -242,7 +242,7 @@ struct CoachDayBody: View {
                             if i > 0 { V3Divider(inset: 0) }
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
                                 Circle().fill(CoachC.color(p.k)).frame(width: 10, height: 10)
-                                VStack(alignment: .leading, spacing: 3) { Text(p.t).font(.system(size: 17, weight: .semibold)); Text(p.s).font(.subheadline).foregroundStyle(.secondary) }
+                                VStack(alignment: .leading, spacing: 3) { Text(p.t).font(.body.weight(.semibold)); Text(p.s).font(.subheadline).foregroundStyle(.secondary) }
                                     .fixedSize(horizontal: false, vertical: true)
                             }.padding(.vertical, 13)
                         }
@@ -327,7 +327,7 @@ struct CoachDayBody: View {
             Chart(bars) { b in
                 BarMark(x: .value("Série", b.x), y: .value("Répétitions", b.v), width: .fixed(22)).position(by: .value("Séance", b.who)).cornerRadius(6)
                     .foregroundStyle(by: .value("Séance", b.who))
-                    .annotation(position: .top) { Text("\(Int(b.v))").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(b.who == now ? V3C.ink : Color.secondary) }
+                    .annotation(position: .top) { Text("\(Int(b.v))").font(.system(.caption, design: .rounded, weight: .semibold)).foregroundStyle(b.who == now ? V3C.ink : Color.secondary) }
             }
             .chartForegroundStyleScale(domain: [old, now], range: [V3C.ink.opacity(0.22), V3C.accent])
             .chartYAxis(.hidden).chartXAxis { AxisMarks { _ in AxisValueLabel() } }.chartLegend(position: .bottom, alignment: .leading)
@@ -399,7 +399,7 @@ struct V3EndSheet: View {
     func note(_ icon: String, _ t: String, _ s: String) -> some View {
         HStack(spacing: 14) {
             Image(systemName: icon).font(.system(size: 21)).foregroundStyle(V3C.accentSoft).frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 17, weight: .semibold)); Text(s).font(.footnote).foregroundStyle(.secondary) }.fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) { Text(t).font(.body.weight(.semibold)); Text(s).font(.footnote).foregroundStyle(.secondary) }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }.padding(16).v3Card(22)
     }
@@ -425,7 +425,7 @@ struct V3EndSheet: View {
         Button { buy = true } label: {
             HStack(spacing: 12) {
                 CoachMark()
-                VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text("L'analyse du coach").font(.system(size: 16, weight: .semibold)); V3ProStar() }; Text("Ce qui a progressé, et quoi faire la prochaine fois").font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text("L'analyse du coach").font(.callout.weight(.semibold)); V3ProStar() }; Text("Ce qui a progressé, et quoi faire la prochaine fois").font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading)
                 Spacer(minLength: 4); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }.padding(16).v3Card(22)
         }.buttonStyle(V3PressStyle())
@@ -434,7 +434,7 @@ struct V3EndSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             V3Header("Ton repas après la séance")
             VStack(alignment: .leading, spacing: 4) {
-                Text(m.n).font(.system(size: 17, weight: .semibold))
+                Text(m.n).font(.body.weight(.semibold))
                 Text(m.items).font(.footnote).foregroundStyle(.secondary)
                 Text(nut.line("", m.kcal, m.p)).font(.footnote).foregroundStyle(.secondary)
                 Button {
@@ -527,7 +527,7 @@ struct V3CoachPage: View {
     }
     func advice(_ a: CoachFollow.Advice) -> some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) { Text(a.t).font(.system(size: 16, weight: .semibold)); Text("\(CoachC.day(a.at)) · \(a.s)").font(.footnote).foregroundStyle(.secondary) }.fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) { Text(a.t).font(.callout.weight(.semibold)); Text("\(CoachC.day(a.at)) · \(a.s)").font(.footnote).foregroundStyle(.secondary) }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 6)
             Text(a.st == "ok" ? "Suivi" : a.st == "no" ? "À reprendre" : "En cours").font(.footnote.weight(.bold)).foregroundStyle(a.st == "ok" ? V3C.green : a.st == "no" ? .secondary : CoachC.watch).fixedSize()
         }.padding(.horizontal, 18).padding(.vertical, 12)
@@ -541,7 +541,7 @@ struct V3CoachPage: View {
     func line(_ e: CoachFollow.Entry) -> some View {
         HStack(spacing: 14) {
             VStack(spacing: 1) { Text(CoachC.day(e.at, "d")).v3Rounded(21, .bold); Text(CoachC.day(e.at, "EEE")).font(.caption).foregroundStyle(.secondary) }.frame(width: 42)
-            VStack(alignment: .leading, spacing: 2) { Text(e.t).font(.system(size: 16, weight: .semibold)); Text(e.s).font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) { Text(e.t).font(.callout.weight(.semibold)); Text(e.s).font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }.foregroundStyle(V3C.ink).padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
@@ -573,7 +573,7 @@ struct V3CoachWeekPage: View {
                     if d.prot > 0 { tile("\(d.prot)", "g", "protéines par jour") }
                 }
                 if !d.mus.isEmpty { muscles(d) }
-                if !d.text.isEmpty { Text(d.text).font(.system(size: 16)).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
+                if !d.text.isEmpty { Text(d.text).font(.callout).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
                 if writing { HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Ton coach écrit son bilan…").font(.footnote).foregroundStyle(.secondary) } }
                 if done { Label("C'est dans ton programme", systemImage: "checkmark").font(.headline).foregroundStyle(V3C.green).padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card(22) }
                 else if !d.props.isEmpty { props(d) }
@@ -621,7 +621,7 @@ struct V3CoachWeekPage: View {
                     if i > 0 { V3Divider(inset: 18) }
                     Button { Haptic.select(); if on.contains(i) { on.remove(i) } else { on.insert(i) } } label: {
                         HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) { Text(p.t).font(.system(size: 16, weight: .semibold)); Text(p.s).font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            VStack(alignment: .leading, spacing: 2) { Text(p.t).font(.callout.weight(.semibold)); Text(p.s).font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 6)
                             Image(systemName: on.contains(i) ? "checkmark.circle.fill" : "circle").font(.system(size: 24)).foregroundStyle(on.contains(i) ? V3C.accent : .secondary)
                         }.foregroundStyle(V3C.ink).padding(.horizontal, 18).padding(.vertical, 12).contentShape(Rectangle())
@@ -704,7 +704,7 @@ struct V3CoachMePage: View {
     func info(_ i: String, _ t: String, _ s: String, _ go: @escaping () -> Void) -> some View { Button(action: go) { V3Row(leading: icon(i), title: t, subtitle: s) }.buttonStyle(V3PressStyle()) }
     func toggle(_ t: String, _ s: String, _ k: String, _ v: Bool) -> some View {
         Toggle(isOn: Binding(get: { v }, set: { set([k: $0]) })) {
-            VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 16)); Text(s).font(.footnote).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 1) { Text(t).font(.callout); Text(s).font(.footnote).foregroundStyle(.secondary) }
         }.tint(V3C.accent).padding(.horizontal, 18).padding(.vertical, 9)
     }
     func show(_ v: CoachMe) { d = v; tone = tones.firstIndex(of: v.tone) ?? 0 }

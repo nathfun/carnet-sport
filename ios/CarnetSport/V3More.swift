@@ -18,14 +18,14 @@ struct V3AnalysisSheet: View {
                 if let a = store.analysis[id] {
                     VStack(alignment: .leading, spacing: 16) {
                         HStack(spacing: 12) {
-                            Text(Fmt.emoji(a.kind ?? "gym")).font(.system(size: 40))
+                            V3Badge(Fmt.emoji(a.kind ?? "gym"), size: 56)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(a.name ?? "Séance").font(.system(size: 26, weight: .heavy))
+                                Text(a.name ?? "Séance").font(.title.weight(.heavy))
                                 if let t = a.start { Text(Date(timeIntervalSince1970: t / 1000).formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "fr_FR")))).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
                         if pro.unlocked && a.kind == "gym" { CoachDayBody(id: id) }
-                        if let t = a.pub?.txt, !t.isEmpty { Text(t).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true) }
+                        if let t = a.pub?.txt, !t.isEmpty { Text(t).font(.body).fixedSize(horizontal: false, vertical: true) }
                         if let ph = a.pub?.ph, !ph.isEmpty { SPhotoStrip(u: store.data?.user.handle ?? "", ids: ph) }
                         Button { publish = true } label: {
                             Label(a.hide == true ? "Masquée du fil · Modifier" : a.pub?.txt.isEmpty == false || a.pub?.ph.isEmpty == false ? "Modifier ma publication" : "Ajouter des photos et un texte", systemImage: a.hide == true ? "eye.slash" : "camera")
@@ -45,7 +45,7 @@ struct V3AnalysisSheet: View {
                             if let p = a.prs, !p.isEmpty { V3Tile(emoji: "🏆", value: "\(p.count)", label: "record\(p.count > 1 ? "s" : "")") }
                         } }
                         if let c = a.cmp, c.rows.count > 1 { V3CardioCompare(c: c) }
-                        if let p = a.prs, !p.isEmpty { Text("🏆 " + p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+                        if let p = a.prs, !p.isEmpty { Text(symbol: "trophy.fill", p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
                         if let ex = a.ex, !ex.isEmpty {
                             V3Header("Exercices")
                             ForEach(Array(ex.enumerated()), id: \.offset) { _, e in
@@ -99,7 +99,7 @@ struct V3HistoryPage: View {
             HStack(spacing: 8) {
                 ForEach([("all", "Tout"), ("gym", "🏋️ Muscu"), ("run", "🏃 Course"), ("bike", "🚴 Vélo")], id: \.0) { k in
                     Button { withAnimation(V3Motion.pass) { kind = k.0 } } label: {
-                        Text(k.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(height: 34).foregroundStyle(kind == k.0 ? Color.white : V3C.ink)
+                        Text(glyph: k.1).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 12).frame(height: 34).foregroundStyle(kind == k.0 ? Color.white : V3C.ink)
                             .background { if kind == k.0 { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "k", in: ns) } else { Capsule().fill(V3C.fill) } }
                     }.buttonStyle(.plain)
                 }
@@ -110,7 +110,7 @@ struct V3HistoryPage: View {
                 VStack(spacing: 0) {
                     ForEach(g.1) { h in
                         Button { detail = IDBox(id: h.id) } label: {
-                            V3Row(leading: Text(Fmt.emoji(h.kind)).font(.system(size: 24)).frame(width: 34), title: h.name,
+                            V3Row(leading: V3Badge(Fmt.emoji(h.kind)), title: h.name,
                                   subtitle: Date(timeIntervalSince1970: h.at / 1000).formatted(.dateTime.weekday(.abbreviated).day().locale(Locale(identifier: "fr_FR"))).capitalized + " · " + h.sub)
                         }.buttonStyle(V3PressStyle())
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -159,7 +159,7 @@ struct V3ExercisePicker: View {
                                 HStack(spacing: 12) {
                                     BodyPair(muscles: [e.zone], height: 34).frame(width: 42, height: 42).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(2)
+                                        Text(e.n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(2)
                                         Text([e.m, e.eq].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
                                     }
                                     Spacer()
@@ -203,7 +203,7 @@ struct V3ModelEditor: View {
                         HStack(spacing: 12) {
                             BodyPair(muscles: e.m, height: 36).frame(width: 42, height: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink)
+                                Text(e.n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink)
                                 Text("\(e.sets) × \(e.reps) · repos \(e.rest) s\(e.ss ? " · superset" : "")").font(.footnote).foregroundStyle(.secondary)
                             }
                         }

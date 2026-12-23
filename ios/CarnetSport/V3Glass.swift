@@ -29,7 +29,7 @@ struct V3HapticToggle: View {
         Toggle(isOn: $on) {
             HStack(spacing: 14) {
                 Image(systemName: "iphone.radiowaves.left.and.right").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                Text("Vibrations").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                Text("Vibrations").font(.body).foregroundStyle(V3C.ink)
             }
         }.tint(V3C.accent).padding(.horizontal, 16).frame(minHeight: 50).onChange(of: on) { _, v in if v { Haptic.note(.success) } }
     }

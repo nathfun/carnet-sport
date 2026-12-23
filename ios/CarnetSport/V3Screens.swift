@@ -133,17 +133,19 @@ struct V3Layer: View {
         .animation(V3Motion.pass, value: showWorkout)
         .preferredColorScheme(V3C.scheme)
         .tint(V3C.accent)
+        // Le texte grandit avec les Réglages de l'iPhone, jusqu'au point où les pages restent lisibles.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     @ViewBuilder func tabs(_ d: V3) -> some View {
         TabView(selection: Binding(get: { tab }, set: { t in tab = t; ui.command("view", t); Haptic.select() })) {
             V3Nav(path: path("home"), open: open) { V3Home(d: d, open: open, goTab: { tab = $0 }, push: push, goPerf: goPerf, goCal: goCal) }
                 .tabItem { Label("Accueil", systemImage: "house.fill") }.tag("home")
-            V3Nav(path: path("program"), open: open) { V3Program(d: d, open: open, push: push, seg: $programSeg, goPerf: goPerf) }
+            V3Nav(path: path("program"), open: open, bar: true) { V3Program(d: d, open: open, push: push, seg: $programSeg, goPerf: goPerf) }
                 .tabItem { Label("Séances", systemImage: "dumbbell.fill") }.tag("program")
             V3Nav(path: path("progress"), open: open) { V3ProgressTab(d: d, open: open, push: push, seg: $progressSeg, cat: $perfCat) }
                 .tabItem { Label("Progrès", systemImage: "chart.bar.fill") }.tag("progress")
-            V3Nav(path: path("tools"), open: open) { V3Tools(open: open, push: push) }
+            V3Nav(path: path("tools"), open: open, bar: true) { V3Tools(open: open, push: push) }
                 .tabItem { Label("Outils", systemImage: "square.grid.2x2.fill") }.tag("tools")
             V3Nav(path: path("me"), open: open) { V3Me(d: d, open: open, push: push) }
                 .tabItem { Label("Moi", systemImage: "person.fill") }.tag("me")
@@ -172,32 +174,19 @@ struct V3Layer: View {
 struct V3Nav<Root: View>: View {
     @Binding var path: [V3Route]
     let open: (String) -> Void
+    /// Les pages à scène dessinent leur titre ; les autres gardent la barre d'Apple, dont le grand titre se réduit au défilement.
+    var bar = false
     @ViewBuilder let root: Root
+    @Namespace private var zoom
     var body: some View {
         NavigationStack(path: $path) {
-            root.toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: V3Route.self) { V3RouteView(route: $0, open: open) }
-        }
+            root.toolbar(bar ? .visible : .hidden, for: .navigationBar)
+                .navigationDestination(for: V3Route.self) { r in V3RouteView(route: r, open: open).v3ZoomTo(r, zoom, on: bar && path.first == r) }
+        }.environment(\.v3Zoom, zoom)
     }
 }
 
-// MARK: - Titre de page
-
-struct V3Title: View {
-    let title: String
-    var caption: String? = nil
-    var trailing: AnyView? = nil
-    var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let caption { Text(caption.uppercased()).font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
-                Text(title).font(.system(size: 34, weight: .bold))
-            }
-            Spacer()
-            if let trailing { trailing }
-        }.padding(.top, 6)
-    }
-}
+// MARK: - Lignes
 
 struct V3Row<Leading: View>: View {
     let leading: Leading
@@ -212,11 +201,11 @@ struct V3Row<Leading: View>: View {
             leading
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(V3C.ink)
+                    Text(title).font(.body.weight(.semibold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
                     if pro { V3ProStar() }
                 }
-                if !subtitle.isEmpty { Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
-            }
+                if !subtitle.isEmpty { Text(subtitle).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading).lineLimit(2) }
+            }.padding(.vertical, 8)
             Spacer(minLength: 6)
             if !trailing.isEmpty { Text(trailing).font(.subheadline).foregroundStyle(.secondary) }
             if chevron { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
@@ -249,7 +238,7 @@ struct V3LaunchOverlay: View {
                 VStack(spacing: 18) {
                     Image("LaunchLogo").resizable().scaledToFit().frame(width: 110, height: 110)
                         .scaleEffect(phase >= 2 ? 1 : 0.6)
-                    Text(name).font(.system(size: 26, weight: .heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.horizontal, 30)
+                    Text(name).font(.title.weight(.heavy)).foregroundStyle(.white).multilineTextAlignment(.center).padding(.horizontal, 30)
                     Text(sub).font(.headline).foregroundStyle(.white.opacity(0.85))
                 }
                 .opacity(phase == 2 ? 1 : 0)
@@ -304,19 +293,30 @@ struct V3Program: View {
     @State private var naming = false
     @State private var newName = ""
     @State private var waitTpl = false
+    @State private var planning: IDBox?
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                V3Title(title: "Séances")
-                V3Segment(options: ["Modèles", "Calendrier", "Exercices"], selected: $seg)
+            VStack(alignment: .leading, spacing: 20) {
+                V3Segment(options: ["Mes séances", "Calendrier", "Exercices"], selected: $seg)
                 if seg == 1 { V3CalendarBody(d: d, open: open, goPerf: goPerf, push: push).transition(.opacity) }
                 else if seg == 2 { V3ExerciseLibrary(d: d, open: open).transition(.opacity) }
-                else { models }
-            }.padding(.horizontal, 16).padding(.bottom, 140)
-            .animation(V3Motion.pass, value: seg)
+                else { models.transition(.opacity) }
+            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 140)
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
+        .navigationTitle("Séances").navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { newName = ""; naming = true } label: { Label("Nouvelle séance", systemImage: "plus") }
+                    Button { push(.generator) } label: { Label("Programme sur mesure", systemImage: "sparkles") }
+                    Divider()
+                    Button { push(.salle) } label: { Label("Ma salle et mon matériel", systemImage: "mappin.and.ellipse") }
+                } label: { Label("Ajouter", systemImage: "plus") }
+            }
+        }
+        .sheet(item: $planning) { V3PlanNew(sid: $0.id) }
         .alert("Nouvelle séance", isPresented: $naming) {
             TextField("ex. Bras et épaules", text: $newName)
             Button("Annuler", role: .cancel) {}
@@ -331,101 +331,124 @@ struct V3Program: View {
     }
 
     @ViewBuilder var models: some View {
-        Group {
-                VStack(alignment: .leading, spacing: 8) {
-                    V3Header("Mes séances · \(d.templates.count)")
-                    V3Group {
-                        ForEach(Array(d.templates.enumerated()), id: \.element.id) { i, t in
-                            if i > 0 { V3Divider(inset: 84) }
-                            HStack(spacing: 12) {
-                                Button { push(.model(t.id)) } label: {
-                                    HStack(spacing: 12) {
-                                        BodyPair(muscles: t.muscles, height: 42).frame(width: 56, height: 50)
-                                            .background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(t.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(V3C.ink)
-                                            Text("\(t.count) exercices · ~\(t.minutes) min · \(t.muscles.prefix(3).joined(separator: ", ").lowercased())")
-                                                .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
-                                        }
-                                        Spacer(minLength: 4)
-                                    }.contentShape(Rectangle())
-                                }.buttonStyle(V3PressStyle())
-                                V3RoundButton(symbol: "play.fill", size: 38, tint: V3C.accent) {
-                                    Haptic.hit(.medium); ui.command("start", t.id)
-                                }
-                            }.padding(.horizontal, 14).frame(minHeight: 70)
-                        }
-                    }
+        ForEach(d.templates) { t in card(t).v3ZoomFrom(.model(t.id)).v3Arrive() }
+        if d.templates.isEmpty {
+            ContentUnavailableView("Aucune séance", systemImage: "dumbbell", description: Text("Crée la tienne, ou laisse l'app te construire un programme.")).padding(.vertical, 10)
+        }
+        V3Group {
+            Button { newName = ""; naming = true } label: { V3Row(leading: tool("plus"), title: "Nouvelle séance", chevron: false) }.buttonStyle(V3PressStyle())
+            V3Divider(inset: 62)
+            Button { push(.generator) } label: { V3Row(leading: tool("sparkles"), title: "Programme sur mesure", subtitle: "Selon ton objectif, ton niveau et ta salle") }.buttonStyle(V3PressStyle())
+            V3Divider(inset: 62)
+            Button { push(.salle) } label: { V3Row(leading: tool("mappin.and.ellipse"), title: "Ma salle et mon matériel") }.buttonStyle(V3PressStyle())
+        }
+    }
+    private func tool(_ s: String) -> some View { Image(systemName: s).font(.title3.weight(.semibold)).foregroundStyle(V3C.accentSoft).frame(width: 34) }
+
+    private func start(_ id: String) { Haptic.hit(.medium); ui.command("start", id) }
+
+    /// Une séance : ses muscles, sa barre (une plaque par exercice) et le bouton pour la lancer.
+    private func card(_ t: V3.Template) -> some View {
+        let next = d.home.planned?.id == t.id ? "Aujourd'hui" : d.home.upcoming.first { $0.sid == t.id }?.day
+        return Button { Haptic.select(); push(.model(t.id)) } label: {
+            HStack(spacing: 16) {
+                BodyPair(muscles: t.muscles, height: 104).frame(width: 108)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let next, !next.isEmpty { Text(symbol: "calendar", next.prefix(1).uppercased() + next.dropFirst()).font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+                    Text(t.name).font(.title3.weight(.bold)).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(t.muscles.prefix(3).joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text("\(t.count) exercice\(t.count > 1 ? "s" : ""), \(t.minutes) min").font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    V3Barbell(loads: Array(repeating: 0, count: t.count), height: 30).padding(.top, 4).padding(.trailing, 52).accessibilityHidden(true)
                 }
-                V3Group {
-                    Button { newName = ""; naming = true } label: {
-                        Label("Nouvelle séance", systemImage: "plus").foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 52)
-                    }
-                    V3Divider()
-                    Button { push(.generator) } label: {
-                        Label("Créer un programme personnalisé", systemImage: "sparkles").foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 52)
-                    }
-                    V3Divider()
-                    Button { push(.salle) } label: {
-                        Label("Ma salle et mon matériel", systemImage: "mappin.and.ellipse").foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 52)
-                    }
-                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(V3C.ink).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card().contentShape(Rectangle())
+        }
+        .buttonStyle(V3PressStyle())
+        .overlay(alignment: .bottomTrailing) {
+            Button { start(t.id) } label: {
+                Image(systemName: "play.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white).frame(width: 48, height: 48).background(V3C.accentGradient, in: Circle())
+            }.buttonStyle(V3PressStyle()).padding(12).accessibilityLabel("Commencer \(t.name)")
+        }
+        .contextMenu {
+            Button { start(t.id) } label: { Label("Commencer maintenant", systemImage: "play.fill") }
+            Button { planning = IDBox(id: t.id) } label: { Label("Planifier", systemImage: "calendar.badge.plus") }
+            Button { push(.modelEdit(t.id)) } label: { Label("Modifier", systemImage: "slider.horizontal.3") }
         }
     }
 }
-
-// MARK: - Progrès
-
 
 // MARK: - Outils
 
 struct V3Tools: View {
     let open: (String) -> Void
     var push: (V3Route) -> Void = { _ in }
-    @ObservedObject private var store = V3Store.shared
     @ObservedObject private var pro = Premium.shared
     @State private var buy = false
+    @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 150
+    struct Tool: Identifiable { let icon, name, text: String; let route: V3Route; var id: String { name } }
     /// Premium : le Coach et la partie avancée de l'alimentation. Le journal, le scanner, les recettes, l'objectif et les goûts restent gratuits.
     /// Ajouter un outil ici suffit : il prend l'étoile et se verrouille.
-    static let premium: Set<String> = ["tool:coach", "tool:bilan"]
-    func locked(_ k: String) -> Bool { Self.premium.contains(k) && !pro.unlocked }
-    let groups: [(String, [(String, String, String, String)])] = [
-        ("Entraînement", [("🏋️", "Charge max", "Estimer mon maximum et mes charges", "tool:cm"),
-                          ("⏱️", "Chronos", "Repos, minuteur et intervalles", "tool:chrono"),
-                          ("🏃", "Allures", "Vitesse, distance et temps", "tool:al")]),
-        ("Alimentation", [("🍎", "Nutrition", "Ta journée, tes repas et l'eau", "tool:nutri"),
-                          ("📷", "Scanner", "Le code-barres d'un produit, deux notes", "tool:scan"),
-                          ("🍳", "Recettes", "Plus de 200 idées, et les plats des membres", "tool:rec"),
-                          ("🔥", "Calories", "Objectif, dépense, répartition et projection", "tool:cal"),
-                          ("📈", "Bilan et analyses", "Ta vraie dépense et tes graphiques", "tool:bilan"),
-                          ("❤️", "Mes goûts", "Régime, temps, ce que tu n'aimes pas", "tool:prefs")]),
-        ("Accompagnement", [("💬", "Coach", "Mon suivi, mes analyses et mes bilans", "tool:coach")]),
+    static let premium: Set<V3Route> = [.coach, .nutReview]
+    private func locked(_ t: Tool) -> Bool { Self.premium.contains(t.route) && !pro.unlocked }
+    private let groups: [(String, [Tool])] = [
+        ("Alimentation", [Tool(icon: "🍎", name: "Nutrition", text: "Ta journée, tes repas et l'eau", route: .nutrition),
+                          Tool(icon: "📷", name: "Scanner", text: "Un code-barres, deux notes", route: .scanner),
+                          Tool(icon: "🍳", name: "Recettes", text: "Plus de 200 idées, et celles des membres", route: .recipes),
+                          Tool(icon: "🔥", name: "Calories", text: "Ton objectif et ta dépense", route: .nutGoal),
+                          Tool(icon: "📈", name: "Bilan", text: "Ta vraie dépense, en graphiques", route: .nutReview),
+                          Tool(icon: "❤️", name: "Mes goûts", text: "Ton régime et ce que tu n'aimes pas", route: .nutPrefs)]),
+        ("Entraînement", [Tool(icon: "🏋️", name: "Charge max", text: "Ton maximum et tes charges", route: .chargeMax),
+                          Tool(icon: "⏱️", name: "Chronos", text: "Intervalles, Tabata, EMOM", route: .chronos),
+                          Tool(icon: "🏃", name: "Allures", text: "Vitesse, distance et temps", route: .pace)]),
     ]
+    private let coach = Tool(icon: "💬", name: "Coach", text: "Ton suivi, tes analyses et tes bilans", route: .coach)
+    private func go(_ t: Tool) { Haptic.select(); if locked(t) { buy = true } else { push(t.route) } }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                V3Title(title: "Outils")
+            VStack(alignment: .leading, spacing: 24) {
+                Button { go(coach) } label: { wide(coach) }.buttonStyle(V3PressStyle()).v3ZoomFrom(coach.route)
                 ForEach(groups, id: \.0) { g in
-                    VStack(alignment: .leading, spacing: 8) {
-                        V3Header(g.0, pro: g.0 == "Alimentation")
-                        V3Group {
-                            ForEach(Array(g.1.enumerated()), id: \.offset) { i, r in
-                                if i > 0 { V3Divider(inset: 62) }
-                                Button {
-                                    if locked(r.3) { buy = true; return }
-                                    switch r.3 { case "tool:cm": push(.chargeMax); case "tool:chrono": push(.chronos); case "tool:nutri": push(.nutrition); case "tool:al": push(.pace); case "tool:cal": push(.nutGoal); case "tool:scan": push(.scanner); case "tool:rec": push(.recipes); case "tool:bilan": push(.nutReview); case "tool:prefs": push(.nutPrefs); case "tool:coach": push(.coach); default: open(r.3) }
-                                } label: {
-                                    V3Row(leading: Text(r.0).font(.system(size: 24)).frame(width: 34), title: r.1, subtitle: r.2, pro: Self.premium.contains(r.3))
-                                }.buttonStyle(V3PressStyle())
-                            }
-                        }
+                    V3Section(g.0)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: tile), spacing: 12)], spacing: 12) {
+                        ForEach(g.1) { t in Button { go(t) } label: { cell(t) }.buttonStyle(V3PressStyle()).v3ZoomFrom(t.route).v3Arrive() }
                     }
                 }
-            }.padding(.horizontal, 16).padding(.bottom, 140)
+            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 140)
         }
         .scrollIndicators(.hidden)
         .background(V3Background())
+        .navigationTitle("Outils").navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $buy) { V3Paywall() }
+    }
+    private func name(_ t: Tool) -> some View {
+        HStack(spacing: 6) { Text(t.name).font(.headline).foregroundStyle(V3C.ink); if Self.premium.contains(t.route) { V3ProStar() } }
+    }
+    private func wash(_ t: Tool) -> LinearGradient {
+        LinearGradient(colors: [(V3Sym.of(t.icon)?.color ?? V3C.accent).opacity(0.2), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    private func cell(_ t: Tool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            V3Badge(t.icon, size: 46)
+            Spacer(minLength: 10)
+            name(t)
+            Text(t.text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading).lineLimit(3)
+        }
+        .padding(16).frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
+        .background(wash(t), in: RoundedRectangle(cornerRadius: 26, style: .continuous)).v3Card()
+        .accessibilityElement(children: .combine)
+    }
+    private func wide(_ t: Tool) -> some View {
+        HStack(spacing: 16) {
+            V3Badge(t.icon, size: 56)
+            VStack(alignment: .leading, spacing: 2) { name(t); Text(t.text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(wash(t), in: RoundedRectangle(cornerRadius: 26, style: .continuous)).v3Card()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -518,13 +541,13 @@ struct V3AthleteCard: View {
                 Spacer()
             }
             VStack(alignment: .leading) {
-                HStack { Spacer(); Text("ANTARES").font(.system(size: 14, weight: .heavy)).tracking(2.2) }
+                HStack { Spacer(); Text("ANTARES").font(.subheadline.weight(.heavy)).tracking(2.2) }
                 HStack(spacing: 14) {
                     V3Avatar(name: d.user.name, size: 72, ring: .white)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(d.user.name).font(.system(size: 24, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(d.user.name).font(.title2.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         if !d.user.handle.isEmpty { Text("@\(d.user.handle)").font(.footnote).opacity(0.85) }
-                        HStack(spacing: 4) { Text("🔥"); Text("\(d.home.flame) semaine\(d.home.flame > 1 ? "s" : "")") }
+                        Text(symbol: "flame.fill", "\(d.home.flame) semaine\(d.home.flame > 1 ? "s" : "")")
                             .font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 3).background(.black.opacity(0.25), in: Capsule())
                     }
                 }
@@ -532,8 +555,8 @@ struct V3AthleteCard: View {
                 HStack(spacing: 6) {
                     ForEach(Array(prs.prefix(3).enumerated()), id: \.offset) { _, p in
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(p.0).font(.system(size: 9, weight: .semibold)).opacity(0.85).lineLimit(1)
-                            Text(p.1).font(.system(size: 14, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(p.0).font(.caption2.weight(.semibold)).opacity(0.85).minimumScaleFactor(0.85).lineLimit(1)
+                            Text(p.1).font(.system(.subheadline, design: .rounded, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         }.padding(.horizontal, 8).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
                     }
                     if prs.isEmpty { Text("**\(d.me.sessions)** séances · depuis \(sinceText)").font(.caption); Spacer() }
@@ -548,13 +571,13 @@ struct V3AthleteCard: View {
         ZStack(alignment: .topLeading) {
             Color(red: 0.965, green: 0.953, blue: 0.933)
             VStack(alignment: .leading, spacing: 10) {
-                Text("ANTARES").font(.system(size: 14, weight: .heavy)).tracking(2.2).foregroundStyle(V3C.accent)
+                Text("ANTARES").font(.subheadline.weight(.heavy)).tracking(2.2).foregroundStyle(V3C.accent)
                 HStack(alignment: .top, spacing: 14) {
                     QRCodeView(text: Social.link(d.user.handle.isEmpty ? d.user.name : d.user.handle)).frame(width: 118, height: 118)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Scanne pour m'ajouter").font(.caption).foregroundStyle(.gray)
-                        Text(d.user.name).font(.system(size: 20, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
-                        Text("\(d.me.sessions) séances · 🔥 \(d.home.flame) · depuis \(sinceText)").font(.footnote).foregroundStyle(.gray)
+                        Text(d.user.name).font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text("\(d.me.sessions) séances · \(Image(systemName: "flame.fill")) \(d.home.flame) · depuis \(sinceText)").font(.footnote).foregroundStyle(.gray)
                         ForEach(Array(prs.enumerated()), id: \.offset) { _, p in
                             Text("\(p.0) : **\(p.1)**").font(.caption).lineLimit(1)
                         }
@@ -586,55 +609,80 @@ struct V3Me: View {
     let d: V3
     let open: (String) -> Void
     var push: (V3Route) -> Void = { _ in }
+    @State private var sel: Date?
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                V3Title(title: "Moi", trailing: AnyView(V3RoundButton(symbol: "gearshape", size: 40) { push(.settings) }))
+        V3StagePage(title: "Moi") {
+            VStack(spacing: 14) {
                 V3AthleteCard(d: d)
-                Text("Incline ton téléphone · touche la carte pour la retourner").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 8) {
-                    V3Header("Photos de progrès")
-                    HStack(spacing: 8) {
-                        Button { push(.photos) } label: { Label("Mes photos", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity).frame(height: 44) }
-                            .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                        Button { push(.compare) } label: { Label("Comparer", systemImage: "rectangle.split.2x1").frame(maxWidth: .infinity).frame(height: 44) }
-                            .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                    }.font(.subheadline.weight(.semibold))
-                }
-                weight
-                V3BodySection(d: d)
-                V3CompCard(d: d)
-                V3Group {
-                    Button { push(.succes) } label: { V3Row(leading: Text("🏅").font(.system(size: 22)).frame(width: 34), title: "Succès", subtitle: "Ceux gagnés et ceux à débloquer") }.buttonStyle(V3PressStyle())
-                    V3Divider(inset: 62)
-                    Button { push(.settings) } label: { V3Row(leading: Text("⚙️").font(.system(size: 22)).frame(width: 34), title: "Réglages", subtitle: "Profil, compte, apparence") }.buttonStyle(V3PressStyle())
-                }
-            }.padding(.horizontal, 16).padding(.bottom, 140)
+                Text("Incline ton iPhone, ou touche la carte pour la retourner").font(.footnote).foregroundStyle(V3C.ink.opacity(0.78))
+            }.padding(.horizontal, 16).padding(.top, 12).frame(maxWidth: .infinity)
+        } panel: {
+            HStack(spacing: 10) {
+                V3Tile(emoji: "🏋️", value: "\(d.me.sessions)", label: d.me.sessions > 1 ? "séances" : "séance")
+                Button { push(.succes) } label: { V3Tile(emoji: "🏆", value: "\(d.me.records)", label: d.me.records > 1 ? "records" : "record") }.buttonStyle(V3PressStyle())
+                V3Tile(emoji: "🔥", value: "\(d.home.flame)", label: d.home.flame > 1 ? "semaines de suite" : "semaine de suite")
+            }.foregroundStyle(V3C.ink)
+            weight.v3Arrive()
+            V3Section("Photos de progrès")
+            HStack(spacing: 10) {
+                photo("Mes photos", "photo.on.rectangle.angled", .photos)
+                photo("Comparer", "rectangle.split.2x1", .compare)
+            }.v3Arrive()
+            V3BodySection(d: d)
+            V3CompCard(d: d).v3Arrive()
+            V3Group {
+                Button { Haptic.select(); push(.succes) } label: { V3Row(leading: V3Badge("🏅"), title: "Succès", subtitle: "Ceux gagnés et ceux à débloquer") }.buttonStyle(V3PressStyle())
+                V3Divider(inset: 62)
+                Button { Haptic.select(); push(.settings) } label: { V3Row(leading: V3Badge("⚙️"), title: "Réglages", subtitle: "Profil, compte, apparence") }.buttonStyle(V3PressStyle())
+            }.v3Arrive()
+        } trailing: {
+            V3RoundButton(symbol: "gearshape", tint: V3C.ink) { Haptic.select(); push(.settings) }.accessibilityLabel("Réglages")
         }
-        .scrollIndicators(.hidden)
-        .background(V3Background())
+    }
+    private func photo(_ t: String, _ icon: String, _ to: V3Route) -> some View {
+        Button { Haptic.select(); push(to) } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                Image(systemName: icon).font(.title2.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                Text(t).font(.headline).foregroundStyle(V3C.ink)
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
+        }.buttonStyle(V3PressStyle())
+    }
+
+    private func day(_ w: V3.Weight) -> Date { Date(timeIntervalSince1970: w.t / 1000) }
+    /// La pesée sous le doigt, sinon la dernière.
+    private var picked: V3.Weight? {
+        guard let s = sel else { return nil }
+        return d.me.weights.min { abs(day($0).timeIntervalSince(s)) < abs(day($1).timeIntervalSince(s)) }
     }
     var weight: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack { Text("⚖️ Poids").font(.headline); Spacer()
-                }
-            if d.me.weight > 0 {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(Fmt.num(d.me.weight) + " kg").v3Rounded(30, .bold)
-                    if d.me.delta != 0 { Text((d.me.delta > 0 ? "+ " : "− ") + Fmt.num(abs(d.me.delta))).v3Rounded(15).foregroundStyle(d.me.delta < 0 ? V3C.green : .secondary) }
-                }
-            } else { Text("Aucune pesée pour l'instant.").foregroundStyle(.secondary) }
-            if d.me.weights.count > 1 {
-                Chart(d.me.weights) { w in
-                    AreaMark(x: .value("Date", Date(timeIntervalSince1970: w.t / 1000)), y: .value("kg", w.kg))
-                        .foregroundStyle(LinearGradient(colors: [V3C.accent.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
-                        .interpolationMethod(.monotone)
-                    LineMark(x: .value("Date", Date(timeIntervalSince1970: w.t / 1000)), y: .value("kg", w.kg))
-                        .foregroundStyle(V3C.accent).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round)).interpolationMethod(.monotone)
-                }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 90).padding(.top, 6)
+        let p = picked
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Poids").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                if d.me.weight > 0 {
+                    Text(Fmt.num(p?.kg ?? d.me.weight) + " kg").font(.largeTitle.weight(.bold)).monospacedDigit().contentTransition(.numericText())
+                    if let p { Text("le \(Fmt.shortDate(p.t))").font(.subheadline).foregroundStyle(.secondary) }
+                    else if d.me.delta != 0 { Text(symbol: d.me.delta > 0 ? "arrow.up.right" : "arrow.down.right", "\(Fmt.num(abs(d.me.delta))) kg").font(.subheadline.weight(.medium)).foregroundStyle(.secondary) }
+                } else { Text("Aucune pesée pour l'instant. Ajoute la première dans Mensurations.").foregroundStyle(.secondary) }
             }
-        }.padding(16).v3Card()
+            if d.me.weights.count > 1 {
+                Chart {
+                    ForEach(d.me.weights) { w in
+                        AreaMark(x: .value("Date", day(w)), y: .value("kg", w.kg))
+                            .foregroundStyle(LinearGradient(colors: [V3C.accent.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)).interpolationMethod(.monotone)
+                        LineMark(x: .value("Date", day(w)), y: .value("kg", w.kg))
+                            .foregroundStyle(V3C.accent).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round)).interpolationMethod(.monotone)
+                    }
+                    if let p {
+                        RuleMark(x: .value("Date", day(p))).foregroundStyle(V3C.ink.opacity(0.4)).lineStyle(StrokeStyle(lineWidth: 1))
+                        PointMark(x: .value("Date", day(p)), y: .value("kg", p.kg)).foregroundStyle(V3C.ink).symbolSize(90)
+                    }
+                }
+                .chartXSelection(value: $sel)
+                .chartYScale(domain: .automatic(includesZero: false))
+                .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 130)
+                .sensoryFeedback(.selection, trigger: p?.t) { _, v in v != nil && Haptic.on }
+            }
+        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
     }
 }

@@ -25,7 +25,7 @@ struct V3PlanSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 8) {
-                        Text(Fmt.emoji(item.kind)).font(.system(size: 34))
+                        V3Badge(Fmt.emoji(item.kind), size: 52)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(fr)).capitalized).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                             Text([item.moment, item.repeat ? "chaque " + item.days.sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }.map { dayNames[$0] }.joined(separator: ", ") : "une seule fois"].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -34,7 +34,7 @@ struct V3PlanSheet: View {
                         Spacer()
                         if item.done { Label("Faite", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.bold)).foregroundStyle(V3C.green) }
                     }
-                    Text(item.name).font(.system(size: 26, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+                    Text(item.name).font(.title.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
                     if !item.note.isEmpty { Text(item.note).font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     if item.kind == "gym" {
                         if let t {
@@ -122,7 +122,7 @@ struct V3PlanNew: View {
                     HStack(spacing: 10) {
                         ForEach([("muscu", "🏋️", "Muscu"), ("run", "🏃", "Course"), ("bike", "🚴", "Vélo")], id: \.0) { k in
                             Button { Haptic.select(); withAnimation(V3Motion.touch) { kind = k.0 } } label: {
-                                VStack(spacing: 4) { Text(k.1).font(.system(size: 28)); Text(k.2).font(.subheadline.weight(.semibold)) }
+                                VStack(spacing: 4) { V3Glyph(k.1, size: 26, tint: kind == k.0 ? .white : nil).frame(height: 32); Text(k.2).font(.subheadline.weight(.semibold)) }
                                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                                     .foregroundStyle(kind == k.0 ? Color.white : V3C.ink)
                                     .background(kind == k.0 ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -233,7 +233,7 @@ struct V3GeneratorPage: View {
                 HStack(spacing: 10) {
                     ForEach(sports, id: \.self) { k in
                         Button { Haptic.select(); withAnimation(V3Motion.touch) { setKind(k) } } label: {
-                            VStack(spacing: 4) { Text(Fmt.emoji(k)).font(.system(size: 26)); Text(k == "gym" ? "Muscu" : k == "run" ? "Course" : "Vélo").font(.subheadline.weight(.semibold)) }
+                            VStack(spacing: 4) { V3Glyph(Fmt.emoji(k), size: 26, tint: kind == k ? .white : nil).frame(height: 32); Text(k == "gym" ? "Muscu" : k == "run" ? "Course" : "Vélo").font(.subheadline.weight(.semibold)) }
                                 .frame(maxWidth: .infinity).padding(.vertical, 12)
                                 .foregroundStyle(kind == k ? Color.white : V3C.ink)
                                 .background(kind == k ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -263,7 +263,7 @@ struct V3GeneratorPage: View {
             ForEach(opts, id: \.0) { o in
                 let on = sel.wrappedValue.contains(o.0)
                 Button { Haptic.select(); if on { sel.wrappedValue.remove(o.0) } else { sel.wrappedValue.insert(o.0) } } label: {
-                    Text(o.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
+                    Text(glyph: o.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 38)
                         .foregroundStyle(on ? Color.white : V3C.ink).background(Capsule().fill(on ? V3C.accent : V3C.fill))
                 }.buttonStyle(.plain)
             }

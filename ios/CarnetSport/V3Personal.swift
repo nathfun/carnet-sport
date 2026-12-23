@@ -34,7 +34,7 @@ struct V3ForYouSection: View {
         HStack(spacing: 12) {
             NEmoji(e: x.e, size: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(x.t).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink)
+                Text(x.t).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink)
                 if !x.s.isEmpty { Text(x.s).font(.footnote).foregroundStyle(.secondary) }
             }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
@@ -90,7 +90,7 @@ struct V3NutPrefsPage: View {
         V3Header("Temps en cuisine, au plus")
         V3Pills(options: Self.times, selected: String(d.time)) { set(["time": Int($0) ?? 0]) }
         V3Group {
-            Toggle(isOn: Binding(get: { d.cheap }, set: { set(["cheap": $0]) })) { VStack(alignment: .leading, spacing: 1) { Text("Petit budget").font(.system(size: 16, weight: .semibold)); Text("Les recettes pas chères passent devant").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
+            Toggle(isOn: Binding(get: { d.cheap }, set: { set(["cheap": $0]) })) { VStack(alignment: .leading, spacing: 1) { Text("Petit budget").font(.callout.weight(.semibold)); Text("Les recettes pas chères passent devant").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
         }
         V3Header("Les ingrédients que je n'aime pas")
         HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Champignons, thon…", text: $q) }.padding(.horizontal, 16).frame(height: 48).v3Card(24)
@@ -179,7 +179,7 @@ struct NutStatsSection: View {
     static let partC: [Color] = [Color(red: 1, green: 0.6, blue: 0.25), Color(red: 0.25, green: 0.5, blue: 1), Color(red: 0.2, green: 0.75, blue: 0.5), Color(red: 0.6, green: 0.4, blue: 0.95)]
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Tes analyses").font(.system(size: 24, weight: .bold)).padding(.top, 8)
+            Text("Tes analyses").font(.title2.weight(.bold)).padding(.top, 8)
             V3Segment(options: ["7 jours", "30 jours", "90 jours"], selected: $n)
             if let d {
                 if d.logged == 0 { Text("Note tes repas quelques jours : tes graphiques se rempliront ici.").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24).v3Card() }
@@ -194,7 +194,7 @@ struct NutStatsSection: View {
                 if i > 0 { V3Divider(inset: 66) }
                 HStack(spacing: 12) {
                     NEmoji(e: x.e, size: 40)
-                    VStack(alignment: .leading, spacing: 2) { Text(x.t).font(.system(size: 16, weight: .semibold)); if !x.s.isEmpty { Text(x.s).font(.footnote).foregroundStyle(.secondary) } }.fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 2) { Text(x.t).font(.callout.weight(.semibold)); if !x.s.isEmpty { Text(x.s).font(.footnote).foregroundStyle(.secondary) } }.fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }.padding(.horizontal, 14).padding(.vertical, 10)
             } }
@@ -277,7 +277,7 @@ struct NutStatsSection: View {
             let m = d.tops.map(\.pct).max() ?? 1
             ForEach(d.tops) { x in
                 HStack(spacing: 10) {
-                    Text(x.e).font(.system(size: 22)).frame(width: 30)
+                    Text(x.e).font(.title2).frame(width: 30)
                     VStack(alignment: .leading, spacing: 5) {
                         HStack { Text(x.n).font(.subheadline.weight(.semibold)).lineLimit(1); Spacer(); Text("\(Fmt.num(x.pct, 0)) %").v3Rounded(14) }
                         NBar(v: x.pct, max: m, color: NutC.p)

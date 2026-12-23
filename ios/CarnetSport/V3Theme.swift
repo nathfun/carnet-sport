@@ -183,8 +183,16 @@ extension View {
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(V3C.ink.opacity(V3C.light ? 0.06 : 0.08), lineWidth: 0.5))
     }
     func v3Rounded(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> some View {
-        self.font(.system(size: size, weight: weight, design: .rounded)).monospacedDigit()
+        modifier(V3RoundedFont(size: size, weight: weight))
     }
+}
+
+/// Les chiffres arrondis de l'app. Ils suivent la taille de texte choisie dans les Réglages de l'iPhone.
+struct V3RoundedFont: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
+    func body(content: Content) -> some View { content.font(.system(size: size * unit, weight: weight, design: .rounded)).monospacedDigit() }
 }
 
 /// Bouton rond en verre (chevron, infos…).
@@ -235,7 +243,7 @@ struct V3Header: View {
     let pro: Bool
     init(_ t: String, pro: Bool = false) { text = t; self.pro = pro }
     var body: some View {
-        HStack(spacing: 6) { Text(text.uppercased()).font(.footnote).foregroundStyle(.secondary); if pro { V3ProStar(size: 13) } }.padding(.horizontal, 16).padding(.bottom, -4)
+        HStack(spacing: 6) { Text(text.prefix(1).uppercased() + text.dropFirst()).font(.headline).foregroundStyle(V3C.ink.opacity(0.72)).accessibilityAddTraits(.isHeader); if pro { V3ProStar(size: 13) } }.padding(.horizontal, 4).padding(.top, 6).padding(.bottom, -4)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -247,12 +255,13 @@ struct V3Tile: View {
     let label: String
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(emoji).font(.system(size: 22))
-            (Text(value).font(.system(size: 24, weight: .bold, design: .rounded))
-             + Text(unit).font(.system(size: 15, weight: .medium, design: .rounded)).foregroundColor(.secondary))
+            V3Glyph(emoji).frame(minHeight: 26, alignment: .leading)
+            (Text(value).font(.system(.title2, design: .rounded, weight: .bold))
+             + Text(unit).font(.system(.subheadline, design: .rounded, weight: .medium)).foregroundColor(.secondary))
+                .monospacedDigit().contentTransition(.numericText())
                 .lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
+        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(22).accessibilityElement(children: .combine)
     }
 }
 

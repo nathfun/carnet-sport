@@ -178,7 +178,7 @@ struct V3Workout: View {
             }
             Spacer()
             V3RoundButton(symbol: "list.bullet") { plan = true }
-            Button { ending = true } label: { Text("Terminer").font(.system(size: 16, weight: .semibold)).padding(.horizontal, 16).frame(height: 44) }
+            Button { ending = true } label: { Text("Terminer").font(.callout.weight(.semibold)).padding(.horizontal, 16).frame(height: 44) }
                 .buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
         } }.padding(.horizontal, 16)
     }
@@ -257,7 +257,7 @@ struct V3Workout: View {
             }
             V3Divider()
             Button { Haptic.hit(.light); act("addset") } label: {
-                Label("Ajouter une série", systemImage: "plus").font(.system(size: 17)).foregroundStyle(V3C.accentSoft)
+                Label("Ajouter une série", systemImage: "plus").font(.body).foregroundStyle(V3C.accentSoft)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: 50)
             }.buttonStyle(.plain)
         }.v3Card()
@@ -512,7 +512,7 @@ struct V3Fiche: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(w.ex.n).font(.system(size: 28, weight: .heavy))
+                    Text(w.ex.n).font(.title.weight(.heavy))
                     HStack(spacing: 18) {
                         BodyPair(muscles: w.ex.muscles, height: 130)
                         VStack(alignment: .leading, spacing: 6) {

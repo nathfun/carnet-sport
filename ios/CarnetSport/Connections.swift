@@ -54,8 +54,8 @@ struct MyStreak: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let ud = UserDefaults.standard, n = ud.integer(forKey: "siri.flame"), s = ud.integer(forKey: "siri.sessions"), g = max(1, ud.integer(forKey: "siri.goal"))
         let left = max(0, g - s)
-        let week = left == 0 ? "Cette semaine est déjà validée 💪" : "Encore \(left) séance\(left > 1 ? "s" : "") cette semaine pour la garder."
-        return .result(dialog: n > 0 ? "🔥 \(n) semaine\(n > 1 ? "s" : "") de suite. \(week)" : "Ta flamme n'est pas encore allumée. \(week)")
+        let week = left == 0 ? "Cette semaine est déjà validée" : "Encore \(left) séance\(left > 1 ? "s" : "") cette semaine pour la garder."
+        return .result(dialog: n > 0 ? "\(n) semaine\(n > 1 ? "s" : "") de suite. \(week)" : "Ta flamme n'est pas encore allumée. \(week)")
     }
 }
 

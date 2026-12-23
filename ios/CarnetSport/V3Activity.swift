@@ -93,7 +93,7 @@ struct V3ActivityDetail: View {
                 V3Group {
                     ForEach(Array(r.efforts.enumerated()), id: \.offset) { i, e in
                         if i > 0 { V3Divider() }
-                        HStack { Text(e.n).font(.subheadline.weight(.semibold)); if e.pr { Text("🏆 Record").font(.caption2.weight(.heavy)).foregroundStyle(V3C.accent) }; Spacer(); Text(v3hms(e.sec)).v3Rounded(17) }
+                        HStack { Text(e.n).font(.subheadline.weight(.semibold)); if e.pr { Text(symbol: "trophy.fill", "Record").font(.caption2.weight(.heavy)).foregroundStyle(V3C.accent) }; Spacer(); Text(v3hms(e.sec)).v3Rounded(17) }
                             .padding(.horizontal, 16).frame(minHeight: 46)
                     }
                 }
@@ -104,9 +104,9 @@ struct V3ActivityDetail: View {
 
     var legend: some View {
         HStack(spacing: 6) {
-            Text(overlay == .alt ? "Bas" : "Plus lent").font(.system(size: 10, weight: .semibold))
+            Text(overlay == .alt ? "Bas" : "Plus lent").font(.caption2.weight(.semibold))
             Capsule().fill(V3Heat.legend).frame(width: 70, height: 6)
-            Text(overlay == .alt ? "Haut" : overlay == .speed ? "Plus rapide" : "Plus intense").font(.system(size: 10, weight: .semibold))
+            Text(overlay == .alt ? "Haut" : overlay == .speed ? "Plus rapide" : "Plus intense").font(.caption2.weight(.semibold))
         }.padding(.horizontal, 10).frame(height: 26).foregroundStyle(V3C.ink).v3Glass(Capsule())
     }
     var overlayPicker: some View {
@@ -134,9 +134,9 @@ struct V3ActivityDetail: View {
     @ViewBuilder var zones: some View {
         ForEach(Array(r.zones.enumerated()), id: \.offset) { _, z in V3ZoneCard(z: z) }
         if !r.run && !S.has(.power) {
-            Text("⚙️ Pas de puissance sur cette sortie : les zones de puissance apparaissent avec un capteur de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+            Text(symbol: "gearshape.fill", "Pas de puissance sur cette sortie : les zones de puissance apparaissent avec un capteur de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         } else if !r.run && r.ftp <= 0 {
-            Text("⚙️ Règle ta FTP dans Réglages › Profil sportif pour voir tes zones de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+            Text(symbol: "gearshape.fill", "Règle ta FTP dans Réglages › Profil sportif pour voir tes zones de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
     }
 
@@ -398,7 +398,7 @@ struct V3CardioCompare: View {
                 }
                 .chartYScale(domain: 0...(c.run ? hi - lo : hi))
                 .chartYAxis(.hidden)
-                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.system(size: 9)) } }
+                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.caption2) } }
                 .frame(height: 150)
                 Text(c.run ? "Allure moyenne de tes dernières courses : plus la barre est haute, plus tu étais rapide.\(c.goal > 0 ? " En vert, ton objectif." : "") En orange : cette sortie." : "Vitesse moyenne de tes dernières sorties. En orange : cette sortie.").font(.caption2).foregroundStyle(.secondary)
             }.padding(16).v3Card()
@@ -427,11 +427,11 @@ struct V3BodySection: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { V3Header("Mensurations"); Spacer(); Button { editing = IDBox(id: "new") } label: { Text("+ Mesure").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }.buttonStyle(.plain).padding(.trailing, 4) }
+            HStack { V3Header("Mensurations"); Spacer(); Button { editing = IDBox(id: "new") } label: { Label("Mesure", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(minHeight: 32).foregroundStyle(V3C.accentSoft) }.buttonStyle(.plain).padding(.trailing, 4) }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                 ForEach([("💪", "Bras", latest { $0.bras }), ("〰️", "Taille", latest { $0.taille }), ("🦵", "Cuisses", latest { $0.cuisses }), ("🫁", "Poitrine", latest { $0.poitrine })], id: \.1) { m in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(m.0) \(m.1)").font(.caption).foregroundStyle(.secondary)
+                        Text(glyph: "\(m.0) \(m.1)").font(.footnote).foregroundStyle(.secondary)
                         Text(m.2.map { Fmt.num($0.0) + " cm" } ?? "—").v3Rounded(22, .bold)
                         if let v = m.2, v.1 != 0 { Text("\(v.1 > 0 ? "+" : "−") \(Fmt.num(abs(v.1))) cm depuis le début").font(.caption2).foregroundStyle(.secondary) }
                     }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(20)
@@ -551,7 +551,7 @@ struct V3CompCard: View {
             } else {
                 Button { ui.openSettings = true } label: {
                     HStack(spacing: 12) {
-                        Text("⚖️").font(.system(size: 26))
+                        V3Glyph("⚖️", size: 26)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Relie ta balance").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
                             Text("Masse grasse et masse maigre de Renpho, via Apple Santé").font(.caption).foregroundStyle(.secondary)

@@ -39,7 +39,7 @@ struct V3SallePage: View {
 
     var empty: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("🏟️").font(.system(size: 44))
+            V3Glyph("🏟️", size: 44)
             Text("Où t'entraînes-tu ?").font(.title2.weight(.bold))
             Text("Dis-moi ta salle ou le matériel que tu as chez toi. La bibliothèque, tes programmes et les remplaçants s'adapteront.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button("Choisir ma salle") { pick = true }.buttonStyle(V3PrimaryStyle(height: 52))
@@ -82,7 +82,7 @@ struct V3SallePage: View {
                 if n > 0 { V3Divider() }
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(x.n).font(.system(size: 16, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        Text(x.n).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         Text("\(x.p) · il manque : \(x.why.lowercased())").font(.footnote).foregroundStyle(.secondary)
                     }
                     if x.alts.isEmpty { Text("Aucun équivalent avec ton matériel.").font(.footnote).foregroundStyle(.secondary) }
@@ -122,7 +122,7 @@ struct V3SallePage: View {
                         HStack(spacing: 12) {
                             NEmoji(e: x.e, size: 38)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(x.n).font(.system(size: 16, weight: .semibold))
+                                Text(x.n).font(.callout.weight(.semibold))
                                 Text("\(x.x) exercice\(x.x > 1 ? "s" : "")").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -156,7 +156,7 @@ struct V3SalleAlts: View {
         VStack(alignment: .leading, spacing: 10) {
             if let d, !d.list.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(d.ok ? "🔁 Machine prise ? À la place" : "📍 Pas dans ta salle").font(.headline)
+                    Text(symbol: d.ok ? "repeat" : "mappin.and.ellipse", d.ok ? "Machine prise ? À la place" : "Pas dans ta salle").font(.headline)
                     if !d.ok { Text("Il manque : \(d.why.lowercased()). Avec ton matériel, tu peux faire :").font(.footnote).foregroundStyle(.secondary) }
                 }
                 ForEach(d.list) { a in

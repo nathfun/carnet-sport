@@ -129,13 +129,13 @@ struct SActEditor: View {
                 VStack(alignment: .leading, spacing: 16) {
                     photos
                     VStack(alignment: .leading, spacing: 0) {
-                        TextField("Titre", text: $title).font(.system(size: 19, weight: .bold)).padding(16)
+                        TextField("Titre", text: $title).font(.title3.weight(.bold)).padding(16)
                         V3Divider()
                         TextField("Raconte ta séance : ressenti, contexte, avec qui…", text: $txt, axis: .vertical).lineLimit(4...10).padding(16)
                     }.v3Card()
                     HStack { Label(who, systemImage: hidden ? "eye.slash" : "eye"); Spacer(); Text("\(txt.count)/500").monospacedDigit().foregroundStyle(txt.count > 500 ? Color.red : Color.secondary) }.font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                     V3Group {
-                        Toggle(isOn: $hidden) { VStack(alignment: .leading, spacing: 1) { Text("Masquer du fil").font(.system(size: 16, weight: .semibold)); Text("La séance reste dans ton historique").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
+                        Toggle(isOn: $hidden) { VStack(alignment: .leading, spacing: 1) { Text("Masquer du fil").font(.callout.weight(.semibold)); Text("La séance reste dans ton historique").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
                     }
                     Text("La position GPS de tes photos est retirée avant l'envoi. Ta note privée de séance n'est jamais publiée.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                     if !err.isEmpty { Text(err).font(.footnote).foregroundStyle(.red) }

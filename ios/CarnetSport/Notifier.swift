@@ -12,7 +12,7 @@ enum Notifier {
 
     static func scheduleRest(at date: Date, body: String) {
         let c = UNMutableNotificationContent()
-        c.title = "⏱️ Repos terminé"
+        c.title = "Repos terminé"
         c.body = body
         c.sound = .default
         c.interruptionLevel = .active
@@ -48,7 +48,7 @@ enum Notifier {
 
     static func test() {
         let c = UNMutableNotificationContent()
-        c.title = "🔔 Test réussi"
+        c.title = "Test réussi"
         c.body = "Tu seras prévenu à la fin de tes repos, même sans réseau."
         c.sound = .default
         center.add(UNNotificationRequest(identifier: "test", content: c,

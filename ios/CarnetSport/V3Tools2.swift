@@ -9,7 +9,7 @@ private struct V3StepRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-            VStack(alignment: .leading, spacing: 0) { Text(title).font(.system(size: 16)); Text(value).v3Rounded(15).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 0) { Text(title).font(.callout); Text(value).v3Rounded(15).foregroundStyle(.secondary) }
             Spacer()
             V3RoundButton(symbol: "minus", size: 34, action: { Haptic.select(); minus() })
             V3RoundButton(symbol: "plus", size: 34, action: { Haptic.select(); plus() })
@@ -25,7 +25,7 @@ struct V3Pills: View {
         V3Flow(spacing: 8) {
             ForEach(options, id: \.0) { o in
                 Button { Haptic.select(); pick(o.0) } label: {
-                    Text(o.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
+                    Text(glyph: o.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 38)
                         .foregroundStyle(o.0 == selected ? Color.white : V3C.ink)
                         .background(Capsule().fill(o.0 == selected ? V3C.accent : V3C.fill))
                 }.buttonStyle(.plain)
@@ -43,7 +43,7 @@ private struct V3ActionRow: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(tint).frame(width: 28)
-                Text(title).font(.system(size: 17)).foregroundStyle(tint == .red ? .red : V3C.ink)
+                Text(title).font(.body).foregroundStyle(tint == .red ? .red : V3C.ink)
                 Spacer()
                 if busy { ProgressView() } else { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
             }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
@@ -128,7 +128,7 @@ struct V3AccountPage: View {
                 NavigationLink(value: V3Route.security) {
                     HStack(spacing: 14) {
                         Image(systemName: "key").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                        Text(a.admin ? "Mot de passe et administration" : "Mot de passe").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                        Text(a.admin ? "Mot de passe et administration" : "Mot de passe").font(.body).foregroundStyle(V3C.ink)
                         Spacer()
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
@@ -141,7 +141,7 @@ struct V3AccountPage: View {
             V3Header("Strava")
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
-                    Text("S").font(.system(size: 20, weight: .black)).foregroundStyle(.white).frame(width: 40, height: 40).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: RoundedRectangle(cornerRadius: 10))
+                    Text("S").font(.title3.weight(.black)).foregroundStyle(.white).frame(width: 40, height: 40).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(stravaTitle(a)).font(.headline)
                         Text(stravaText(a)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -156,7 +156,7 @@ struct V3AccountPage: View {
                                 .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.red).v3Glass(Capsule(), interactive: true)
                         }
                     } else {
-                        Button { open("acct:slink") } label: { Text("Connecter Strava").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
+                        Button { open("acct:slink") } label: { Text("Connecter Strava").font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
                             .buttonStyle(.plain).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule())
                     }
                 }
@@ -319,7 +319,7 @@ struct V3CaloriesPage: View {
         // toi
         V3Header("Toi")
         V3Group {
-            HStack { Text("Tu es").font(.system(size: 16)); Spacer()
+            HStack { Text("Tu es").font(.callout); Spacer()
                 Picker("", selection: Binding(get: { c.sex }, set: { v in set { $0.sex = v } })) { Text("Un homme").tag("h"); Text("Une femme").tag("f") }.pickerStyle(.segmented).frame(width: 200)
             }.padding(.horizontal, 16).frame(minHeight: 54)
             V3Divider(inset: 16)
@@ -329,13 +329,13 @@ struct V3CaloriesPage: View {
             V3Divider(inset: 58)
             HStack(spacing: 12) {
                 Image(systemName: "scalemass").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                VStack(alignment: .leading, spacing: 0) { Text("Poids").font(.system(size: 16)); Text("\(Fmt.num(w)) kg · ta dernière pesée dans Moi").v3Rounded(15).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 0) { Text("Poids").font(.callout); Text("\(Fmt.num(w)) kg · ta dernière pesée dans Moi").v3Rounded(15).foregroundStyle(.secondary) }
                 Spacer()
             }.padding(.horizontal, 16).frame(minHeight: 58)
             V3Divider(inset: 58)
             HStack(spacing: 12) {
                 Image(systemName: "percent").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                Text("Masse grasse").font(.system(size: 16)); Spacer()
+                Text("Masse grasse").font(.callout); Spacer()
                 TextField("facultatif", text: $bf).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
                     .onChange(of: bf) { _, v in let x = Double(v.replacingOccurrences(of: ",", with: ".")) ?? 0; set { $0.bf = min(60, max(0, x)) } }
                 Text("%").foregroundStyle(.secondary)
@@ -389,7 +389,7 @@ struct V3CaloriesPage: View {
         return Button { goal(["goal": o.0]) } label: {
             VStack(spacing: 3) {
                 Text(o.1).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(V3C.ink)
-                Text(nut.hide ? (o.0 == "prise" ? "💪" : o.0 == "stable" ? "⚖️" : "🔥") : n(a?.kcal ?? 0)).v3Rounded(20, .bold).foregroundStyle(V3C.ink)
+                Text(glyph: nut.hide ? (o.0 == "prise" ? "💪" : o.0 == "stable" ? "⚖️" : "🔥") : n(a?.kcal ?? 0)).v3Rounded(20, .bold).foregroundStyle(V3C.ink)
                 Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }.frame(maxWidth: .infinity).padding(.vertical, 12).v3Card(18)
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(on ? V3C.accent : .clear, lineWidth: 2))
@@ -422,7 +422,7 @@ struct V3CaloriesPage: View {
         }.padding(18).v3Card()
     }
     func toggle(_ t: String, _ s: String, _ v: Bool, _ f: @escaping (Bool) -> Void) -> some View {
-        Toggle(isOn: Binding(get: { v }, set: { f($0) })) { VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 16, weight: .semibold)); Text(s).font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
+        Toggle(isOn: Binding(get: { v }, set: { f($0) })) { VStack(alignment: .leading, spacing: 1) { Text(t).font(.callout.weight(.semibold)); Text(s).font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
     }
 
     func gauge(_ r: R) -> some View {

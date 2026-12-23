@@ -172,7 +172,7 @@ struct V3ProGate<Content: View>: View {
 
 struct V3ProBadge: View {
     var body: some View {
-        Text("Premium").font(.system(size: 11, weight: .heavy)).foregroundStyle(V3Gold.ink)
+        Text("Premium").font(.caption2.weight(.heavy)).foregroundStyle(V3Gold.ink)
             .padding(.horizontal, 8).frame(height: 20).background(V3Gold.fill, in: Capsule())
     }
 }
@@ -207,7 +207,7 @@ struct V3Paywall: View {
                 VStack(spacing: 10) {
                     V3Avatar(name: store.data?.user.name ?? "", size: 84, gold: true).padding(.bottom, 6)
                     Text("Premium").font(.system(size: 36, weight: .heavy)).foregroundStyle(V3Gold.fill)
-                    Text("Un coach qui connaît chacune de tes séances.").font(.system(size: 17)).multilineTextAlignment(.center)
+                    Text("Un coach qui connaît chacune de tes séances.").font(.body).multilineTextAlignment(.center)
                 }
                 VStack(alignment: .leading, spacing: 16) {
                     line("bubble.left", "Coach", "Il lit tes séances et te dit quoi changer")
@@ -253,7 +253,7 @@ struct V3Paywall: View {
     func line(_ i: String, _ t: String, _ s: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: i).font(.system(size: 20, weight: .medium)).foregroundStyle(V3Gold.text).frame(width: 28)
-            VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 17, weight: .semibold)); Text(s).font(.subheadline).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 1) { Text(t).font(.body.weight(.semibold)); Text(s).font(.subheadline).foregroundStyle(.secondary) }
         }
     }
     func plan(_ y: Bool, _ t: String, _ sub: String, _ price: String, _ note: String) -> some View {
@@ -261,7 +261,7 @@ struct V3Paywall: View {
         return Button { Haptic.select(); year = y } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 24)).foregroundStyle(on ? V3Gold.text : Color.secondary)
-                VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 17, weight: .semibold)); if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(.secondary) } }
+                VStack(alignment: .leading, spacing: 2) { Text(t).font(.body.weight(.semibold)); if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(.secondary) } }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) { Text(price).v3Rounded(19, .bold); if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(V3Gold.text) } }
             }.padding(.horizontal, 16).frame(minHeight: 66).foregroundStyle(V3C.ink)
@@ -317,7 +317,7 @@ struct V3PremiumPage: View {
             if store.data?.user.admin == true && !AppMode.proches {
                 V3Header("Test (toi seul le vois)")
                 Toggle(isOn: Binding(get: { pro.asFree }, set: { pro.asFree = $0; Task { await pro.refresh() } })) {
-                    VStack(alignment: .leading, spacing: 2) { Text("Voir l'app sans Premium").font(.system(size: 16, weight: .semibold)); Text("Comme quelqu'un qui n'est pas ou plus abonné. Un thème exclusif repasse à l'orange.").font(.footnote).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 2) { Text("Voir l'app sans Premium").font(.callout.weight(.semibold)); Text("Comme quelqu'un qui n'est pas ou plus abonné. Un thème exclusif repasse à l'orange.").font(.footnote).foregroundStyle(.secondary) }
                 }.tint(V3C.accent).padding(16).v3Card(22)
             }
         }
@@ -359,7 +359,7 @@ struct V3ThemeTile: View {
             RadialGradient(colors: [p.glow, .clear], center: UnitPoint(x: 0.5, y: 0), startRadius: 0, endRadius: 190)
             VStack(spacing: 10) {
                 HStack {
-                    Text(p.name).font(.system(size: 19, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(p.name).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 4)
                     if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.white, p.accent) }
                     else if locked { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(.white.opacity(0.7)) }
@@ -369,12 +369,12 @@ struct V3ThemeTile: View {
                     Image(systemName: "dumbbell.fill").font(.system(size: 12, weight: .bold)).frame(width: 30, height: 30)
                         .background(LinearGradient(colors: p.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Pecs A").font(.system(size: 14, weight: .bold))
-                        Text("8 exercices").font(.system(size: 11)).foregroundStyle(p.soft)
+                        Text("Pecs A").font(.subheadline.weight(.bold))
+                        Text("8 exercices").font(.caption2).foregroundStyle(p.soft)
                     }.lineLimit(1)
                     Spacer(minLength: 0)
                 }.padding(10).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                Label("Commencer", systemImage: "play.fill").font(.system(size: 12, weight: .bold)).lineLimit(1)
+                Label("Commencer", systemImage: "play.fill").font(.caption.weight(.bold)).lineLimit(1)
                     .frame(maxWidth: .infinity).frame(height: 32)
                     .background(LinearGradient(colors: p.button, startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
                     .overlay { if p == .carbone { Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 1) } }

@@ -97,7 +97,7 @@ struct NScores: View {
                 Circle().trim(from: 0, to: CGFloat(v) / 100).stroke(NutC.score(v), style: StrokeStyle(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(-90))
                 Text("\(v)").v3Rounded(26, .bold)
             }.frame(width: 86, height: 86)
-            VStack(spacing: 1) { Text(t).font(.system(size: 16, weight: .bold)); Text(s).font(.footnote).foregroundStyle(.secondary) }
+            VStack(spacing: 1) { Text(t).font(.callout.weight(.bold)); Text(s).font(.footnote).foregroundStyle(.secondary) }
         }.accessibilityElement(children: .ignore).accessibilityLabel("\(t) : \(v) sur 100, \(s)")
     }
 }
@@ -164,7 +164,7 @@ struct NProductView: View {
                     .frame(width: 80, height: 80).background(Color.white).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)).accessibilityHidden(true)
             } else { NEmoji(e: f.e, size: 80) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(f.n).font(.system(size: 22, weight: .bold)).lineLimit(3)
+                Text(f.n).font(.title2.weight(.bold)).lineLimit(3)
                 Text([f.brand, "\(f.pl)\(f.pl.contains(" g") ? "" : " · \(Fmt.num(f.pg, 0)) g")"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -229,7 +229,7 @@ struct NProductView: View {
                     if i > 0 { V3Divider(inset: 38) }
                     HStack(spacing: 12) {
                         Circle().fill(c).frame(width: 10, height: 10)
-                        VStack(alignment: .leading, spacing: 1) { Text(x.0).font(.system(size: 16, weight: .semibold)); Text(x.1).font(.footnote).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 1) { Text(x.0).font(.callout.weight(.semibold)); Text(x.1).font(.footnote).foregroundStyle(.secondary) }
                         Spacer(); Text(x.2).v3Rounded(15)
                     }.padding(.horizontal, 16).padding(.vertical, 9).frame(minHeight: 54)
                 }
@@ -241,7 +241,7 @@ struct NProductView: View {
         Button { busy = true; Task { await nut.add(a.items.map(\.dict), meal: meal, t: t); done() } } label: {
             HStack(spacing: 12) {
                 NEmoji(e: a.e)
-                VStack(alignment: .leading, spacing: 1) { Text(a.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink); Text(nut.line("", a.kcal, a.p)).font(.footnote).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 1) { Text(a.n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink); Text(nut.line("", a.kcal, a.p)).font(.footnote).foregroundStyle(.secondary) }
                 Spacer(); Image(systemName: "plus.circle.fill").font(.system(size: 28)).foregroundStyle(V3C.accentSoft)
             }.padding(14).v3Card()
         }.buttonStyle(V3PressStyle()).disabled(busy)

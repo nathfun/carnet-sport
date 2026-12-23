@@ -74,7 +74,7 @@ struct V3Auth: View {
                 .padding(14).background(LinearGradient(colors: V3C.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .shadow(color: V3C.accent.opacity(0.45), radius: 20, y: 8)
             Text(m == "setup" ? "Bienvenue" : AppMode.name).font(.subheadline.weight(.bold)).foregroundStyle(V3C.accentSoft)
-            Text(status.title ?? "Connexion").font(.system(size: 34, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+            Text(status.title ?? "Connexion").font(.largeTitle.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
             if let l = status.lead, !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -152,7 +152,7 @@ struct V3Auth: View {
                 ForEach([("gym", "🏋️", "Muscu"), ("run", "🏃", "Course"), ("bike", "🚴", "Vélo")], id: \.0) { k in
                     let on = sp.contains(k.0)
                     Button { Haptic.select(); click("[data-au=sport][data-v=\"\(k.0)\"]") } label: {
-                        VStack(spacing: 6) { Text(k.1).font(.system(size: 30)); Text(k.2).font(.subheadline.weight(.semibold)) }
+                        VStack(spacing: 6) { V3Glyph(k.1, size: 28, tint: on ? .white : nil).frame(height: 36); Text(k.2).font(.subheadline.weight(.semibold)) }
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .foregroundStyle(on ? Color.white : V3C.ink)
                             .background(on ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -206,7 +206,7 @@ struct V3Auth: View {
                 ForEach(Self.aimList, id: \.0) { a in
                     let on = aims.contains(a.0)
                     Button { if on { aims.remove(a.0) } else { aims.insert(a.0) }; Haptic.select() } label: {
-                        HStack(spacing: 8) { Text(a.1).font(.system(size: 22)); Text(a.2).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).lineLimit(2); Spacer(minLength: 0) }
+                        HStack(spacing: 8) { V3Glyph(a.1, size: 20, width: 28); Text(a.2).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).lineLimit(2); Spacer(minLength: 0) }
                             .padding(.horizontal, 12).frame(height: 56)
                             .foregroundStyle(on ? Color.white : V3C.ink)
                             .background(on ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -234,7 +234,7 @@ struct V3Auth: View {
     func small(_ t: String, _ ph: String, _ b: Binding<String>, _ k: UIKeyboardType) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(t).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            TextField(ph, text: b).keyboardType(k).font(.system(size: 20, weight: .semibold, design: .rounded))
+            TextField(ph, text: b).keyboardType(k).font(.system(.title3, design: .rounded, weight: .semibold))
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(18)
     }
     func fields() -> [String: String] { ["au-by": by, "au-h": healthOK ? h : "", "au-w": healthOK ? w : "", "au-goal": goal, "au-obj": obj, "au-sex": sex, "au-freq": "\(freq)", "au-aims": aims.sorted().joined(separator: ",")] }

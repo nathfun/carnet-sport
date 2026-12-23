@@ -290,7 +290,7 @@ struct SPersonRow: View {
                 HStack(spacing: 12) {
                     SAvatar(name: p.name, size: 38, u: p.u)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(p.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(1)
+                        Text(p.name).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(1)
                         Text(sub.isEmpty ? "@\(p.u)" : sub).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 4)
@@ -417,14 +417,14 @@ struct SFeedCard: View {
             HStack(spacing: 10) {
                 if mine { V3Avatar(name: a.ownerName ?? a.owner, size: 40) } else { SAvatar(name: a.ownerName ?? a.owner, size: 40, u: a.owner) }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(mine ? "Toi" : (a.ownerName ?? a.owner)).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink)
+                    Text(mine ? "Toi" : (a.ownerName ?? a.owner)).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink)
                     Text(SFmt.ago(a.start)).font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(Fmt.emoji(a.kind)).font(.system(size: 22))
+                V3Glyph(Fmt.emoji(a.kind))
             }
-            Text(a.name.isEmpty ? "Séance" : a.name).font(.system(size: 22, weight: .bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
-            if let t = a.txt, !t.isEmpty { Text(t).font(.system(size: 16)).foregroundStyle(V3C.ink.opacity(0.9)).lineLimit(4).multilineTextAlignment(.leading) }
+            Text(a.name.isEmpty ? "Séance" : a.name).font(.title2.weight(.bold)).foregroundStyle(V3C.ink).multilineTextAlignment(.leading)
+            if let t = a.txt, !t.isEmpty { Text(t).font(.callout).foregroundStyle(V3C.ink.opacity(0.9)).lineLimit(4).multilineTextAlignment(.leading) }
             if let ph = a.ph, !ph.isEmpty { SPhotoStrip(u: a.owner, ids: ph, tap: false) }
             if let p = a.prs, !p.isEmpty {
                 Label(p.count == 1 ? "Record · \(p[0])" : "\(p.count) records · \(p.prefix(2).joined(separator: ", "))", systemImage: "trophy.fill")
@@ -454,7 +454,7 @@ struct SFeedCard: View {
         let isPR = a.prs?.contains(e.n) == true
         let top = (e.s ?? []).map { $0.kg ?? 0 }.max() ?? 0
         return VStack(alignment: .leading, spacing: 6) {
-            Text(e.n).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            Text(e.n).font(.subheadline.weight(.semibold)).lineLimit(1)
             if let sets = e.s, !sets.isEmpty {
                 SFlow(spacing: 5) {
                     ForEach(Array(sets.enumerated()), id: \.offset) { _, st in
@@ -519,7 +519,7 @@ struct SActPage: View {
                     Spacer()
                 }
                 Text(a.name).font(.system(size: 30, weight: .bold))
-                if let t = a.txt, !t.isEmpty { Text(t).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+                if let t = a.txt, !t.isEmpty { Text(t).font(.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
                 if let ph = a.ph, !ph.isEmpty { SPhotoStrip(u: a.owner, ids: ph) }
                 if a.owner == me {
                     Button { mineEdit = true } label: { Label((a.txt ?? "").isEmpty && (a.ph ?? []).isEmpty ? "Ajouter des photos et un texte" : "Modifier ma publication", systemImage: "camera").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46) }
@@ -567,7 +567,7 @@ struct SActPage: View {
                     }
                 }
                 V3Header("\(det.likes.count) réaction\(det.likes.count > 1 ? "s" : "") · \(det.comments.count) commentaire\(det.comments.count > 1 ? "s" : "")")
-                if !det.likes.isEmpty { Text("💪 " + det.likes.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16) }
+                if !det.likes.isEmpty { Text(symbol: "hand.thumbsup.fill", det.likes.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16) }
                 if !det.comments.isEmpty {
                     V3Group {
                         ForEach(Array(det.comments.enumerated()), id: \.element.id) { i, c in
@@ -675,7 +675,7 @@ struct SMyProfilePage: View {
         V3Page(title: "Mon profil") {
             VStack(spacing: 8) {
                 V3AvatarEditor(name: d.user.name, size: 96)
-                Text(d.user.name).font(.system(size: 26, weight: .bold))
+                Text(d.user.name).font(.title.weight(.bold))
                 Text(["@" + d.user.handle, SFmt.gym(s.me?.privacy.gym)].filter { !$0.isEmpty && $0 != "@" }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if let b = s.me?.privacy.bio, !b.isEmpty { Text(b).multilineTextAlignment(.center).padding(.top, 2) }
             }.frame(maxWidth: .infinity)
@@ -686,7 +686,7 @@ struct SMyProfilePage: View {
             }.padding(.vertical, 12).v3Card()
             HStack(spacing: 10) {
                 NavigationLink(value: V3Route.socFriends(0)) { Label("Ajouter des amis", systemImage: "person.badge.plus") }.buttonStyle(V3PrimaryStyle(height: 46))
-                Button { edit = true } label: { Label("Modifier", systemImage: "pencil").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 18).frame(height: 46) }
+                Button { edit = true } label: { Label("Modifier", systemImage: "pencil").font(.body.weight(.semibold)).padding(.horizontal, 18).frame(height: 46) }
                     .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
             }
             if let inc = s.me?.incoming, !inc.isEmpty {
@@ -697,8 +697,8 @@ struct SMyProfilePage: View {
             V3AthleteCard(d: d)
             HStack(spacing: 10) {
                 Button { scan = true } label: { Label("Scanner un code", systemImage: "qrcode.viewfinder") }.buttonStyle(V3PrimaryStyle(height: 46))
-                ShareLink(item: URL(string: Social.link(d.user.handle))!, message: Text("Ajoute-moi sur \(AppMode.name) 💪")) {
-                    Label("Partager", systemImage: "square.and.arrow.up").font(.system(size: 17, weight: .semibold)).padding(.horizontal, 18).frame(height: 46)
+                ShareLink(item: URL(string: Social.link(d.user.handle))!, message: Text("Ajoute-moi sur \(AppMode.name)")) {
+                    Label("Partager", systemImage: "square.and.arrow.up").font(.body.weight(.semibold)).padding(.horizontal, 18).frame(height: 46)
                 }.foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
             }
             Text("Touche ta carte pour la retourner : ton QR code est au dos.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
@@ -708,7 +708,7 @@ struct SMyProfilePage: View {
                     ForEach(Array(acts.prefix(6).enumerated()), id: \.element.key) { i, a in
                         if i > 0 { V3Divider() }
                         NavigationLink(value: V3Route.socAct(a.owner, a.id)) {
-                            V3Row(leading: Text(Fmt.emoji(a.kind)).font(.system(size: 22)).frame(width: 30), title: a.name,
+                            V3Row(leading: V3Badge(Fmt.emoji(a.kind)), title: a.name,
                                   subtitle: "\(SFmt.ago(a.start)) · \(a.likes ?? 0) réaction\((a.likes ?? 0) > 1 ? "s" : "") · \(a.comments ?? 0) commentaire\((a.comments ?? 0) > 1 ? "s" : "")")
                         }.buttonStyle(V3PressStyle())
                     }
@@ -746,7 +746,7 @@ struct SRequestRow: View {
             NavigationLink(value: V3Route.person(p.u)) {
                 HStack(spacing: 12) {
                     SAvatar(name: p.name, size: 38, u: p.u)
-                    VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("@\(p.u) · veut être ton ami").font(.footnote).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.callout.weight(.semibold)); Text("@\(p.u) · veut être ton ami").font(.footnote).foregroundStyle(.secondary) }
                     Spacer(minLength: 4)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).foregroundStyle(V3C.ink)
@@ -962,7 +962,7 @@ struct SPersonPage: View {
             } else if let p {
                 VStack(spacing: 8) {
                     if p.rel == "self" { V3Avatar(name: p.name, size: 88) } else { SAvatar(name: p.name, size: 88, u: p.u) }
-                    Text(p.name).font(.system(size: 26, weight: .bold))
+                    Text(p.name).font(.title.weight(.bold))
                     Text(["@" + p.u, SFmt.gym(p.gym)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     Label(visName(p.vis) == "Tout le monde" ? "Profil public" : visName(p.vis) == "Personne" ? "Profil privé" : "Profil réservé aux amis",
                           systemImage: p.vis == "public" ? "globe" : p.vis == "private" ? "lock.fill" : "person.2.fill").font(.footnote).foregroundStyle(.secondary)
@@ -1020,10 +1020,10 @@ struct SPersonPage: View {
         let r = p.rel ?? "none"
         HStack(spacing: 10) {
             if p.vis == "public" && r != "friend" {
-                if r == "following" { pill("Suivi ✓", filled: false) { go("unfollow") } } else { pill("Suivre", filled: true) { go("follow") } }
+                if r == "following" { pill("Suivi", filled: false) { go("unfollow") } } else { pill("Suivre", filled: true) { go("follow") } }
             }
             switch r {
-            case "friend": Menu { Button("Retirer de mes amis", role: .destructive) { go("remove") } } label: { pillLabel("Amis ✓", filled: false) }
+            case "friend": Menu { Button("Retirer de mes amis", role: .destructive) { go("remove") } } label: { pillLabel("Amis", filled: false) }
             case "out": pill("Demande envoyée", filled: false) { go("cancel") }
             case "in": pill("Accepter la demande", filled: true) { go("accept") }
             default: pill("Ajouter en ami", filled: p.vis != "public") { go("request") }
@@ -1032,7 +1032,7 @@ struct SPersonPage: View {
     }
     func pill(_ t: String, filled: Bool, _ a: @escaping () -> Void) -> some View { Button(action: a) { pillLabel(t, filled: filled) }.buttonStyle(.plain) }
     func pillLabel(_ t: String, filled: Bool) -> some View {
-        Text(t).font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).frame(height: 46)
+        Text(t).font(.body.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46)
             .foregroundStyle(filled ? .white : V3C.ink)
             .background(filled ? AnyShapeStyle(V3C.accent) : AnyShapeStyle(V3C.fill), in: Capsule())
     }
@@ -1105,7 +1105,7 @@ struct SBlockedPage: View {
                     ForEach(Array(list.enumerated()), id: \.element.u) { i, p in
                         if i > 0 { V3Divider() }
                         HStack {
-                            VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.system(size: 16, weight: .semibold)); Text("@\(p.u)").font(.footnote).foregroundStyle(.secondary) }
+                            VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.callout.weight(.semibold)); Text("@\(p.u)").font(.footnote).foregroundStyle(.secondary) }
                             Spacer()
                             Button("Débloquer") { Task { _ = await s.act("unblock", p.u); await s.refresh() } }.foregroundStyle(V3C.accentSoft)
                         }.padding(.horizontal, 16).frame(minHeight: 58)
@@ -1282,7 +1282,7 @@ struct SNotifsPage: View {
                                     HStack(spacing: 12) {
                                         Text("\(i + 1)").v3Rounded(17, .bold).foregroundStyle(i < 3 ? V3C.accentSoft : .secondary).frame(width: 24)
                                         if row.me { V3Avatar(name: row.name, size: 34) } else { SAvatar(name: row.name, size: 34, u: row.u) }
-                                        VStack(alignment: .leading, spacing: 1) { Text(row.me ? "Toi" : row.name).font(.system(size: 16, weight: .semibold)); Text("\(row.n) séance\(row.n > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary) }
+                                        VStack(alignment: .leading, spacing: 1) { Text(row.me ? "Toi" : row.name).font(.callout.weight(.semibold)); Text("\(row.n) séance\(row.n > 1 ? "s" : "")").font(.caption).foregroundStyle(.secondary) }
                                         Spacer()
                                         Text(Fmt.tons(Int(row.vol))).v3Rounded(16, .semibold)
                                     }.padding(.horizontal, 16).frame(minHeight: 54).foregroundStyle(V3C.ink)

@@ -74,10 +74,10 @@ struct GoogleButton: View {
             Button { Haptic.hit(.medium); g.start() } label: {
                 HStack(spacing: 10) {
                     if g.busy { ProgressView().tint(.black) } else {
-                        Text("G").font(.system(size: 20, weight: .bold, design: .rounded))
+                        Text("G").font(.system(.title3, design: .rounded, weight: .bold))
                             .foregroundStyle(LinearGradient(colors: [Color(red: 0.26, green: 0.52, blue: 0.96), Color(red: 0.92, green: 0.26, blue: 0.21), Color(red: 0.98, green: 0.74, blue: 0.02), Color(red: 0.2, green: 0.66, blue: 0.33)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     }
-                    Text("Continuer avec Google").font(.system(size: 17, weight: .semibold))
+                    Text("Continuer avec Google").font(.body.weight(.semibold))
                 }
                 .foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 54)
                 .background(Color.white, in: Capsule())
@@ -109,7 +109,7 @@ struct V3DataSection: View {
                 HStack(spacing: 14) {
                     Image(systemName: "envelope").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(mail.isEmpty ? "Ajouter mon e-mail" : "E-mail du compte").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                        Text(mail.isEmpty ? "Ajouter mon e-mail" : "E-mail du compte").font(.body).foregroundStyle(V3C.ink)
                         Text(mail.isEmpty ? "Pour récupérer ton mot de passe si tu l'oublies" : mail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
@@ -121,7 +121,7 @@ struct V3DataSection: View {
                 HStack(spacing: 14) {
                     Image(systemName: "arrow.down.doc").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Télécharger mes données").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                        Text("Télécharger mes données").font(.body).foregroundStyle(V3C.ink)
                         Text("Tout ton compte dans un fichier").font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -132,7 +132,7 @@ struct V3DataSection: View {
             Button { typed = ""; askDelete = true } label: {
                 HStack(spacing: 14) {
                     Image(systemName: "trash").font(.system(size: 18, weight: .medium)).foregroundStyle(.red).frame(width: 28)
-                    Text("Supprimer mon compte").font(.system(size: 17)).foregroundStyle(.red)
+                    Text("Supprimer mon compte").font(.body).foregroundStyle(.red)
                     Spacer()
                     if deleting { ProgressView() }
                 }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())

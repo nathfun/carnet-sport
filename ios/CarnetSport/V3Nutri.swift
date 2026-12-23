@@ -89,7 +89,7 @@ struct NEmoji: View {
     let e: String
     var size: CGFloat = 44
     var body: some View {
-        Text(e).font(.system(size: size * 0.55)).frame(width: size, height: size)
+        V3Glyph(e, size: size * 0.46).frame(width: size, height: size)
             .background(V3C.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
     }
 }
@@ -215,14 +215,14 @@ struct V3NutritionPage: View {
             Circle().stroke(V3C.track, lineWidth: 12)
             Circle().trim(from: 0, to: CGFloat(min(1, v / m))).stroke(V3C.accent, style: StrokeStyle(lineWidth: 12, lineCap: .round)).rotationEffect(.degrees(-90))
             VStack(spacing: 1) {
-                Text(Fmt.num(abs(left), 0)).font(.system(size: 28, weight: .bold, design: .rounded)).contentTransition(.numericText())
+                Text(Fmt.num(abs(left), 0)).font(.system(.title, design: .rounded, weight: .bold)).contentTransition(.numericText())
                 Text(nut.hide ? (left >= 0 ? "g de protéines" : "g en plus") : (left >= 0 ? "kcal restantes" : "kcal en plus")).font(.caption2).foregroundStyle(.secondary)
             }
         }.frame(width: 126, height: 126)
     }
     func macro(_ n: String, _ v: Double, _ m: Double, _ c: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack { Text(n).font(.subheadline); Spacer(); Text(m - v > 0.5 ? "\(Fmt.num(m - v, 0)) g" : "✓").v3Rounded(14) }
+            HStack { Text(n).font(.subheadline); Spacer(); (m - v > 0.5 ? Text("\(Fmt.num(m - v, 0)) g") : Text("\(Image(systemName: "checkmark"))")).v3Rounded(14) }
             NBar(v: v, max: m, color: c)
         }
     }
@@ -263,7 +263,7 @@ struct V3NutritionPage: View {
                             HStack(spacing: 12) {
                                 NEmoji(e: r.e, size: 40)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(r.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(1)
+                                    Text(r.n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(1)
                                     Text(nut.line("\(Fmt.num(r.w, 0)) g", r.kcal, r.p)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
@@ -275,7 +275,7 @@ struct V3NutritionPage: View {
                         HStack(spacing: 12) {
                             Image(systemName: "plus").font(.system(size: 17, weight: .bold)).foregroundStyle(V3C.accentSoft).frame(width: 40, height: 40)
                                 .background(V3C.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                            Text(m.rows.isEmpty ? "Ajouter" : "Ajouter autre chose").font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.accentSoft)
+                            Text(m.rows.isEmpty ? "Ajouter" : "Ajouter autre chose").font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                             Spacer()
                         }.padding(.horizontal, 14).frame(minHeight: 58).contentShape(Rectangle())
                     }.buttonStyle(V3PressStyle())
@@ -285,7 +285,7 @@ struct V3NutritionPage: View {
     }
     func water(_ d: NutDay) -> some View {
         HStack(spacing: 12) {
-            Text("💧").font(.system(size: 24))
+            V3Glyph("💧", size: 24)
             VStack(alignment: .leading) { Text("Eau").font(.headline); Text("\(Fmt.num(Double(d.water) * 0.25, 2)) L").v3Rounded(13, .medium).foregroundStyle(.secondary) }
             Spacer()
             V3RoundButton(symbol: "minus", size: 36, tint: V3C.ink) { Task { await nut.act("water", ["t": t, "d": -1]) } }.accessibilityLabel("Retirer un verre")
@@ -439,7 +439,7 @@ struct NAddSheet: View {
                 Button { product = b } label: {
                     HStack(spacing: 12) {
                         NEmoji(e: b.food.e, size: 40)
-                        VStack(alignment: .leading, spacing: 1) { Text(b.food.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(1); Text(b.food.brand).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+                        VStack(alignment: .leading, spacing: 1) { Text(b.food.n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(1); Text(b.food.brand).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
                         Spacer(minLength: 0); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }.padding(.horizontal, 14).frame(minHeight: 58).contentShape(Rectangle())
                 }.buttonStyle(V3PressStyle())
@@ -482,7 +482,7 @@ struct NAddSheet: View {
     func row(_ e: String, _ n: String, _ s: String, on: Bool?) -> some View {
         HStack(spacing: 12) {
             NEmoji(e: e, size: 40)
-            VStack(alignment: .leading, spacing: 1) { Text(n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(1); Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 1) { Text(n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(1); Text(s).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength: 4)
             if let on { mark(on) }
         }.padding(.horizontal, 14).frame(minHeight: 58).contentShape(Rectangle())

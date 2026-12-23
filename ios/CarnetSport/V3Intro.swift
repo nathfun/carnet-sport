@@ -25,7 +25,7 @@ struct V3Hint: View {
             VStack(alignment: .leading, spacing: 0) {
                 if !down { tip }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.system(size: 16, weight: .bold))
+                    Text(title).font(.callout.weight(.bold))
                     Text(text).font(.subheadline).opacity(0.92)
                     Button("Compris") { Haptic.select(); hints.done(key) }
                         .font(.subheadline.weight(.bold)).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 34, alignment: .trailing)
@@ -89,7 +89,7 @@ struct V3PremiumIntro: View {
     func head(_ t: String, _ s: String, _ place: String = "") -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(t).font(.system(size: 31, weight: .bold)).tracking(-0.5)
-            Text(s).font(.system(size: 17)).foregroundStyle(.secondary)
+            Text(s).font(.body).foregroundStyle(.secondary)
             if !place.isEmpty { Label(place, systemImage: "mappin.and.ellipse").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft).padding(.top, 2) }
         }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -141,10 +141,10 @@ struct V3PremiumIntro: View {
         }
     }
     func point(_ k: String, _ t: String, _ s: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) { Circle().fill(CoachC.color(k)).frame(width: 10, height: 10); VStack(alignment: .leading, spacing: 2) { Text(t).font(.system(size: 17, weight: .semibold)); Text(s).font(.subheadline).foregroundStyle(.secondary) } }
+        HStack(alignment: .firstTextBaseline, spacing: 12) { Circle().fill(CoachC.color(k)).frame(width: 10, height: 10); VStack(alignment: .leading, spacing: 2) { Text(t).font(.body.weight(.semibold)); Text(s).font(.subheadline).foregroundStyle(.secondary) } }
     }
     func say(_ t: String, me: Bool) -> some View {
-        Text(t).font(.system(size: 16)).foregroundStyle(me ? .white : V3C.ink).padding(.horizontal, 15).padding(.vertical, 11).background(me ? V3C.accent : V3C.fill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        Text(t).font(.callout).foregroundStyle(me ? .white : V3C.ink).padding(.horizontal, 15).padding(.vertical, 11).background(me ? V3C.accent : V3C.fill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .frame(maxWidth: .infinity, alignment: me ? .trailing : .leading).fixedSize(horizontal: false, vertical: true)
     }
     func perk(_ i: String, _ t: String, _ s: String) -> some View { V3Row(leading: Image(systemName: i).font(.system(size: 19, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 30), title: t, subtitle: s, chevron: false) }

@@ -116,7 +116,7 @@ struct V3CoachChat: View {
     func bubble(_ t: String, me: Bool) -> some View {
         HStack(spacing: 0) {
             if me { Spacer(minLength: 48) }
-            Text(t).font(.system(size: 16)).foregroundStyle(me ? .white : V3C.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(t).font(.callout).foregroundStyle(me ? .white : V3C.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 15).padding(.vertical, 11)
                 .background(me ? V3C.accent : V3C.fill, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: me ? 20 : 6, bottomTrailingRadius: me ? 6 : 20, topTrailingRadius: 20, style: .continuous))
                 .accessibilityLabel((me ? "Toi : " : "Coach : ") + t)
@@ -233,12 +233,12 @@ struct V3CoachConsentBody: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(t).font(.headline)
             ForEach(L, id: \.self) { x in
-                HStack(alignment: .firstTextBaseline, spacing: 12) { Image(systemName: yes ? "checkmark" : "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(yes ? V3C.green : .secondary).frame(width: 18); Text(x).font(.system(size: 16)).foregroundStyle(yes ? V3C.ink : .secondary) }
+                HStack(alignment: .firstTextBaseline, spacing: 12) { Image(systemName: yes ? "checkmark" : "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(yes ? V3C.green : .secondary).frame(width: 18); Text(x).font(.callout).foregroundStyle(yes ? V3C.ink : .secondary) }
             }
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
     }
     func option(_ t: String, _ s: String, _ v: Binding<Bool>) -> some View {
-        Toggle(isOn: v) { VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 16)); Text(s).font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 18).padding(.vertical, 10)
+        Toggle(isOn: v) { VStack(alignment: .leading, spacing: 1) { Text(t).font(.callout); Text(s).font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 18).padding(.vertical, 10)
     }
     func go(_ on: Bool) {
         busy = true; error = ""

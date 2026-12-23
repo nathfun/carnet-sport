@@ -38,7 +38,7 @@ struct PlatImage: View {
     var body: some View {
         if !ph.isEmpty { SPhotoView(u: u, id: ph, dish: dish) }
         else if art >= 0 { Color.clear.overlay { Image("plat-\(art)").resizable().scaledToFill() }.clipped() }
-        else { ZStack { Rectangle().fill(V3C.accentGradient).opacity(0.35); Text("🍽️").font(.system(size: 38)) } }
+        else { ZStack { Rectangle().fill(V3C.accentGradient).opacity(0.35); V3Glyph("🍽️", size: 38) } }
     }
 }
 
@@ -92,7 +92,7 @@ struct PlatSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             PlatImage(u: (d.u ?? "").isEmpty ? me : d.u!, ph: d.ph ?? "", dish: d.remote, art: art).frame(height: 240).clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
-                Text(d.n).font(.system(size: 26, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                Text(d.n).font(.title.weight(.bold)).fixedSize(horizontal: false, vertical: true)
                 Text([d.mine == true ? "Ton plat" : "Par \(d.by ?? "") · @\(d.u ?? "")", (d.min ?? 0) > 0 ? "\(Int(d.min!)) min" : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
             }
             if d.hidden == true { note("eye.slash.fill", "Masqué après plusieurs signalements, en attendant une vérification.") }
@@ -191,7 +191,7 @@ struct PlatEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     photo
-                    TextField("Nom du plat", text: $n).font(.system(size: 19, weight: .bold)).padding(.horizontal, 16).frame(height: 56).v3Card(20)
+                    TextField("Nom du plat", text: $n).font(.title3.weight(.bold)).padding(.horizontal, 16).frame(height: 56).v3Card(20)
                     ingredients
                     if let c = calc, !items.isEmpty { VStack(alignment: .leading, spacing: 6) { Text(nut.hide ? "Une part" : "Une part : \(Fmt.num(c.kcal, 0)) kcal").font(.headline); NMacroText(p: c.p, g: c.g, l: c.l); Text("Calculé depuis tes ingrédients.").font(.footnote).foregroundStyle(.secondary) }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(20) }
                     V3Group {
@@ -262,12 +262,12 @@ struct PlatEditor: View {
             opt("me", "🔒", "Moi seulement", "")
         }
         if needRights {
-            Toggle(isOn: $rights) { VStack(alignment: .leading, spacing: 2) { Text("J'ai le droit d'utiliser cette photo").font(.system(size: 16, weight: .semibold)); Text("Je l'ai prise, ou elle est libre de droits.").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(16).v3Card(20)
+            Toggle(isOn: $rights) { VStack(alignment: .leading, spacing: 2) { Text("J'ai le droit d'utiliser cette photo").font(.callout.weight(.semibold)); Text("Je l'ai prise, ou elle est libre de droits.").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(16).v3Card(20)
         }
     }
     func opt(_ k: String, _ e: String, _ t: String, _ s: String) -> some View {
         Button { Haptic.select(); withAnimation { vis = k } } label: {
-            HStack(spacing: 12) { Text(e).font(.system(size: 22)).frame(width: 30); VStack(alignment: .leading, spacing: 1) { Text(t).foregroundStyle(V3C.ink); if !s.isEmpty { Text(s).font(.footnote).foregroundStyle(.secondary) } }; Spacer(); Image(systemName: vis == k ? "checkmark.circle.fill" : "circle").foregroundStyle(vis == k ? V3C.accent : Color.secondary) }.padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
+            HStack(spacing: 12) { V3Glyph(e, size: 20, width: 30); VStack(alignment: .leading, spacing: 1) { Text(t).foregroundStyle(V3C.ink); if !s.isEmpty { Text(s).font(.footnote).foregroundStyle(.secondary) } }; Spacer(); Image(systemName: vis == k ? "checkmark.circle.fill" : "circle").foregroundStyle(vis == k ? V3C.accent : Color.secondary) }.padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(vis == k ? .isSelected : [])
     }
     func chip(_ t: String, _ on: Bool, _ f: @escaping () -> Void) -> some View {
@@ -342,7 +342,7 @@ struct PlatAddItem: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(list) { f in
-                            Button { sel = f; g = f.pg > 0 ? f.pg : 100 } label: { HStack(spacing: 12) { Text(f.e).font(.system(size: 22)); VStack(alignment: .leading, spacing: 1) { Text(f.n).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Text("\(Fmt.num(f.kcal, 0)) kcal pour 100 g").font(.footnote).foregroundStyle(.secondary) }; Spacer() }.padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle()) }.buttonStyle(.plain)
+                            Button { sel = f; g = f.pg > 0 ? f.pg : 100 } label: { HStack(spacing: 12) { Text(f.e).font(.title2); VStack(alignment: .leading, spacing: 1) { Text(f.n).foregroundStyle(V3C.ink).multilineTextAlignment(.leading); Text("\(Fmt.num(f.kcal, 0)) kcal pour 100 g").font(.footnote).foregroundStyle(.secondary) }; Spacer() }.padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle()) }.buttonStyle(.plain)
                             V3Divider(inset: 54)
                         }
                     }.v3Card().padding(16)

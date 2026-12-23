@@ -22,7 +22,7 @@ final class V3Tour: ObservableObject {
         Step(tab: "progress", anchor: "tab:progress", icon: "chart.bar.fill", title: "Progrès", text: "Ton journal, tes records, ta charge max, les courbes de chaque exercice, tes mesures et tes bilans du mois."),
         Step(tab: "tools", anchor: "tab:tools", icon: "square.grid.2x2.fill", title: "Outils", text: "Le journal de tes repas, le scanner de produits et plus de 200 recettes. Et aussi les chronos et ta charge max. La petite étoile dorée signale ce qui est dans Premium."),
         Step(tab: "me", anchor: "tab:me", icon: "person.fill", title: "Moi", text: "Tes stats, tes badges et ta carte athlète. Incline ton iPhone pour la voir bouger, touche-la pour la retourner."),
-        Step(tab: "home", anchor: nil, icon: "checkmark.seal.fill", title: "Tu es prêt 💪", text: "Tu peux revoir cette visite quand tu veux dans Réglages › Compte. Bonne séance !"),
+        Step(tab: "home", anchor: nil, icon: "checkmark.seal.fill", title: "Tu es prêt", text: "Tu peux revoir cette visite quand tu veux dans Réglages › Compte. Bonne séance !"),
     ]
     @Published var index: Int? = nil
     /// Positions des éléments à montrer. Elles changent à chaque pixel de défilement : on ne prévient l'écran que pendant la visite, sinon toute l'app se redessine en continu.
@@ -123,7 +123,7 @@ struct V3TourOverlay: View {
             HStack(spacing: 10) {
                 Image(systemName: s.icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 36, height: 36).background(V3C.accentGradient, in: Circle())
-                Text(s.title).font(.system(size: 20, weight: .bold)).foregroundStyle(V3C.ink)
+                Text(s.title).font(.title3.weight(.bold)).foregroundStyle(V3C.ink)
                 Spacer()
                 Text("\(i + 1)/\(n)").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
             }

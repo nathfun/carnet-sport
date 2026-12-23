@@ -91,7 +91,7 @@ struct V3Bars: View {
         Chart(Array(values.enumerated()), id: \.offset) { i, v in
             BarMark(x: .value("x", labels.indices.contains(i) ? labels[i] : "\(i)"), y: .value("y", v), width: .ratio(0.62))
                 .foregroundStyle(i == values.count - 1 ? V3C.accent : V3C.accent.opacity(0.35)).cornerRadius(5)
-                .annotation(position: .top) { if showValues && v > 0 { Text(fmt(v)).font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary) } }
+                .annotation(position: .top) { if showValues && v > 0 { Text(fmt(v)).font(.system(.caption2, design: .rounded)).foregroundStyle(.secondary) } }
         }
         .chartYAxis(.hidden)
         .chartXAxis(labels.isEmpty ? .hidden : .automatic)
@@ -132,9 +132,15 @@ struct V3CalendarBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                V3RoundButton(symbol: "chevron.left", size: 38) { shift(-1) }
-                Spacer(); Text(monthTitle).font(.headline); Spacer()
-                V3RoundButton(symbol: "chevron.right", size: 38) { shift(1) }
+                Text(monthTitle).font(.title2.weight(.bold)).contentTransition(.numericText()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                // Un retour direct, seulement quand on s'est éloigné.
+                if !cal.isDate(month, equalTo: Date(), toGranularity: .month) {
+                    Button("Aujourd'hui") { Haptic.select(); withAnimation(V3Motion.pass) { month = Date(); selected = Date() } }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).frame(minHeight: 44).transition(.opacity)
+                }
+                V3RoundButton(symbol: "chevron.left", tint: V3C.ink) { shift(-1) }.accessibilityLabel("Mois précédent")
+                V3RoundButton(symbol: "chevron.right", tint: V3C.ink) { shift(1) }.accessibilityLabel("Mois suivant")
             }
             VStack(spacing: 8) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
@@ -144,9 +150,9 @@ struct V3CalendarBody: View {
                     ForEach(Array(days.enumerated()), id: \.offset) { _, day in
                         if let day { cell(day) } else { Color.clear.frame(height: 46) }
                     }
-                }
+                }.id(monthTitle).transition(.opacity)
                 HStack(spacing: 16) {
-                    legend(V3C.accent, "Muscu"); legend(.blue, "Course"); legend(V3C.green, "Vélo")
+                    legend(V3C.accent, "Muscu"); if d.hasRun { legend(.blue, "Course") }; if d.hasBike { legend(V3C.green, "Vélo") }
                 }.font(.caption).foregroundStyle(.secondary).padding(.top, 4)
             }.padding(12).v3Card()
             dayDetail
@@ -174,8 +180,10 @@ struct V3CalendarBody: View {
             }
             .frame(maxWidth: .infinity).frame(height: 46)
             .background { if isSel { Circle().fill(V3C.accent).frame(width: 44, height: 44) } else if isToday { Circle().stroke(V3C.accent, lineWidth: 2).frame(width: 42, height: 42) } }
-            .foregroundStyle(isSel ? Color.white : V3C.ink)
+            .foregroundStyle(isSel ? Color.white : V3C.ink).contentShape(Rectangle())
         }.buttonStyle(.plain)
+        .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR"))) + (kinds.isEmpty ? planned ? ", séance prévue" : "" : ", entraînement fait"))
+        .accessibilityAddTraits(isSel ? .isSelected : [])
     }
     var dayDetail: some View {
         let info = d.cal[Self.key(selected)]
@@ -188,14 +196,18 @@ struct V3CalendarBody: View {
                     let id = (info?.i ?? []).count > i ? info!.i![i] : ""
                     let sub = (info?.s ?? []).count > i ? info!.s![i] : ""
                     Button { if !id.isEmpty { Haptic.select(); detailID = IDBox(id: id) } } label: {
-                        V3Row(leading: Text(Fmt.emoji(info?.k[i] ?? "gym")).font(.system(size: 24)).frame(width: 34), title: n, subtitle: sub.isEmpty ? "Faite" : "Faite · " + sub, chevron: !id.isEmpty)
+                        V3Row(leading: V3Badge(Fmt.emoji(info?.k[i] ?? "gym")), title: n, subtitle: sub.isEmpty ? "Faite" : "Faite · " + sub, chevron: !id.isEmpty)
                     }.buttonStyle(V3PressStyle()).disabled(id.isEmpty)
                 }
                 ForEach(Array((info?.pp ?? []).enumerated()), id: \.offset) { i, p in
                     if i > 0 || !(info?.n.isEmpty ?? true) { V3Divider(inset: 62) }
                     Button { Haptic.select(); planSel = p } label: {
-                        V3Row(leading: Text(Fmt.emoji(p.kind)).font(.system(size: 24)).frame(width: 34), title: p.name, subtitle: (p.done ? "Faite" : "Prévue") + (p.moment.isEmpty ? "" : " · " + p.moment.lowercased()))
+                        V3Row(leading: V3Badge(Fmt.emoji(p.kind)), title: p.name, subtitle: (p.done ? "Faite" : "Prévue") + (p.moment.isEmpty ? "" : " · " + p.moment.lowercased()))
                     }.buttonStyle(V3PressStyle())
+                    .contextMenu {
+                        if !p.sid.isEmpty && !p.done { Button { Haptic.hit(.medium); PhoneUI.shared.command("start", p.sid) } label: { Label("Commencer maintenant", systemImage: "play.fill") } }
+                        Button { planSel = p } label: { Label("Voir la séance", systemImage: "list.bullet") }
+                    }
                 }
                 if !(info?.n.isEmpty ?? true) || !(info?.pp ?? []).isEmpty { V3Divider(inset: 62) }
                 Button { planNew = true } label: {
@@ -254,9 +266,9 @@ struct V3PerfPage: View {
                 ForEach(Array(g.e1.enumerated()), id: \.element.id) { i, r in
                     if i > 0 { V3Divider(inset: 62) }
                     HStack(spacing: 12) {
-                        Text("🏋️").font(.system(size: 22)).frame(width: 34)
+                        V3Badge("🏋️")
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(r.n).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                            Text(r.n).font(.callout.weight(.semibold)).lineLimit(1)
                             Text("Record \(Fmt.num(r.kg)) kg × \(r.r)").font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -272,7 +284,7 @@ struct V3PerfPage: View {
                     if i > 0 { V3Divider(inset: 16) }
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(e.n).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                            Text(e.n).font(.callout.weight(.semibold)).lineLimit(1)
                             if !e.rec.isEmpty { Text("Record \(e.rec)").font(.footnote).foregroundStyle(.secondary) }
                         }
                         Spacer()
@@ -317,7 +329,7 @@ struct V3Medal: View {
         }
     }
     var body: some View {
-        Text(b.i).font(.system(size: size * 0.46))
+        V3Glyph(b.i, size: size * 0.42, tint: b.won > 0 ? Color.black.opacity(0.7) : .white)
             .frame(width: size, height: size)
             .background(Circle().fill(RadialGradient(colors: colors, center: UnitPoint(x: 0.35, y: 0.3), startRadius: 1, endRadius: size * 0.75)))
             .overlay(Circle().stroke(V3C.ink.opacity(0.35), lineWidth: 1).padding(2))
@@ -347,7 +359,7 @@ struct V3BadgesPage: View {
             if let c = d.badges.ch {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Défi de \(c.month) · encore \(c.left) jour\(c.left > 1 ? "s" : "")").font(.footnote.weight(.semibold)).foregroundStyle(.orange)
-                    Text("🎯 \(c.n)").font(.title3.weight(.bold))
+                    Text(symbol: "target", "\(c.n)").font(.title3.weight(.bold))
                     ProgressView(value: min(c.v, c.g), total: max(c.g, 1)).tint(V3C.accent)
                     Text("\(Fmt.num(min(c.v, c.g)))\(c.u) sur \(Fmt.num(c.g))\(c.u)\(c.done ? " · réussi !" : "")").v3Rounded(13, .medium).foregroundStyle(.secondary)
                 }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -370,7 +382,7 @@ struct V3BadgesPage: View {
         }
         .sheet(item: $picked) { b in
             VStack(spacing: 12) {
-                V3Medal(b: b, size: 110).padding(.top, 24)
+                V3Medal(b: b, size: 110).v3Cheer().padding(.top, 24)
                 Text(b.n).font(.title2.weight(.bold))
                 Text(b.d).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 if b.won > 0 {
@@ -402,7 +414,7 @@ struct V3SettingsPage: View {
     func stepRow(_ symbol: String, _ title: String, _ value: String, _ minus: @escaping () -> Void, _ plus: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-            VStack(alignment: .leading, spacing: 0) { Text(title).font(.system(size: 16)); Text(value).v3Rounded(15).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 0) { Text(title).font(.callout); Text(value).v3Rounded(15).foregroundStyle(.secondary) }
             Spacer()
             V3RoundButton(symbol: "minus", size: 34, action: minus)
             V3RoundButton(symbol: "plus", size: 34, action: plus)
@@ -411,14 +423,14 @@ struct V3SettingsPage: View {
     var sportsRow: some View {
         HStack(spacing: 12) {
             Image(systemName: "figure.strengthtraining.traditional").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-            Text("Sports").font(.system(size: 16))
+            Text("Sports").font(.callout)
             Spacer()
             ForEach([("gym", "🏋️"), ("run", "🏃"), ("bike", "🚴")], id: \.0) { k in
                 Button {
                     if k.0 == "gym" { return }; if sports.contains(k.0) { sports.remove(k.0) } else { sports.insert(k.0) }; sports.insert("gym")
                     ui.command("setpref", ["gym", "run", "bike"].filter { sports.contains($0) }.joined(separator: ","), extra: ["key": "sports"])
                 } label: {
-                    Text(k.1).font(.system(size: 20)).frame(width: 40, height: 40)
+                    V3Glyph(k.1, size: 17, tint: sports.contains(k.0) ? V3C.accentSoft : .secondary).frame(width: 44, height: 44)
                         .background(Circle().fill(sports.contains(k.0) ? V3C.accent.opacity(0.35) : V3C.fill))
                         .overlay(Circle().stroke(sports.contains(k.0) ? V3C.accent : .clear, lineWidth: 1.5))
                 }.buttonStyle(.plain)
@@ -429,7 +441,7 @@ struct V3SettingsPage: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                Text(title).font(.system(size: 17)).foregroundStyle(V3C.ink)
+                Text(title).font(.body).foregroundStyle(V3C.ink)
                 Spacer()
                 if !value.isEmpty { Text(value).foregroundStyle(.secondary).lineLimit(1) }
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -475,7 +487,7 @@ struct V3SettingsPage: View {
                 NavigationLink(value: V3Route.appearance) {
                     HStack(spacing: 14) {
                         Image(systemName: "paintpalette").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                        Text("Apparence").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                        Text("Apparence").font(.body).foregroundStyle(V3C.ink)
                         Spacer()
                         Text(V3C.palette.name + (V3C.light ? " · clair" : "")).foregroundStyle(.secondary).lineLimit(1)
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -489,7 +501,7 @@ struct V3SettingsPage: View {
                 NavigationLink(value: V3Route.backup) {
                     HStack(spacing: 14) {
                         Image(systemName: "externaldrive").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                        Text("Sauvegarde et import").font(.system(size: 17)).foregroundStyle(V3C.ink)
+                        Text("Sauvegarde et import").font(.body).foregroundStyle(V3C.ink)
                         Spacer()
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
@@ -534,7 +546,7 @@ struct V3ChargeMaxPage: View {
                 Button("Barre libre (sans exercice)") { pick = "" }
                 ForEach(d.records) { r in Button(r.n) { pick = r.id; kg = r.kg; reps = r.r } }
             } label: {
-                HStack { Text("🏋️").font(.title2); VStack(alignment: .leading) { Text(rec?.n ?? "Barre libre").font(.headline).foregroundStyle(V3C.ink).lineLimit(1); Text("Changer d'exercice").font(.footnote).foregroundStyle(.secondary) }; Spacer(); Image(systemName: "chevron.up.chevron.down").foregroundStyle(.secondary) }
+                HStack { V3Badge("🏋️"); VStack(alignment: .leading) { Text(rec?.n ?? "Barre libre").font(.headline).foregroundStyle(V3C.ink).lineLimit(1); Text("Changer d'exercice").font(.footnote).foregroundStyle(.secondary) }; Spacer(); Image(systemName: "chevron.up.chevron.down").foregroundStyle(.secondary) }
                     .padding(16).v3Card()
             }
             VStack(spacing: 10) {
@@ -690,7 +702,7 @@ struct V3ChronosPage: View {
     }
     func stepper(_ t: String, _ v: String, _ minus: @escaping () -> Void, _ plus: @escaping () -> Void) -> some View {
         HStack {
-            Text(t).font(.system(size: 17))
+            Text(t).font(.body)
             Spacer()
             V3RoundButton(symbol: "minus", size: 36) { minus(); Haptic.select() }
             Text(v).v3Rounded(20).frame(width: 74)
@@ -760,13 +772,13 @@ struct V3ComparePage: View {
         V3Group {
             if let w1, let w2 { line("⚖️", "Poids", w2.kg - w1.kg, "kg", lowerGood: true); V3Divider(inset: 62) }
             if let b1, let b2, b1.t != b2.t { line("💪", "Tour de bras", b2.bras - b1.bras, "cm", lowerGood: false); V3Divider(inset: 62) }
-            V3Row(leading: Text("🏋️").font(.system(size: 22)).frame(width: 34), title: "Séances", trailing: "\(n)", chevron: false)
+            V3Row(leading: V3Badge("🏋️"), title: "Séances", trailing: "\(n)", chevron: false)
         }
     }
     func line(_ e: String, _ t: String, _ v: Double, _ u: String, lowerGood: Bool) -> some View {
         HStack(spacing: 12) {
-            Text(e).font(.system(size: 22)).frame(width: 34)
-            Text(t).font(.system(size: 17, weight: .semibold))
+            V3Badge(e)
+            Text(t).font(.body.weight(.semibold))
             Spacer()
             Text("\(v > 0 ? "+ " : v < 0 ? "− " : "")\(Fmt.num(abs(v))) \(u)").v3Rounded(17)
                 .foregroundStyle(v == 0 ? .secondary : ((v < 0) == lowerGood ? V3C.green : .orange))
@@ -805,7 +817,7 @@ struct V3ModelPage: View {
                     HStack(spacing: 12) {
                         BodyPair(muscles: e.m, height: 40).frame(width: 46, height: 48).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(e.n).font(.system(size: 16, weight: .semibold)).lineLimit(2)
+                            Text(e.n).font(.callout.weight(.semibold)).lineLimit(2)
                             Text("\(e.sets) × \(e.reps) · repos \(e.rest >= 60 ? "\(e.rest / 60) min\(e.rest % 60 > 0 ? " \(e.rest % 60)" : "")" : "\(e.rest) s")\(e.ss ? " · superset" : "")").font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -881,7 +893,7 @@ struct V3AppearancePage: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Prévu aujourd'hui").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
-                    Text("Pecs A").font(.system(size: 24, weight: .bold)).foregroundStyle(V3C.ink)
+                    Text("Pecs A").font(.title2.weight(.bold)).foregroundStyle(V3C.ink)
                 }
                 Spacer()
                 V3Flame(weeks: 4, base: 40)
@@ -902,7 +914,7 @@ struct V3RemindersCard: View {
         Toggle(isOn: Binding(get: { r[keyPath: b] }, set: { r[keyPath: b] = $0; save() })) {
             HStack(spacing: 14) {
                 Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                VStack(alignment: .leading, spacing: 1) { Text(t).font(.system(size: 16)); Text(s).font(.caption).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 1) { Text(t).font(.callout); Text(s).font(.caption).foregroundStyle(.secondary) }
             }
         }.tint(V3C.accent).padding(.horizontal, 16).frame(minHeight: 58)
     }

@@ -273,27 +273,13 @@ struct V3Home: View {
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 26) {
-            Capsule().fill(V3C.ink.opacity(0.25)).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
+            V3Grip()
             V3RecapBanner(d: d)
             if !d.user.handle.isEmpty { V3Segment(options: ["Ma journée", social.fresh > 0 ? "Communauté (\(social.fresh))" : "Communauté"], selected: $side) }
             if side == 1 && !d.user.handle.isEmpty { SFeedSection(d: d).tourAnchor("feed").id("feed").transition(.opacity) }
             else { mine.transition(.opacity) }
         }
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 140)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            // Descend plus bas que le contenu, pour que la scène ne réapparaisse pas en fin de page.
-            UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous).fill(V3C.sheet)
-                .overlay(alignment: .top) {
-                    UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous)
-                        .stroke(V3C.ink.opacity(0.16), lineWidth: 0.5).frame(height: 80).mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .center))
-                }
-                .padding(.bottom, -900)
-        }
-        .background(GeometryReader { g in
-            let up = g.frame(in: .scrollView).minY < 190
-            Color.clear.onChange(of: up, initial: true) { _, v in withAnimation(V3Motion.pass) { covered = v } }
-        })
+        .modifier(V3Panel(covered: $covered))
     }
 
     /// « Ma journée » : ce qui m'attend, ma semaine et ma flamme. La tendance et les bilans sont dans Progrès.

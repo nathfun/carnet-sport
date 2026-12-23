@@ -63,7 +63,7 @@ struct V3Barbell: View {
     /// Séries faites sur le total, au milieu de la barre.
     private func counter(_ s: [Int]) -> some View {
         let done = zip(loads, s).reduce(0) { $0 + Int(($1.0 * Double($1.1)).rounded()) }
-        return Text("\(done)/\(s.reduce(0, +))").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+        return Text("\(done)/\(s.reduce(0, +))").font(.system(.subheadline, design: .rounded, weight: .bold)).monospacedDigit().contentTransition(.numericText())
             .foregroundStyle(V3C.ink).lineLimit(1).minimumScaleFactor(0.7)
             .frame(width: 58, height: 26).background(V3C.sheet, in: Capsule()).overlay(Capsule().strokeBorder(V3C.ink.opacity(0.25), lineWidth: 0.8))
             .animation(V3Motion.touch, value: done)
