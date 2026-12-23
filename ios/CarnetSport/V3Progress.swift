@@ -8,7 +8,6 @@ struct V3ProgressTab: View {
     var push: (V3Route) -> Void = { _ in }
     @Binding var seg: Int
     @Binding var cat: Int
-    var goTab: (String) -> Void = { _ in }
     @ObservedObject var ui = PhoneUI.shared
     @State private var detailID: IDBox?
 
@@ -38,9 +37,7 @@ struct V3ProgressTab: View {
     @ViewBuilder var journal: some View {
         // D'abord la tendance, puis ce qu'en dit le coach, puis le détail.
         V3VolumeChart(weeks: d.progress.weekly) { goPerf(0) }
-        V3FlameCard(home: d.home)
         V3CoachBlock(stamp: stamp, push: push, detail: detail)
-        V3ForYouSection(push: push, goTab: goTab, stamp: stamp)
         V3RecapsRow(d: d)
         V3GoalsSection(d: d)
         if let w = d.pv.week {

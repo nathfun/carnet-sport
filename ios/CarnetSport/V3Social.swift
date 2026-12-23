@@ -360,7 +360,7 @@ struct SFeedSection: View {
                 }
             }
             .task { if !s.loaded { await s.refresh() } }
-            .onChange(of: s.loaded) { _, l in if l, s.me != nil, s.me?.privacy.gym == nil, !UserDefaults.standard.bool(forKey: "socGymAsked") { askGym = true } }
+            .onChange(of: s.loaded, initial: true) { _, l in if l, s.me != nil, s.me?.privacy.gym == nil, !UserDefaults.standard.bool(forKey: "socGymAsked") { askGym = true } }
             .sheet(isPresented: $askGym) {
                 SGymPicker(current: nil, onboarding: true) { g in
                     UserDefaults.standard.set(true, forKey: "socGymAsked")

@@ -21,6 +21,8 @@ struct V3Home: View {
     @State private var busy = false
     /// Le panneau a recouvert la scène : la séance reste à portée dans une pastille.
     @State private var covered = false
+    /// 0 : ma journée, 1 : mes amis.
+    @State private var side = 0
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 48
 
     private var stamp: String { "\(d.home.sessions)-\(d.home.done?.count ?? 0)-\(d.home.planned?.id ?? "")" }
@@ -58,9 +60,13 @@ struct V3Home: View {
             .onReceive(V3Tour.shared.$index) { i in
                 guard let i, let a = V3Tour.steps[i].anchor, V3Tour.steps[i].tab == "home" else { return }
                 let top = a == "today" || a == "avatar" || a == "feed"
-                withAnimation(V3Motion.pass) { proxy.scrollTo(a == "avatar" ? "today" : a, anchor: top ? .top : .center) }
+                side = a == "feed" ? 1 : 0
+                // Au tour suivant, quand le bon côté est affiché.
+                DispatchQueue.main.async { withAnimation(V3Motion.pass) { proxy.scrollTo(a == "avatar" ? "today" : a, anchor: top ? .top : .center) } }
             }
         }
+        // Le fil se charge d'avance : la pastille « Amis » est juste, et il est prêt quand on l'ouvre.
+        .task { if !d.user.handle.isEmpty, !social.loaded { await social.refresh() } }
         .onChange(of: social.openProfile) { _, u in if let u { social.openProfile = nil; push(.person(u)) } }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
         .sheet(item: $brief) { CoachBriefSheet(b: $0).presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
@@ -269,13 +275,9 @@ struct V3Home: View {
         VStack(alignment: .leading, spacing: 26) {
             Capsule().fill(V3C.ink.opacity(0.25)).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
             V3RecapBanner(d: d)
-            // Une seule suggestion à la fois : la liste complète vit dans Progrès.
-            if let b = ready { coachLine(b) } else { V3ForYouSection(push: push, goTab: goTab, stamp: stamp, single: true) }
-            if waiting != nil {
-                V3Hint(key: "barre", title: "Ta séance, c'est cette barre", text: "Une plaque de chaque côté pour chaque exercice. Elles sont vides au départ et se remplissent à chaque série validée.")
-            }
-            week.id("week").v3Arrive()
-            SFeedSection(d: d).tourAnchor("feed").id("feed")
+            if !d.user.handle.isEmpty { V3Segment(options: ["Ma journée", social.fresh > 0 ? "Amis (\(social.fresh))" : "Amis"], selected: $side) }
+            if side == 1 && !d.user.handle.isEmpty { SFeedSection(d: d).tourAnchor("feed").id("feed").transition(.opacity) }
+            else { mine.transition(.opacity) }
         }
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 140)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -294,42 +296,35 @@ struct V3Home: View {
         })
     }
 
+    /// « Ma journée » : ce qui m'attend, ma semaine et ma flamme. La tendance et les bilans sont dans Progrès.
+    @ViewBuilder private var mine: some View {
+        if let b = ready { CoachBriefCard(b: b, why: { brief = b }).v3Arrive() }
+        if waiting != nil {
+            V3Hint(key: "barre", title: "Ta séance, c'est cette barre", text: "Une plaque de chaque côté pour chaque exercice. Elles sont vides au départ et se remplissent à chaque série validée.")
+        }
+        week.tourAnchor("week").id("week").v3Arrive()
+        V3FlameCard(home: d.home).tourAnchor("flame").id("flame").v3Arrive()
+        if !d.home.upcoming.isEmpty { upcoming.v3Arrive() }
+        V3ForYouSection(push: push, goTab: goTab, stamp: stamp)
+    }
+
     private func title(_ t: String) -> some View {
         Text(t).font(.title2.weight(.bold)).foregroundStyle(V3C.ink).accessibilityAddTraits(.isHeader)
     }
 
-    /// La semaine en un bloc : les jours, la flamme et la prochaine séance.
     private var week: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                title("Cette semaine")
-                Spacer()
-                flame.tourAnchor("flame").id("flame")
-            }
-            VStack(spacing: 0) {
-                Button { Haptic.select(); goCal() } label: {
-                    HStack(spacing: 0) { ForEach(0..<7, id: \.self) { day($0) } }
-                        .padding(.vertical, 14).padding(.horizontal, 8).contentShape(Rectangle())
-                }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre le calendrier")
-                if let u = d.home.upcoming.first { V3Divider(inset: 16); nextRow(u) }
-            }.v3Card().tourAnchor("week")
-        }
-    }
-    /// La flamme en petit : son détail est dans Progrès.
-    @ViewBuilder private var flame: some View {
-        let n = d.home.flame
-        if n > 0 {
-            Button { Haptic.select(); goPerf(-1) } label: {
-                Label("\(n) sem.", systemImage: "flame.fill").font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(V3C.accentSoft).padding(.horizontal, 12).frame(height: 32)
-                    .background(V3C.accent.opacity(0.18), in: Capsule()).frame(minHeight: 44).contentShape(Rectangle())
-            }.buttonStyle(V3PressStyle()).accessibilityLabel("Flamme : \(n) semaine\(n > 1 ? "s" : "") de suite")
-        }
-    }
-    private func coachLine(_ b: CoachBrief) -> some View {
-        Button { Haptic.select(); brief = b } label: {
-            V3Row(leading: CoachMark(size: 34), title: b.t, subtitle: "Ton coach a préparé tes charges", pro: true)
-        }.buttonStyle(V3PressStyle()).v3Card()
+        Button { Haptic.select(); goCal() } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    title("Cette semaine")
+                    Spacer()
+                    Text("Calendrier").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft)
+                }
+                HStack(spacing: 0) { ForEach(0..<7, id: \.self) { day($0) } }
+                    .padding(.vertical, 14).padding(.horizontal, 8).v3Card()
+            }.contentShape(Rectangle())
+        }.buttonStyle(V3PressStyle())
     }
     private func day(_ i: Int) -> some View {
         let cal = Calendar.current, s = i < d.home.week.count ? d.home.week[i] : 0
@@ -362,6 +357,17 @@ struct V3Home: View {
         return c.dateComponents([.day], from: c.startOfDay(for: Date()), to: c.startOfDay(for: Date(timeIntervalSince1970: at / 1000))).day
     }
 
+    private var upcoming: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            title("Ensuite")
+            V3Group {
+                ForEach(Array(d.home.upcoming.enumerated()), id: \.offset) { i, u in
+                    if i > 0 { V3Divider(inset: 80) }
+                    nextRow(u)
+                }
+            }
+        }
+    }
     private func nextRow(_ u: V3.Upcoming) -> some View {
         let n = Self.days(u) ?? 0
         let when = u.at.map { Date(timeIntervalSince1970: $0 / 1000).formatted(.dateTime.weekday(.wide).locale(Self.fr)) } ?? u.day
@@ -396,21 +402,26 @@ struct V3Home: View {
     private func show(_ u: V3.Upcoming) { if let s = u.plan { planSel = s } else { goCal() } }
 }
 
-/// La flamme en grand, dans Progrès.
+/// La flamme et son niveau.
 struct V3FlameCard: View {
     let home: V3.Home
     var body: some View {
         let n = home.flame
         HStack(spacing: 16) {
-            V3Flame(weeks: max(n, 1), base: 46)
+            V3Flame(weeks: max(n, 1), base: 54)
             VStack(alignment: .leading, spacing: 2) {
                 Text(n > 0 ? "\(n) semaine\(n > 1 ? "s" : "")" : "C'est parti").font(.title2.weight(.bold)).contentTransition(.numericText())
                 Text(n > 0 ? (home.sessions > 0 ? "de suite · cette semaine est validée" : "de suite · une séance cette semaine pour la garder") : "Ta flamme s'allume dès ta première semaine")
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 5) {
+                    ForEach(0..<8, id: \.self) { i in Capsule().fill(i < min(n, 8) ? V3C.accent : V3C.ink.opacity(0.15)).frame(width: 18, height: 6) }
+                }.padding(.top, 6).accessibilityHidden(true)
             }
             Spacer(minLength: 0)
         }
-        .padding(16).v3Card().accessibilityElement(children: .combine)
+        .padding(16)
+        .background(LinearGradient(colors: [V3C.accent.opacity(0.22), .clear], startPoint: .topLeading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .v3Card().accessibilityElement(children: .combine)
     }
 }
 

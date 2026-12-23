@@ -54,8 +54,7 @@ struct V3Layer: View {
         }
     }
     func goCal() { programSeg = 1; paths["program"] = []; tab = "program"; ui.command("view", "program") }
-    /// -1 : le journal, où sont la tendance et la flamme.
-    func goPerf(_ c: Int) { if c >= 0 { perfCat = c }; progressSeg = c < 0 ? 0 : 1; tab = "progress"; ui.command("view", "progress") }
+    func goPerf(_ c: Int) { perfCat = c; progressSeg = 1; tab = "progress"; ui.command("view", "progress") }
     func path(_ t: String) -> Binding<[V3Route]> { Binding(get: { paths[t] ?? [] }, set: { paths[t] = $0 }) }
     func push(_ r: V3Route) { paths[tab, default: []].append(r) }
 
@@ -142,7 +141,7 @@ struct V3Layer: View {
                 .tabItem { Label("Accueil", systemImage: "house.fill") }.tag("home")
             V3Nav(path: path("program"), open: open) { V3Program(d: d, open: open, push: push, seg: $programSeg, goPerf: goPerf) }
                 .tabItem { Label("Séances", systemImage: "dumbbell.fill") }.tag("program")
-            V3Nav(path: path("progress"), open: open) { V3ProgressTab(d: d, open: open, push: push, seg: $progressSeg, cat: $perfCat, goTab: { tab = $0 }) }
+            V3Nav(path: path("progress"), open: open) { V3ProgressTab(d: d, open: open, push: push, seg: $progressSeg, cat: $perfCat) }
                 .tabItem { Label("Progrès", systemImage: "chart.bar.fill") }.tag("progress")
             V3Nav(path: path("tools"), open: open) { V3Tools(open: open, push: push) }
                 .tabItem { Label("Outils", systemImage: "square.grid.2x2.fill") }.tag("tools")
