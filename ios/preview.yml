@@ -9,9 +9,14 @@ settings:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "CARNET_EMBED CARNET_TEST"
 targets:
   CarnetSport:
+    # Icône Liquid Glass (Icon Composer), seulement dans la V2 : elle est rangée hors de CarnetSport/, partagé avec Proches.
+    # Elle porte le même nom que l'AppIcon du catalogue ; l'option garde celle-ci pour les iOS d'avant la 26.
+    sources:
+      - path: IconeTest/AppIcon.icon
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnettest
+        ASSETCATALOG_OTHER_FLAGS: "--enable-icon-stack-fallback-generation=disabled"
     info:
       path: TestPlists/Phone/Info.plist
       properties:
