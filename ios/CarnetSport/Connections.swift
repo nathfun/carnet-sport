@@ -59,9 +59,23 @@ struct MyStreak: AppIntent {
     }
 }
 
+/// Valide la série en cours sans ouvrir l'app : le repos part, l'écran verrouillé suit.
+struct ValidateSet: AppIntent {
+    static var title: LocalizedStringResource = "Valider la série"
+    static var description = IntentDescription("Coche la série en cours et lance le repos, sans ouvrir l'app.")
+    static var openAppWhenRun = false
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard PhoneUI.shared.session.active else { return .result(dialog: "Aucune séance en cours.") }
+        NativeBridge.shared.perform(action: "validate")
+        return .result(dialog: "Série validée.")
+    }
+}
+
+/// Une seule liste de raccourcis par app (bouton Action, Siri, Spotlight) : Apple refuse d'en compiler deux.
 struct TrainingShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: LaunchWorkout(), phrases: ["Lance ma séance avec \(.applicationName)", "Commence ma séance sur \(.applicationName)"], shortTitle: "Lancer ma séance", systemImageName: "dumbbell")
+        AppShortcut(intent: ValidateSet(), phrases: ["Valide ma série avec \(.applicationName)", "Série finie sur \(.applicationName)"], shortTitle: "Valider la série", systemImageName: "checkmark.circle")
         AppShortcut(intent: TodaySession(), phrases: ["Ma séance du jour sur \(.applicationName)", "Qu'est-ce que j'ai aujourd'hui sur \(.applicationName)"], shortTitle: "Séance du jour", systemImageName: "calendar")
         AppShortcut(intent: AddWeight(), phrases: ["Ajoute une pesée dans \(.applicationName)", "Note mon poids dans \(.applicationName)"], shortTitle: "Ajouter une pesée", systemImageName: "scalemass")
         AppShortcut(intent: MyStreak(), phrases: ["Ma flamme sur \(.applicationName)", "Combien de semaines de suite sur \(.applicationName)"], shortTitle: "Ma flamme", systemImageName: "flame")
