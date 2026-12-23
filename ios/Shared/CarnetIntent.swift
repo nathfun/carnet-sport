@@ -20,3 +20,18 @@ struct CarnetActionIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+/// Bouton du Centre de contrôle et du bouton Action : ouvre l'app sur la séance du jour, ou sur celle en cours.
+struct StartSessionIntent: AppIntent {
+    static let title: LocalizedStringResource = "Ouvrir ma séance"
+    static let openAppWhenRun: Bool = true
+    /// « Lancer ma séance » existe déjà dans Raccourcis : pas de doublon.
+    static let isDiscoverable: Bool = false
+
+    @MainActor func perform() async throws -> some IntentResult {
+        #if !WIDGET_EXT
+        PhoneUI.shared.launch()
+        #endif
+        return .result()
+    }
+}

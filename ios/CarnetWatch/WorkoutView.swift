@@ -122,15 +122,17 @@ struct WorkoutView: View {
         status(k)
         HStack(spacing: 6) {
             progress(k).frame(width: 66 * k)
-            Button { send("validate") } label: { Label("Valider", systemImage: "checkmark") }.buttonStyle(PrimaryAction())
+            Button { send("validate") } label: { Label("Valider", systemImage: "checkmark") }.buttonStyle(PrimaryAction()).pinch()
         }
     }
+    /// L'avancement de chaque exercice, pour la barre.
+    private var loads: [Double] { (s.current?.ex ?? []).map { e in e.sets.isEmpty ? 0 : Double(e.sets.filter(\.ok).count) / Double(e.sets.count) } }
     private func kg(_ v: String?) -> String { let x = (v ?? "").replacingOccurrences(of: ".", with: ","); return x.isEmpty ? "–" : x }
     private func value(_ v: String, _ unit: String, _ k: CGFloat) -> some View {
         VStack(spacing: 3) {
             Text(v).font(.system(size: 28 * k, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
             Capsule().fill(Color.white.opacity(0.28)).frame(width: 32 * k, height: 2)
-            Text(unit).font(.system(size: 11 * k, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+            Text(unit).font(.system(size: max(11, 11 * k), weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
         }
     }
     /// Cardio à gauche, une pastille par série au centre.
@@ -173,7 +175,7 @@ struct WorkoutView: View {
                     .stroke(LinearGradient(colors: [WTheme.gradient[0], WTheme.gradient[1]], startPoint: .top, endPoint: .bottom), style: StrokeStyle(lineWidth: 7 * k, lineCap: .round))
                     .rotationEffect(.degrees(-90)).animation(.linear(duration: 1), value: left)
                 VStack(spacing: -1) {
-                    Text("REPOS").font(.system(size: 9 * k, weight: .bold)).foregroundStyle(left <= 10 ? WTheme.accent : .secondary)
+                    Text("Repos").font(.system(size: 11, weight: .bold)).foregroundStyle(left <= 10 ? WTheme.accent : .secondary)
                     Text(timerInterval: now...max(end, now), countsDown: true).font(.system(size: 22 * k, weight: .heavy, design: .rounded)).multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.6)
                 }.padding(.horizontal, 9 * k)
             }.frame(width: 80 * k, height: 80 * k).padding(4 * k).scaleEffect(left <= 3 ? 1.05 : 1).animation(.easeInOut(duration: 0.4), value: left <= 3)
@@ -193,15 +195,16 @@ struct WorkoutView: View {
             HStack(spacing: 9 * k) {
                 ExerciseImage(id: n.id, height: 80 * k)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Ensuite · \(i + 1)/\(s.current?.ex.count ?? 1)").font(.system(size: 11 * k, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                    Text("Ensuite, \(i + 1) sur \(s.current?.ex.count ?? 1)").font(.system(size: max(11, 11 * k), weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
                     Text(n.n).font(.system(size: 17 * k, weight: .heavy, design: .rounded)).lineLimit(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                     Text(plan(n)).font(.system(size: 12 * k, weight: .semibold, design: .rounded)).foregroundStyle(WTheme.accent)
                 }
                 Spacer(minLength: 0)
             }
-            Button("C'est parti") { WatchModel.shared.go(to: i) }.buttonStyle(PrimaryAction())
+            Button("C'est parti") { WatchModel.shared.go(to: i) }.buttonStyle(PrimaryAction()).pinch()
+            WristBar(loads: loads, height: 22 * k)
         } else {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 46 * k)).foregroundStyle(WTheme.accent)
+            WristBar(loads: loads, height: 34 * k).padding(.vertical, 6)
             Text("Toutes tes séries sont faites").font(.system(size: 14 * k, weight: .bold, design: .rounded)).multilineTextAlignment(.center)
             Button("Terminer la séance") { options = true }.buttonStyle(PrimaryAction())
         }

@@ -83,12 +83,13 @@ struct V3HistoryPage: View {
     @ObservedObject var store = V3Store.shared
     @ObservedObject var ui = PhoneUI.shared
     @State private var kind = "all"
+    @State private var query = ""
     @State private var detail: IDBox?
     @Namespace private var ns
     private var groups: [(String, [V3Store.HistItem])] {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "LLLL yyyy"
         var out: [(String, [V3Store.HistItem])] = []
-        for h in store.history where kind == "all" || h.kind == kind {
+        for h in store.history where (kind == "all" || h.kind == kind) && (query.isEmpty || h.name.localizedCaseInsensitiveContains(query)) {
             let k = f.string(from: Date(timeIntervalSince1970: h.at / 1000)).capitalized
             if let i = out.firstIndex(where: { $0.0 == k }) { out[i].1.append(h) } else { out.append((k, [h])) }
         }
@@ -104,6 +105,7 @@ struct V3HistoryPage: View {
                     }.buttonStyle(.plain)
                 }
             }
+            if !query.isEmpty && groups.isEmpty { ContentUnavailableView.search(text: query) }
             if store.history.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(40) }
             ForEach(groups, id: \.0) { g in
                 V3Header("\(g.0) · \(g.1.count)")
@@ -119,6 +121,7 @@ struct V3HistoryPage: View {
                 }.v3Card()
             }
         }
+        .searchable(text: $query, prompt: "Chercher une séance")
         .onAppear { ui.command("history") }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
     }
@@ -140,8 +143,6 @@ struct V3ExercisePicker: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Rechercher", text: $query) }
-                        .padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(muscles, id: \.self) { m in
@@ -174,6 +175,7 @@ struct V3ExercisePicker: View {
             }
             .background(V3Background())
             .navigationTitle("Ajouter un exercice").navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rechercher un exercice")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
         }.preferredColorScheme(V3C.scheme)
     }

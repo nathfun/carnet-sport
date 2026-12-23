@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-// Widgets de l'iPhone en style V3 : fond sombre avec la lueur de ta couleur, gros chiffres, émojis.
+// Widgets de l'iPhone en style V3 : fond sombre avec la lueur de ta couleur, gros chiffres, icônes d'Apple.
 
 enum WColor {
     static func accent(_ k: String?) -> Color {
@@ -74,7 +74,15 @@ struct BriefProvider: TimelineProvider {
     }
 }
 
-private func emoji(_ k: String?) -> String { k == "run" ? "🏃" : k == "bike" ? "🚴" : k == "gym" ? "🏋️" : "😌" }
+private func symbol(_ k: String?) -> String { k == "run" ? "figure.run" : k == "bike" ? "figure.outdoor.cycle" : k == "gym" ? "dumbbell.fill" : "moon.zzz.fill" }
+/// La flamme, aux couleurs du thème.
+private struct Flame: View {
+    let palette: String?
+    var size: CGFloat = 30
+    var body: some View {
+        Image(systemName: "flame.fill").font(.system(size: size, weight: .bold)).foregroundStyle(LinearGradient(colors: WColor.gradient(palette), startPoint: .top, endPoint: .bottom)).widgetAccentable().accessibilityHidden(true)
+    }
+}
 private let letters = ["L", "M", "M", "J", "V", "S", "D"]
 
 /// Les 7 jours de la semaine en pastilles : fait (couleur), aujourd'hui (entouré), à venir (gris).
@@ -93,7 +101,7 @@ private struct WeekDots: View {
                         if v == 2 { Circle().stroke(WColor.accent(palette), lineWidth: 2) }
                         if v == 1 { Image(systemName: "checkmark").font(.system(size: size * 0.45, weight: .heavy)).foregroundStyle(.white) }
                     }.frame(width: size, height: size)
-                    if labels { Text(letters[i]).font(.system(size: 9, weight: .semibold)).foregroundStyle(v == 2 ? WColor.accent(palette) : .secondary) }
+                    if labels { Text(letters[i]).font(.system(size: 11, weight: .semibold)).foregroundStyle(v == 2 ? WColor.accent(palette) : .secondary) }
                 }
             }
         }
@@ -120,10 +128,10 @@ private struct TodayView: View {
         Group {
             switch family {
             case .accessoryCircular:
-                ZStack { AccessoryWidgetBackground(); VStack(spacing: 0) { Text(emoji(b?.kind)).font(.system(size: 18)); Text(b?.state == "done" ? "✓" : b?.state == "todo" ? "Go" : "Repos").font(.system(size: 11, weight: .bold)) } }
+                ZStack { AccessoryWidgetBackground(); VStack(spacing: 0) { Image(systemName: b?.state == "done" ? "checkmark" : symbol(b?.kind)).font(.system(size: 18, weight: .bold)).widgetAccentable(); Text(b?.state == "done" ? "Fait" : b?.state == "todo" ? "Go" : "Repos").font(.system(size: 11, weight: .bold)) } }
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("\(emoji(b?.kind)) \(title)").font(.caption2.weight(.bold)).widgetAccentable()
+                    Label(title, systemImage: symbol(b?.kind)).font(.caption2.weight(.bold)).widgetAccentable()
                     Text(b?.today.flatMap { $0.isEmpty ? nil : $0 } ?? "Jour de repos").font(.headline).lineLimit(1)
                     Text(b?.sub ?? "").font(.caption2).lineLimit(1)
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -132,7 +140,7 @@ private struct TodayView: View {
                     main
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 10) {
-                        HStack(spacing: 3) { Text("🔥").font(.system(size: 15)); Text("\(b?.flame ?? 0)").font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundStyle(.white) }
+                        HStack(spacing: 4) { Flame(palette: b?.palette, size: 16); Text("\(b?.flame ?? 0)").font(.system(size: 22, weight: .heavy, design: .rounded)).foregroundStyle(.white) }
                         WeekDots(week: b?.week ?? [], palette: b?.palette, size: 15, labels: true)
                         if b?.state == "todo" && b?.kind == "gym" {
                             Text("Commencer").font(.caption.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 12).frame(height: 28)
@@ -149,8 +157,8 @@ private struct TodayView: View {
     }
     var main: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title.uppercased()).font(.system(size: 10, weight: .bold)).foregroundStyle(WColor.accent(b?.palette))
-            Text(emoji(b?.kind)).font(.system(size: 30)).padding(.vertical, 2)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(WColor.gradient(b?.palette)[0])
+            Image(systemName: symbol(b?.kind)).font(.system(size: 26, weight: .semibold)).foregroundStyle(LinearGradient(colors: WColor.gradient(b?.palette), startPoint: .top, endPoint: .bottom)).widgetAccentable().padding(.vertical, 4).accessibilityHidden(true)
             Text(b?.today.flatMap { $0.isEmpty ? nil : $0 } ?? "Jour de repos").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
             Text(b?.sub ?? "Ouvre l'app une fois pour remplir le widget").font(.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(2)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -164,7 +172,7 @@ struct WeekWidget: Widget {
         StaticConfiguration(kind: "AntaresWeek", provider: BriefProvider()) { e in WeekView(entry: e) }
             .configurationDisplayName("Ma semaine")
             .description("Ta flamme et tes séances de la semaine.")
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+            .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -174,16 +182,18 @@ private struct WeekView: View {
     var b: Brief? { entry.brief }
     var done: Int { b?.sessions ?? 0 }
     var goal: Int { max(1, b?.goal ?? 3) }
-    var left: String { done >= goal ? "Semaine validée 💪" : "Encore \(goal - done) séance\(goal - done > 1 ? "s" : "")" }
+    var left: String { done >= goal ? "Semaine validée" : "Encore \(goal - done) séance\(goal - done > 1 ? "s" : "")" }
     var body: some View {
         Group {
             switch family {
             case .accessoryCircular:
-                Gauge(value: Double(min(done, goal)), in: 0...Double(goal)) { Text("🔥") } currentValueLabel: { Text("\(b?.flame ?? 0)").font(.system(size: 16, weight: .bold)) }
+                Gauge(value: Double(min(done, goal)), in: 0...Double(goal)) { Image(systemName: "flame.fill") } currentValueLabel: { Text("\(b?.flame ?? 0)").font(.system(size: 16, weight: .bold)) }
                     .gaugeStyle(.accessoryCircular).widgetAccentable()
+            case .accessoryInline:
+                Label("\(b?.flame ?? 0) sem., \(done)/\(goal) séances", systemImage: "flame.fill")
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("🔥 \(b?.flame ?? 0) sem. · \(done)/\(goal)").font(.caption.weight(.bold)).widgetAccentable()
+                    Text("\(Image(systemName: "flame.fill")) \(b?.flame ?? 0) sem. · \(done)/\(goal)").font(.caption.weight(.bold)).widgetAccentable()
                     WeekDots(week: b?.week ?? [], palette: b?.palette, size: 12, labels: false)
                     Text(left).font(.caption2).lineLimit(1)
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -214,8 +224,8 @@ private struct WeekView: View {
     }
     var flame: some View {
         HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text("🔥").font(.system(size: 30))
-            Text("\(b?.flame ?? 0)").font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+            Flame(palette: b?.palette)
+            Text("\(b?.flame ?? 0)").font(.system(size: 40, weight: .heavy, design: .rounded)).contentTransition(.numericText()).foregroundStyle(.white)
             Text("sem.").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.65))
         }
     }

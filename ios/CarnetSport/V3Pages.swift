@@ -759,7 +759,7 @@ struct V3ComparePage: View {
             Image(uiImage: P[i].image).resizable().scaledToFill().frame(height: 330).frame(maxWidth: .infinity).clipped()
             Menu {
                 ForEach(P.indices, id: \.self) { j in Button(dateText(P[j].t)) { sel.wrappedValue = j } }
-            } label: { Text("\(dateText(P[i].t)) ▾").font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 30).foregroundStyle(.white) }
+            } label: { Text("\(dateText(P[i].t)) \(Image(systemName: "chevron.down"))").font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 30).foregroundStyle(.white) }
                 .v3Glass(Capsule()).padding(10)
         }.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
@@ -810,7 +810,7 @@ struct V3ModelPage: View {
                 }
                 Spacer(minLength: 0)
             }.padding(16).v3Card()
-            V3Header("Exercices")
+            V3Section("Exercices")
             V3Group {
                 ForEach(Array(ex.enumerated()), id: \.offset) { i, e in
                     if i > 0 { V3Divider(inset: 72) }
@@ -824,14 +824,15 @@ struct V3ModelPage: View {
                     }.padding(.horizontal, 14).frame(minHeight: 64)
                 }
             }
-            V3GlassGroup { HStack(spacing: 10) {
-                Button { Haptic.select(); planning = true } label: {
-                    Label("Planifier", systemImage: "calendar").font(.headline).frame(maxWidth: .infinity).frame(height: 52)
-                }.buttonStyle(.plain).v3Glass(Capsule(), interactive: true)
-                Button { Haptic.hit(.medium); ui.command("start", id) } label: { Label("Commencer", systemImage: "play.fill") }
-                    .buttonStyle(V3PrimaryStyle(height: 52))
-            } }
         }
+        // Toujours sous le pouce, même au milieu d'une longue liste.
+        .v3BottomBar(V3GlassGroup { HStack(spacing: 10) {
+            Button { Haptic.select(); planning = true } label: {
+                Label("Planifier", systemImage: "calendar").font(.headline).frame(maxWidth: .infinity).frame(height: 52)
+            }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
+            Button { Haptic.hit(.medium); ui.command("start", id) } label: { Label("Commencer", systemImage: "play.fill") }
+                .buttonStyle(V3PrimaryStyle(height: 52))
+        }.padding(.horizontal, 16).padding(.vertical, 8) })
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink("Modifier", value: V3Route.modelEdit(id))

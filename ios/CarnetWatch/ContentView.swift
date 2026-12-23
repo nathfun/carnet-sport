@@ -88,6 +88,36 @@ struct Glass: ViewModifier {
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(hot ? WTheme.accent.opacity(0.6) : Color.white.opacity(0.14), lineWidth: hot ? 1.5 : 1))
     }
 }
+extension View {
+    /// Double tap (pincer deux fois les doigts) : lance l'action principale, sans toucher l'écran. watchOS 11 et montres compatibles.
+    @ViewBuilder func pinch(_ on: Bool = true) -> some View {
+        if #available(watchOS 11.0, *) { handGestureShortcut(.primaryAction, isEnabled: on) } else { self }
+    }
+}
+
+/// La barre de la séance, la même que sur l'iPhone : une plaque par exercice.
+struct WristBar: View {
+    let loads: [Double]
+    var height: CGFloat = 20
+    var body: some View {
+        let L = Array(loads.prefix(12)), n = max(L.count - 1, 3)
+        HStack(spacing: 3) {
+            ForEach(Array(L.enumerated()), id: \.offset) { i, v in
+                let h = height * (1 - 0.45 * CGFloat(i) / CGFloat(n))
+                ZStack(alignment: .bottom) {
+                    Color(white: 0.12)
+                    LinearGradient(colors: [WTheme.gradient[0], WTheme.gradient[1]], startPoint: .top, endPoint: .bottom).frame(height: h * min(max(v, 0), 1))
+                }
+                .frame(width: height * 0.38, height: h).clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 2.5, style: .continuous).strokeBorder(Color.white.opacity(v >= 1 ? 0.25 : 0.45), lineWidth: 0.8))
+            }
+        }
+        .frame(height: height)
+        .background { Capsule().fill(Color(white: 0.5)).frame(height: 2.5).padding(.horizontal, -6) }.padding(.horizontal, 6)
+        .animation(.spring(duration: 0.5, bounce: 0.25), value: loads)
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(loads.filter { $0 >= 1 }.count) exercices terminés sur \(loads.count)")
+    }
+}
 extension View { func glass(hot: Bool = false, radius: CGFloat = 20) -> some View { modifier(Glass(hot: hot, radius: radius)) } }
 
 /// Cœur qui bat au rythme de la FC.
@@ -194,9 +224,9 @@ struct ContentView: View {
                 if let plans = model.state.plans, !plans.isEmpty {
                     ForEach(Array(plans.enumerated()), id: \.element.sid) { index, plan in
                         Button { WKHaptic.start(); model.begin(plan) } label: { planCard(plan, first: index == 0) }
-                            .buttonStyle(.plain).accessibilityHint("Lancer cette séance")
+                            .buttonStyle(.plain).pinch(index == 0).accessibilityHint("Lancer cette séance")
                     }
-                    Text("CARDIO EN SALLE · SANS L'IPHONE").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 6).padding(.leading, 4)
+                    Text("Cardio en salle, sans l'iPhone").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6).padding(.leading, 4)
                     HStack(spacing: 6) {
                         cardio("figure.run", "Tapis") { indoor("indoor-run", "Tapis de course") }
                         cardio("figure.indoor.cycle", "Vélo") { indoor("indoor-bike", "Vélo en salle") }
@@ -211,9 +241,10 @@ struct ContentView: View {
     private func planCard(_ plan: WristPlan, first: Bool) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                if first { Text("AUJOURD'HUI").font(.system(size: 10, weight: .bold)).foregroundStyle(WTheme.accent) }
+                if first { Text("Aujourd'hui").font(.caption2.weight(.bold)).foregroundStyle(WTheme.accent) }
                 Text(plan.name).font(.system(first ? .title3 : .headline, design: .rounded).weight(.bold)).lineLimit(2).minimumScaleFactor(0.75)
                 Text("\(plan.ex.count) exercices · \(plan.ex.flatMap(\.sets).count) séries").font(.caption2).foregroundStyle(.secondary)
+                if first { WristBar(loads: Array(repeating: 0, count: plan.ex.count), height: 18).padding(.top, 3) }
             }
             Spacer(minLength: 2)
             Image(systemName: "play.fill").font(.system(size: first ? 15 : 12, weight: .bold)).foregroundStyle(.white)
