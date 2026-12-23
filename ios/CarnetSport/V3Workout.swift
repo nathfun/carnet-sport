@@ -55,7 +55,10 @@ struct V3Workout: View {
             V3Background()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    V3Barbell(loads: w.loads, current: w.index, height: 84).padding(.horizontal, 12).padding(.top, 10)
+                    // La toucher ouvre la liste des exercices.
+                    Button { Haptic.select(); plan = true } label: {
+                        V3Barbell(loads: w.loads, current: w.index, height: 42, sets: w.plan.map(\.count)).frame(height: 48).contentShape(Rectangle())
+                    }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre la liste des exercices")
                     if demoBig { media.transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .topTrailing))) }
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .top, spacing: 12) {

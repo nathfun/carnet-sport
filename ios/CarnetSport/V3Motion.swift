@@ -28,15 +28,17 @@ struct V3Barbell: View {
     var height: CGFloat = 84
     /// Les plaques arrivent une à une des deux bouts de la barre. Une seule fois par ouverture de l'app.
     var enter = false
+    /// Version fine de la séance : nombre de séries par exercice. Les crans et le compteur du centre en viennent.
+    var sets: [Int]? = nil
     @State private var shown = false
     private static var entered = false
 
     var body: some View {
         GeometryReader { g in
             let n = loads.count
-            let gap: CGFloat = 4, center = min(64, g.size.width * 0.18)
+            let gap: CGFloat = 4, center = sets == nil ? min(64, g.size.width * 0.18) : 72
             let room = (g.size.width - center) / 2 - 22 - gap * CGFloat(n)
-            let w = max(3, min(height * 0.16, room / CGFloat(max(n, 1))))
+            let w = max(3, min(height * (sets == nil ? 0.16 : 0.28), room / CGFloat(max(n, 1))))
             ZStack {
                 Capsule().fill(LinearGradient(colors: [Color(white: 0.78), Color(white: 0.45)], startPoint: .top, endPoint: .bottom))
                     .frame(height: max(3, height * 0.05))
@@ -45,6 +47,7 @@ struct V3Barbell: View {
                     Color.clear.frame(width: center, height: 1)
                     ForEach(0..<n, id: \.self) { plate($0, width: w, side: 1) }
                 }
+                if let s = sets { counter(s) }
             }.frame(width: g.size.width, height: height)
         }
         .frame(height: height)
@@ -57,17 +60,31 @@ struct V3Barbell: View {
         .accessibilityLabel("\(loads.filter { $0 >= 1 }.count) exercices terminés sur \(loads.count)")
     }
 
+    /// Séries faites sur le total, au milieu de la barre.
+    private func counter(_ s: [Int]) -> some View {
+        let done = zip(loads, s).reduce(0) { $0 + Int(($1.0 * Double($1.1)).rounded()) }
+        return Text("\(done)/\(s.reduce(0, +))").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+            .foregroundStyle(V3C.ink).lineLimit(1).minimumScaleFactor(0.7)
+            .frame(width: 58, height: 26).background(V3C.sheet, in: Capsule()).overlay(Capsule().strokeBorder(V3C.ink.opacity(0.25), lineWidth: 0.8))
+            .animation(V3Motion.touch, value: done)
+    }
+
     private func plate(_ i: Int, width: CGFloat, side: CGFloat) -> some View {
         let n = max(loads.count - 1, 1)
-        let h = height * (1 - 0.52 * CGFloat(i) / CGFloat(max(n, 3)))
+        let h = height * (1 - (sets == nil ? 0.52 : 0.4) * CGFloat(i) / CGFloat(max(n, 3)))
         let v = min(max(loads[i], 0), 1), done = v >= 1
         let shape = RoundedRectangle(cornerRadius: min(width * 0.32, 6), style: .continuous)
-        let out = enter && !shown
+        let out = enter && !shown, now = i == current
+        let cuts = now && !done ? (sets.flatMap { i < $0.count ? $0[i] : nil } ?? 1) : 1
         return ZStack(alignment: .bottom) {
             shape.fill(V3C.ink.opacity(0.05))
             LinearGradient(colors: [V3C.gradient[0], V3C.gradient[1]], startPoint: .top, endPoint: .bottom)
                 .frame(height: h * v)
-            shape.strokeBorder(i == current ? V3C.accentSoft : V3C.ink.opacity(0.42), lineWidth: 1.2).opacity(done ? 0 : 1)
+            // Un cran par série, sur l'exercice en cours seulement.
+            ForEach(1..<max(cuts, 1), id: \.self) { k in
+                Rectangle().fill(V3C.ink.opacity(0.5)).frame(height: 1).offset(y: -h * CGFloat(k) / CGFloat(cuts))
+            }
+            shape.strokeBorder(now ? V3C.accentSoft : V3C.ink.opacity(sets == nil ? 0.42 : 0.3), lineWidth: now ? 1.8 : 1.2).opacity(done ? 0 : 1)
             shape.strokeBorder(.white.opacity(0.3), lineWidth: 0.8).opacity(done ? 1 : 0)
         }
         .frame(width: width, height: h).clipShape(shape)
