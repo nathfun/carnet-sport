@@ -30,6 +30,9 @@ targets:
     sources:
       - path: CarnetSport
         excludes: [Info.plist]
+      # Icône Liquid Glass (Icon Composer), la même pour l'iPhone et la montre. Elle porte le même nom que l'AppIcon
+      # du catalogue ; ASSETCATALOG_OTHER_FLAGS garde celle-ci pour les systèmes d'avant la 26.
+      - path: Icone/AppIcon.icon
       - Shared
       - WidgetShared/Brief.swift
       - path: ../index.html
@@ -97,6 +100,7 @@ targets:
         PRODUCT_NAME: Carnet
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_OTHER_FLAGS: "--enable-icon-stack-fallback-generation=disabled"
     info:
       path: CarnetSport/Info.plist
       properties:
@@ -176,6 +180,7 @@ targets:
     sources:
       - path: CarnetWatch
         excludes: [Info.plist]
+      - path: Icone/AppIcon.icon
       - WidgetShared/Brief.swift
       - path: Shared/WorkoutState.swift
     settings:
@@ -183,6 +188,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport.watchkitapp
         PRODUCT_NAME: Carnet
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_OTHER_FLAGS: "--enable-icon-stack-fallback-generation=disabled"
         SKIP_INSTALL: YES
     info:
       path: CarnetWatch/Info.plist
