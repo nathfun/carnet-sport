@@ -20,11 +20,29 @@ jobs:
       - run: brew install xcodegen
       - env: { CARNET_TEAM: "ABCDE12345", CARNET_CONTACT: "essai@example.com" }
         run: xcodebuild -version && xcodegen generate --spec ${{ matrix.spec }}
+      - name: Essai des icônes
+        run: |
+          T() { N=$1; shift; rm -rf /tmp/ic; mkdir -p /tmp/ic; xcrun actool --compile /tmp/ic --app-icon AppIcon --output-partial-info-plist /tmp/ic/p.plist --output-format human-readable-text --notices --warnings --errors "$@" > /tmp/ic.txt 2>&1 && R=0 || R=$?; echo "XC icône $N : code $R, $(ls /tmp/ic | tr '\n' ' ')"; grep -v '^$' /tmp/ic.txt | head -12 | sed 's/^/XC    /'; }
+          F="--enable-icon-stack-fallback-generation=disabled"
+          W="--platform watchos --minimum-deployment-target 10.0 --target-device watch"; P="--platform iphoneos --minimum-deployment-target 17.0 --target-device iphone"
+          T montre-option $W $F CarnetWatch/Assets.xcassets Icone/AppIcon.icon
+          T montre-simple $W CarnetWatch/Assets.xcassets Icone/AppIcon.icon
+          T iphone-option $P $F CarnetSport/Assets.xcassets Icone/AppIcon.icon
+          T iphone-simple $P CarnetSport/Assets.xcassets Icone/AppIcon.icon
+        timeout-minutes: 6
+        continue-on-error: true
       - name: Compiler
         run: |
           set -o pipefail
           xcodebuild -project ${{ matrix.proj }}.xcodeproj -scheme CarnetSport -configuration ${{ matrix.conf }} -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/log.txt 2>&1 && R=0 || R=$?
           grep -E "error:|\*\* BUILD" /tmp/log.txt | sort -u | head -60 | sed 's/^/XC /'
+          if [ $R != 0 ] && grep -q assetcatalog /tmp/log.txt; then
+            grep -n -A25 'CompileAssetCatalog' /tmp/log.txt | grep -v 'export ' | cut -c1-500 | head -80 | sed 's/^/XC cat /'
+            echo "XC nouvel essai sans la nouvelle icône, pour vérifier le code"
+            sed -i '' '/path: Icone\/AppIcon.icon/d' project.yml; xcodegen generate --spec ${{ matrix.spec }}
+            xcodebuild -project ${{ matrix.proj }}.xcodeproj -scheme CarnetSport -configuration ${{ matrix.conf }} -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd2 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/log2.txt 2>&1 || true
+            grep -E "error:|\*\* BUILD" /tmp/log2.txt | sort -u | head -60 | sed 's/^/XC sans icône : /'
+          fi
           exit $R
       - name: Contenu de l'app
         run: |
