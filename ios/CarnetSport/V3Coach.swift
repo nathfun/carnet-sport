@@ -106,9 +106,7 @@ private var coachWash: LinearGradient { LinearGradient(colors: [V3C.accent.opaci
 
 struct CoachBriefCard: View {
     let b: CoachBrief
-    var plates = 0
     let why: () -> Void
-    @State private var busy = false
     var body: some View {
         VStack(spacing: 10) {
         VStack(alignment: .leading, spacing: 0) {
@@ -118,18 +116,10 @@ struct CoachBriefCard: View {
                 Text(b.s).font(.callout).foregroundStyle(.secondary)
             }.fixedSize(horizontal: false, vertical: true).padding(18).frame(maxWidth: .infinity, alignment: .leading).background(coachWash)
             ForEach(b.rows, id: \.self) { r in V3Divider(inset: 18); CoachLoadRow(n: r.n, s: r.s, v: r.v, k: r.k) }
-            if plates > 0 { V3Divider(inset: 18); V3Barbell(loads: Array(repeating: 0, count: plates), height: 56).padding(.horizontal, 18).padding(.top, 16) }
-            HStack(spacing: 10) {
-                Button {
-                    guard !busy else { return }
-                    busy = true; Haptic.hit(.medium)
-                    Task { await Nut.shared.act("coachtake", ["sid": b.sid]); PhoneUI.shared.command("start", b.sid); busy = false }
-                } label: { Label("Commencer", systemImage: "play.fill") }.buttonStyle(V3PrimaryStyle(height: 50))
-                if !b.all.isEmpty { Button("Pourquoi ?", action: why).buttonStyle(CoachSoftButton()).frame(maxWidth: 130) }
-            }.padding(16)
+            if !b.all.isEmpty { Button("Pourquoi ces charges ?", action: why).buttonStyle(CoachSoftButton()).padding(16) }
         }
         .v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        V3Hint(key: "brief", title: "Ton coach a préparé ta séance", text: "« Commencer » lance la séance avec ces charges déjà remplies. « Pourquoi ? » t'explique chaque choix.")
+        V3Hint(key: "brief", title: "Ton coach a préparé ta séance", text: "« Commencer », en haut, lance la séance avec ces charges déjà remplies. « Pourquoi ces charges ? » t'explique chaque choix.")
         }
     }
 }

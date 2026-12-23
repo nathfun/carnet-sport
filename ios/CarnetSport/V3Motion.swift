@@ -26,6 +26,10 @@ struct V3Barbell: View {
     let loads: [Double]
     var current: Int? = nil
     var height: CGFloat = 84
+    /// Les plaques arrivent une à une des deux bouts de la barre. Une seule fois par ouverture de l'app.
+    var enter = false
+    @State private var shown = false
+    private static var entered = false
 
     var body: some View {
         GeometryReader { g in
@@ -44,6 +48,11 @@ struct V3Barbell: View {
             }.frame(width: g.size.width, height: height)
         }
         .frame(height: height)
+        .onAppear {
+            guard !shown else { return }
+            if enter, !Self.entered, !V3Motion.calm { Self.entered = true; DispatchQueue.main.async { shown = true } }
+            else { var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { shown = true } }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(loads.filter { $0 >= 1 }.count) exercices terminés sur \(loads.count)")
     }
@@ -53,16 +62,20 @@ struct V3Barbell: View {
         let h = height * (1 - 0.52 * CGFloat(i) / CGFloat(max(n, 3)))
         let v = min(max(loads[i], 0), 1), done = v >= 1
         let shape = RoundedRectangle(cornerRadius: min(width * 0.32, 6), style: .continuous)
+        let out = enter && !shown
         return ZStack(alignment: .bottom) {
             shape.fill(V3C.ink.opacity(0.05))
             LinearGradient(colors: [V3C.gradient[0], V3C.gradient[1]], startPoint: .top, endPoint: .bottom)
                 .frame(height: h * v)
             shape.strokeBorder(i == current ? V3C.accentSoft : V3C.ink.opacity(0.42), lineWidth: 1.2).opacity(done ? 0 : 1)
+            shape.strokeBorder(.white.opacity(0.3), lineWidth: 0.8).opacity(done ? 1 : 0)
         }
         .frame(width: width, height: h).clipShape(shape)
         // Une plaque inachevée attend un peu à l'écart ; finie, elle glisse contre les autres.
         .offset(x: done ? 0 : side * 5)
         .animation(done ? V3Motion.land : V3Motion.touch, value: v)
+        .offset(x: out ? side * 110 : 0).opacity(out ? 0 : 1)
+        .animation(V3Motion.land.delay(0.1 + Double(i) * 0.06), value: shown)
     }
 }
 
