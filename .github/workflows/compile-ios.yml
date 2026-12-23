@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { include: [{ os: macos-15, spec: proches.yml, proj: AntaresProches, conf: Release }] }
+      matrix: { include: [{ os: macos-15, spec: proches.yml, proj: AntaresProches, conf: Release }, { os: macos-26, spec: proches.yml, proj: AntaresProches, conf: Release }] }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
