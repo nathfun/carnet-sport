@@ -44,6 +44,7 @@ struct V3AnalysisSheet: View {
                             if let h = a.hr, h > 0 { V3Tile(emoji: "❤️", value: "\(Int(h))", unit: " bpm", label: "cardio moyen") }
                             if let p = a.prs, !p.isEmpty { V3Tile(emoji: "🏆", value: "\(p.count)", label: "record\(p.count > 1 ? "s" : "")") }
                         } }
+                        if (a.kind == "run" || a.kind == "bike") && store.routes[id] == nil { V3RouteMissing(id: id) }
                         if let c = a.cmp, c.rows.count > 1 { V3CardioCompare(c: c) }
                         if let p = a.prs, !p.isEmpty { Text(symbol: "trophy.fill", p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
                         if let ex = a.ex, !ex.isEmpty {
@@ -74,6 +75,26 @@ struct V3AnalysisSheet: View {
         .preferredColorScheme(V3C.scheme)
         .onAppear { ui.command("analysis", id) }
         .sheet(isPresented: $publish) { if let a = store.analysis[id] { SActEditor(id: id, name: a.name ?? "Séance", pub: a.pub ?? ActPub(txt: "", ph: []), hide: a.hide ?? false) } }
+    }
+}
+
+/// La carte et les courbes arrivent après le résumé : on dit qu'elles chargent, et pourquoi si elles manquent.
+struct V3RouteMissing: View {
+    let id: String
+    @ObservedObject private var store = V3Store.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let off = store.noRoute[id] {
+                Label("Carte et courbes indisponibles", systemImage: off ? "wifi.slash" : "map").font(.headline)
+                Text(off ? "Tu es hors connexion. Une fois chargé, le détail reste sur ton iPhone." : "Le détail de cette sortie n'a pas été trouvé. Le résumé reste juste.")
+                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button { Haptic.select(); store.noRoute[id] = nil; PhoneUI.shared.command("analysis", id) } label: {
+                    Label("Réessayer", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
+                }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
+            } else {
+                HStack(spacing: 12) { ProgressView(); Text("Chargement de la carte, du cardio et des zones…").font(.subheadline).foregroundStyle(.secondary) }
+            }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
     }
 }
 

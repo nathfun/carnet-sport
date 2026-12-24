@@ -205,7 +205,7 @@ final class V3Store: ObservableObject {
     struct HistItem: Decodable, Identifiable { let id, name, kind: String; let at: Double; let sub: String }
     struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
     struct Split: Decodable { let km, sec, hr, elev: Double }
-    struct Effort: Decodable { let n: String; let sec: Double; let pr: Bool }
+    struct Effort: Decodable { let n: String; let sec: Double; var dist: Double?; let pr: Bool }
     @Published var exos: [String: V3.Exo] = [:]
     @Published var exinfo: [String: V3.ExInfo] = [:]
     @Published var mediaIDs: Set<String> = []
@@ -271,8 +271,9 @@ final class V3Store: ObservableObject {
         var id = "", run = false
         var ll: [[Double]] = [], t: [Double] = [], d: [Double] = [], v: [Double] = [], hr: [Double] = [], alt: [Double] = [], w: [Double] = []
         var dist = 0.0, moving = 0.0, elev = 0.0, hrAvg = 0.0, hrMax = 0.0, cad = 0.0, vMax = 0.0, watts = 0.0, ftp = 0.0
+        var cal = 0.0, elapsed = 0.0, goal = 0.0
         var splits: [Split] = [], efforts: [Effort] = [], zones: [Zone] = []
-        enum K: String, CodingKey { case id, run, ll, t, d, v, hr, alt, w, dist, moving, elev, hrAvg, hrMax, cad, vMax, watts, ftp, splits, efforts, zones }
+        enum K: String, CodingKey { case id, run, ll, t, d, v, hr, alt, w, dist, moving, elev, hrAvg, hrMax, cad, vMax, watts, ftp, cal, elapsed, goal, splits, efforts, zones }
         init(from dec: Decoder) throws {
             let c = try dec.container(keyedBy: K.self)
             func n(_ k: K) -> Double { ((try? c.decodeIfPresent(Double.self, forKey: k)) ?? nil) ?? 0 }
@@ -281,6 +282,7 @@ final class V3Store: ObservableObject {
             ll = ((try? c.decodeIfPresent([[Double]].self, forKey: .ll)) ?? nil) ?? []
             t = a(.t); d = a(.d); v = a(.v); hr = a(.hr); alt = a(.alt); w = a(.w)
             dist = n(.dist); moving = n(.moving); elev = n(.elev); hrAvg = n(.hrAvg); hrMax = n(.hrMax); cad = n(.cad); vMax = n(.vMax); watts = n(.watts); ftp = n(.ftp)
+            cal = n(.cal); elapsed = n(.elapsed); goal = n(.goal)
             splits = ((try? c.decodeIfPresent([Split].self, forKey: .splits)) ?? nil) ?? []
             efforts = ((try? c.decodeIfPresent([Effort].self, forKey: .efforts)) ?? nil) ?? []
             zones = ((try? c.decodeIfPresent([Zone].self, forKey: .zones)) ?? nil) ?? []
@@ -289,6 +291,8 @@ final class V3Store: ObservableObject {
     struct CmpRow: Decodable { let t, v, km: Double; let me: Bool }
     struct Cmp: Decodable { let run: Bool; var goal = 0.0; var avg = 0.0; let notes: [[String]]; let rows: [CmpRow] }
     @Published var routes: [String: Route] = [:]
+    /// Sorties dont le détail n'a pas pu être lu : la valeur dit si c'est faute de réseau.
+    @Published var noRoute: [String: Bool] = [:]
     @Published var analysis: [String: Analysis] = [:]
     @Published var history: [HistItem] = []
     @Published var foods: [Food] = []
@@ -310,7 +314,8 @@ final class V3Store: ObservableObject {
         case "exinfo": if let e = try? JSONDecoder().decode(V3.ExInfo.self, from: data) { exinfo[e.id] = e }
         case "medialist": if let l = try? JSONDecoder().decode(IDs.self, from: data) { mediaIDs = Set(l.ids) }
         case "exo": if let e = try? JSONDecoder().decode(V3.Exo.self, from: data) { exos[e.id] = e }
-        case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r }
+        case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r; noRoute[r.id] = nil }
+        case "noroute": if let id = body["id"] as? String { noRoute[id] = body["off"] as? Bool ?? false }
         case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history
         case "nsearch": foods = (try? JSONDecoder().decode(V3List<Food>.self, from: data))?.list ?? []
         default: break

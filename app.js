@@ -47,7 +47,9 @@ window.PROFILE = {
   sports: () => S.set.sports || ['gym', 'run', 'bike'], has: k => (S.set.sports || ['gym', 'run', 'bike']).includes(k),
   goal: () => +S.set.goalPace || null, goalTxt: () => S.set.goalPace ? mmP(+S.set.goalPace) : '',
   fcmax: () => +S.set.fcmax || Math.round(208 - 0.7 * body().age),
-  zones: () => { const z = S.set.zones || {}, m = window.PROFILE.fcmax(); return { hr: z.hr || [.65, .81, .89, .97].map(f => Math.round(f * m)), pace: z.pace || null, src: S.set.zones ? 'strava' : 'fcmax' }; },
+  zones: () => { const z = S.set.zones || {}, m = window.PROFILE.fcmax(); const T = z.pace ? 0 : window.PROFILE.threshold(); return { hr: z.hr || [.65, .81, .89, .97].map(f => Math.round(f * m)), pace: z.pace || (T ? [1.29, 1.14, 1.06, .99, .9].map(f => Math.round(f * T)) : null), paceT: T, src: S.set.zones ? 'strava' : 'fcmax' }; },
+  /* Allure au seuil (tenue environ une heure), estimée d'après les courses de l'année : la formule de Riegel ramène chacune à 60 min. */
+  threshold: () => { let best = 0; for (const l of S.log) { if (l.kind !== 'run' || !(l.km >= 3) || !(l.sec > 600) || l.start < Date.now() - 365 * 864e5) continue; const p = l.sec / l.km * (3600 / l.sec) ** (.06 / 1.06); if (p > 150 && (!best || p < best)) best = p; } return Math.round(best); },
   me: () => { const b = body(), n = (window.SYNC && (window.SYNC.cfg().user || {}).name) || 'moi', sp = { gym: 'muscu', run: 'course à pied', bike: 'vélo' };
     return `Profil : ${n}, ${b.age} ans, ${b.h} cm, ${b.w} kg. Sports : ${window.PROFILE.sports().map(k => sp[k]).join(', ')}.${S.set.obj ? ' Objectifs : ' + S.set.obj : ''}${S.set.goalPace ? ' Objectif d\'allure en course : ' + mmP(+S.set.goalPace) + '/km.' : ''}${S.set.gym ? ' Salle : ' + S.set.gym + '.' : ''}`; },
 };

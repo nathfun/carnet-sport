@@ -113,7 +113,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             Task { @MainActor in Nut.shared.receive(body) }
         case "backupchunk":
             V3Store.shared.receiveBackup(body)
-        case "analysis", "history", "nsearch", "route", "exo", "exinfo", "medialist", "acct", "calc", "coach", "coachprompt", "tplnew", "gendef", "genout", "genapplied", "restored", "acctres", "recap":
+        case "analysis", "history", "nsearch", "route", "noroute", "exo", "exinfo", "medialist", "acct", "calc", "coach", "coachprompt", "tplnew", "gendef", "genout", "genapplied", "restored", "acctres", "recap":
             V3Store.shared.receiveJSON(type, body)
         case "screen":
             V3Store.shared.receive((body["screen"] as? [String:Any])?["v3"])
