@@ -75,7 +75,7 @@ async function ensureWebhook(env, origin) {
   return r.ok;
 }
 async function actDetail(env, u, id) {
-  const ck = 'act2:' + id, hit = await env.KV.get(ck, 'json'); if (hit) return hit;
+  const ck = 'act2:' + u + ':' + id, hit = await env.KV.get(ck, 'json'); if (hit) return hit;
   const tok = await stravaToken(env, u); if (!tok) return null;
   const H = { headers: { Authorization: 'Bearer ' + tok } };
   const [ar, sr] = await Promise.all([fetch('https://www.strava.com/api/v3/activities/' + id, H), fetch(`https://www.strava.com/api/v3/activities/${id}/streams?keys=time,distance,latlng,altitude,heartrate,velocity_smooth,moving,cadence,watts&key_by_type=true`, H)]);
@@ -240,10 +240,17 @@ export default {
       if (ev && !wu) { const t = await env.KV.get('strava', 'json'); if (t && String(t.athlete_id) === String(ev.owner_id) && !(await env.KV.get('meta:admin'))) wu = LEG; }
       if (ev && wu) {
         if (ev.object_type === 'activity') ctx.waitUntil((async () => {
-          if (ev.aspect_type === 'delete') return addToState(env, wu, [], ['strava_' + ev.object_id]);
+          if (ev.aspect_type === 'delete') { /* n'importe qui peut appeler cette adresse : on ne supprime que si Strava confirme */
+            const tk = await stravaToken(env, wu); if (!tk) return;
+            const c = await fetch('https://www.strava.com/api/v3/activities/' + encodeURIComponent(String(ev.object_id)), { headers: { Authorization: 'Bearer ' + tk } });
+            return c.status === 404 ? addToState(env, wu, [], ['strava_' + ev.object_id]) : 0;
+          }
           const a = await fetchActivity(env, wu, ev.object_id); if (a) await addToState(env, wu, [toEntry(a)]);
         })());
-        if (ev.object_type === 'athlete' && ev.updates && String(ev.updates.authorized) === 'false') ctx.waitUntil(Promise.all([env.KV.delete(svKey(wu)), env.KV.delete('sa:' + ev.owner_id)]));
+        if (ev.object_type === 'athlete' && ev.updates && String(ev.updates.authorized) === 'false') ctx.waitUntil((async () => {
+          const tk = await stravaToken(env, wu); if (tk && (await fetch('https://www.strava.com/api/v3/athlete', { headers: { Authorization: 'Bearer ' + tk } })).status !== 401) return;
+          await Promise.all([env.KV.delete(svKey(wu)), env.KV.delete('sa:' + ev.owner_id)]);
+        })());
       }
       return new Response('ok');
     }
