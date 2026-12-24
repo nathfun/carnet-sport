@@ -79,7 +79,7 @@ struct V3ProgressTab: View {
 
     @ViewBuilder var journal: some View {
         if let w = d.pv.week { week(w).v3Arrive() }
-        V3FormeSection(stamp: "\(d.me.sessions)-\(d.progress.recent.first?.id ?? "")", push: push).v3Arrive()
+        V3FormeSection(run: d.hasRun, bike: d.hasBike, stamp: "\(d.me.sessions)-\(d.progress.recent.first?.id ?? "")", push: push).v3Arrive()
         V3GoalsSection(d: d).v3Arrive()
         if let c = d.badges.ch { challenge(c).v3Arrive() }
         if let m = d.pv.month { monthCard(m).v3Arrive() }
@@ -202,7 +202,7 @@ struct V3ProgressTab: View {
     @ViewBuilder var performances: some View {
         if let v = view, !v.empty {
             if sport == 0 { V3StuckSection(push: push) }
-            else { V3PredictSection(k: sport == 1 ? "run" : "bike", color: color, detail: detail).id(sport) }
+            else { V3PredictSection(k: sport == 1 ? "run" : "bike", color: color, push: push).id(sport) }
             pview(v)
         }
         else {

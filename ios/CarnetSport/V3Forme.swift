@@ -24,10 +24,16 @@ struct FormeCond: Decodable {
     struct Act: Decodable, Identifiable { let id, k, n: String; let at, v: Double }
     let ok: Bool; let left: Int; let v, d: Double; var st: String?; let title, text: String; let pts: [Double]; let from, stop, keep: Double; let last: [Act]
 }
+/// Une estimation à trois semaines, avec sa fourchette.
+struct FormeAhead: Decodable, Hashable { let t, v, lo, hi: Double }
+struct FormeExos: Decodable {
+    struct Item: Decodable, Identifiable { let id, n, m, st, s: String; let v, to: Double; let pts: [Double] }
+    let list: [Item]; let title, text: String
+}
 struct FormeProg: Decodable {
     struct Pt: Decodable, Hashable { let t, v: Double }
     struct Opt: Decodable, Identifiable, Hashable { let k, t, s: String; let best: Bool; var id: String { k } }
-    let id, n, m, st, s, text, done: String; let v: Double; let pts: [Pt]; let opts: [Opt]
+    let id, n, m, st, s, text, done: String; let v: Double; let pts: [Pt]; let opts: [Opt]; let ps: String; var proj: FormeAhead?
 }
 struct FormeStuck: Decodable { struct Item: Decodable, Identifiable { let id, n, s: String }; let list: [Item] }
 struct FormeProt: Decodable {
@@ -35,7 +41,13 @@ struct FormeProt: Decodable {
     let ok: Bool; let title, text: String; let hit, miss: Double; let nh, nm: Int; let weeks: [Week]
 }
 struct FormePred: Decodable {
-    struct Row: Decodable, Identifiable { let n, v, p, ds, s, id: String; let d: Double; let far: Bool }
+    struct Pt: Decodable, Hashable { let t, v: Double }
+    struct Dot: Decodable, Hashable, Identifiable { let id, n: String; let t, v: Double }
+    struct Row: Decodable, Identifiable {
+        let n, v, p, ds, s, id: String; let sec, d: Double; let far: Bool
+        /// Seulement sur la page du graphique.
+        var curve: [Pt]?; var dots: [Dot]?; var proj: FormeAhead?; var ps, pv: String?
+    }
     let k: String; let rows: [Row]; let text, far: String
 }
 
@@ -434,24 +446,13 @@ struct V3ProgressionPage: View {
                 Text(d.s).fixedSize(horizontal: false, vertical: true)
                 if d.pts.count > 1 {
                     chart(d).padding(.top, 12)
-                    HStack { Text("il y a \(d.pts.count) séances"); Spacer(); Text("la dernière") }.font(.caption).foregroundStyle(V3C.ink.opacity(0.7)).accessibilityHidden(true)
+                    if !d.ps.isEmpty { Text(d.ps).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
                 }
             }
         } else { ProgressView().frame(maxWidth: .infinity, minHeight: 240) }
     }
     private func chart(_ d: FormeProg) -> some View {
-        let v = d.pts.map(\.v), lo = v.min() ?? 0, hi = v.max() ?? 1, pad = max((hi - lo) * 0.2, 1.5), n = d.pts.count
-        return Chart {
-            if d.st == "stuck" {
-                RectangleMark(xStart: .value("Début", Double(n) - 3.4), xEnd: .value("Fin", Double(n) - 0.6)).foregroundStyle(V3C.ink.opacity(0.13)).cornerRadius(14).accessibilityHidden(true)
-            }
-            ForEach(Array(d.pts.enumerated()), id: \.offset) { i, p in
-                LineMark(x: .value("Séance", Double(i)), y: .value("Kilos", p.v)).foregroundStyle(V3C.ink).lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
-                PointMark(x: .value("Séance", Double(i)), y: .value("Kilos", p.v)).foregroundStyle(V3C.ink).symbolSize(i >= n - 3 ? 90 : 40)
-                    .accessibilityLabel(Fmt.shortDate(p.t)).accessibilityValue("\(Fmt.num(p.v)) kilos estimés")
-            }
-        }
-        .chartXScale(domain: -0.4...(Double(n) - 0.4)).chartYScale(domain: (lo - pad)...(hi + pad)).chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 170)
+        V3AheadChart(line: d.pts.map { ($0.t, $0.v) }, ahead: d.proj, shade: d.st == "stuck" ? 3 : 0, up: true) { "\(Fmt.num($0, 0)) kg" }
     }
 
     @ViewBuilder private var content: some View {
@@ -613,7 +614,7 @@ struct V3PredictSection: View {
     /// « run » ou « bike ».
     let k: String
     let color: Color
-    let detail: (String) -> Void
+    let push: (V3Route) -> Void
     @ObservedObject private var nut = Nut.shared
     @State private var d: FormePred?
     var body: some View {
@@ -623,10 +624,11 @@ struct V3PredictSection: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(d.rows.enumerated()), id: \.element.n) { i, r in
                         if i > 0 { V3Divider(inset: 18) }
-                        Button { detail(r.id) } label: { row(r) }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre la sortie qui sert de base")
+                        Button { Haptic.select(); push(.forecast(k)) } label: { V3PredictRow(r: r, color: color) }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre la courbe et la projection")
                     }
                     Text([d.text, d.far].filter { !$0.isEmpty }.joined(separator: " ")).font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true).padding(18)
+                    Button("Ma courbe et mes temps dans 3 semaines") { Haptic.select(); push(.forecast(k)) }.buttonStyle(CoachSoftButton()).padding(.horizontal, 16).padding(.bottom, 16)
                 }.v3Card()
             }
         }
@@ -636,7 +638,13 @@ struct V3PredictSection: View {
             if let v = await nut.get(FormePred.self, "formepred", ["k": k]), !Task.isCancelled { withAnimation(V3Motion.pass) { d = v } }
         }
     }
-    private func row(_ r: FormePred.Row) -> some View {
+}
+
+/// Une distance et son temps possible.
+struct V3PredictRow: View {
+    let r: FormePred.Row
+    let color: Color
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(r.n).font(.body.weight(.semibold))
@@ -658,10 +666,201 @@ struct V3PredictSection: View {
     }
 }
 
+// MARK: - Le graphe : hier, aujourd'hui, dans trois semaines
+
+/// La courbe est ce qui s'est passé. Les pointillés et leur ombre sont une estimation : on ne peut pas les confondre.
+struct V3AheadChart: View {
+    /// (jour en millisecondes, valeur)
+    let line: [(Double, Double)]
+    var dots: [(Double, Double)] = []
+    let ahead: FormeAhead?
+    /// Combien de dernières séances griser, quand l'exercice bloque.
+    var shade = 0
+    /// Faux pour un temps : plus il est court, plus il est haut.
+    let up: Bool
+    let text: (Double) -> String
+
+    private var sign: Double { up ? 1 : -1 }
+    private var range: ClosedRange<Double> {
+        var v = line.map { $0.1 * sign } + dots.map { $0.1 * sign }
+        if let a = ahead { v += [a.lo * sign, a.hi * sign] }
+        let lo = v.min() ?? 0, hi = v.max() ?? 1, pad = max((hi - lo) * 0.12, abs(hi) * 0.004, 0.5)
+        return (lo - pad)...(hi + pad)
+    }
+    private var label: String {
+        guard let l = line.last else { return "" }
+        return "Aujourd'hui \(text(l.1))" + (ahead.map { ", dans trois semaines environ \(text($0.v))" } ?? "")
+    }
+    var body: some View {
+        Chart {
+            shaded
+            cloud
+            past
+            future
+        }
+        .chartYScale(domain: range).chartLegend(.hidden)
+        .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { v in AxisValueLabel { if let d = v.as(Date.self) { Text(Fmt.shortDate(d.timeIntervalSince1970 * 1000)).foregroundStyle(V3C.ink.opacity(0.7)) } } } }
+        .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
+            AxisGridLine().foregroundStyle(V3C.ink.opacity(0.14))
+            AxisValueLabel { if let y = v.as(Double.self) { Text(text(y * sign)).foregroundStyle(V3C.ink.opacity(0.7)) } }
+        } }
+        .frame(height: 220)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Graphique de tes progrès").accessibilityValue(label)
+    }
+    @ChartContentBuilder private var shaded: some ChartContent {
+        if shade > 0, line.count > shade {
+            RectangleMark(xStart: .value("Début", FormeC.day((line[line.count - shade].0 + line[line.count - shade - 1].0) / 2)), xEnd: .value("Fin", Date()))
+                .foregroundStyle(V3C.ink.opacity(0.13)).cornerRadius(12)
+        }
+    }
+    @ChartContentBuilder private var cloud: some ChartContent {
+        ForEach(Array(dots.enumerated()), id: \.offset) { _, p in
+            PointMark(x: .value("Jour", FormeC.day(p.0)), y: .value("Sortie", p.1 * sign)).foregroundStyle(V3C.ink.opacity(0.4)).symbolSize(34)
+        }
+    }
+    @ChartContentBuilder private var past: some ChartContent {
+        ForEach(Array(line.enumerated()), id: \.offset) { i, p in
+            LineMark(x: .value("Jour", FormeC.day(p.0)), y: .value("Valeur", p.1 * sign), series: .value("Partie", "Passé"))
+                .foregroundStyle(V3C.ink).lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+            if i == line.count - 1 || dots.isEmpty {
+                PointMark(x: .value("Jour", FormeC.day(p.0)), y: .value("Valeur", p.1 * sign)).foregroundStyle(V3C.ink).symbolSize(i == line.count - 1 ? 110 : 40)
+            }
+        }
+    }
+    @ChartContentBuilder private var future: some ChartContent {
+        if let a = ahead, let l = line.last {
+            AreaMark(x: .value("Jour", FormeC.day(l.0)), yStart: .value("Bas", l.1 * sign), yEnd: .value("Haut", l.1 * sign)).foregroundStyle(V3C.ink.opacity(0.18))
+            AreaMark(x: .value("Jour", FormeC.day(a.t)), yStart: .value("Bas", a.lo * sign), yEnd: .value("Haut", a.hi * sign)).foregroundStyle(V3C.ink.opacity(0.18))
+            LineMark(x: .value("Jour", FormeC.day(l.0)), y: .value("Valeur", l.1 * sign), series: .value("Partie", "Projection"))
+                .foregroundStyle(V3C.ink).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 7]))
+            LineMark(x: .value("Jour", FormeC.day(a.t)), y: .value("Valeur", a.v * sign), series: .value("Partie", "Projection"))
+                .foregroundStyle(V3C.ink).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 7]))
+            PointMark(x: .value("Jour", FormeC.day(a.t)), y: .value("Valeur", a.v * sign)).foregroundStyle(V3C.ink).symbol(BasicChartSymbolShape.circle.strokeBorder(lineWidth: 3)).symbolSize(120)
+        }
+    }
+}
+
+/// Mes temps en course ou à vélo : la courbe des derniers mois, et la suite probable.
+struct V3ForecastPage: View {
+    /// « run » ou « bike ».
+    let k: String
+    @ObservedObject private var nut = Nut.shared
+    @State private var d: FormePred?
+    @State private var pick = 0
+    @State private var detail: IDBox?
+    private var run: Bool { k == "run" }
+    private var color: Color { run ? .blue : V3C.green }
+    private var row: FormePred.Row? { d.flatMap { $0.rows.indices.contains(pick) ? $0.rows[pick] : $0.rows.first } }
+
+    var body: some View {
+        V3DetailStage(title: run ? "Mes temps en course" : "Mes temps à vélo") { hero } panel: { content }
+            .task(id: nut.rev) { if let v = await nut.get(FormePred.self, "formepred", ["k": k, "curve": true]) { withAnimation(V3Motion.pass) { d = v } } }
+            .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
+    }
+    static func time(_ s: Double) -> String {
+        let s = Int(s.rounded()), h = s / 3600, m = s / 60 % 60
+        return h > 0 ? "\(h) h \(String(format: "%02d", m))" : "\(m):\(String(format: "%02d", s % 60))"
+    }
+    private func later(_ r: FormePred.Row) -> [V3Figures.Item] {
+        guard let v = r.pv else { return [] }
+        return [(value: v, label: "dans 3 semaines")]
+    }
+    @ViewBuilder private var hero: some View {
+        if let d {
+            if let r = row {
+                VStack(alignment: .leading, spacing: 14) {
+                    if d.rows.count > 1 { V3Segment(options: d.rows.map(\.n), selected: $pick) }
+                    V3Figures(main: (r.v, "aujourd'hui"), others: later(r), size: 52)
+                    if let c = r.curve, c.count > 1 {
+                        V3AheadChart(line: c.map { ($0.t, $0.v) }, dots: (r.dots ?? []).map { ($0.t, $0.v) }, ahead: r.proj, up: false) { Self.time($0) }
+                    }
+                    if let s = r.ps, !s.isEmpty { Text(s).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    Image(systemName: Fmt.symbol(k)).font(.system(size: 64, weight: .light)).accessibilityHidden(true)
+                    Text(d.text).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                }.padding(.vertical, 20)
+            }
+        } else { ProgressView().frame(maxWidth: .infinity, minHeight: 320) }
+    }
+    @ViewBuilder private var content: some View {
+        if let d, let r = row {
+            V3Section("Toutes les distances")
+            VStack(spacing: 0) {
+                ForEach(Array(d.rows.enumerated()), id: \.element.n) { i, x in
+                    if i > 0 { V3Divider(inset: 18) }
+                    Button { Haptic.select(); withAnimation(V3Motion.pass) { pick = i } } label: { V3PredictRow(r: x, color: color) }.buttonStyle(V3PressStyle())
+                }
+            }.v3Card()
+            if let dots = r.dots, !dots.isEmpty {
+                V3Section("Tes sorties sur ce graphe")
+                V3Group {
+                    ForEach(Array(dots.suffix(6).reversed().enumerated()), id: \.element.id) { i, p in
+                        if i > 0 { V3Divider(inset: 62) }
+                        Button { Haptic.select(); detail = IDBox(id: p.id) } label: {
+                            V3Row(leading: V3Badge(Fmt.emoji(k)), title: p.n, subtitle: Fmt.shortDate(p.t), trailing: Self.time(p.v))
+                        }.buttonStyle(V3PressStyle())
+                    }
+                }
+                Text("À droite, ce que chaque sortie vaudrait sur \(r.n).").font(.footnote).foregroundStyle(.secondary)
+            }
+            Text("La ligne montre ton temps possible semaine après semaine, les points sont tes vraies sorties. Les pointillés prolongent tes dernières semaines, sans promettre : plus la zone claire est large, moins c'est sûr. \(d.text) \(d.far)")
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Tous les exercices : la force d'aujourd'hui, celle dans trois semaines, et ceux qui bloquent en premier.
+struct V3ProgressionsPage: View {
+    @ObservedObject private var nut = Nut.shared
+    @State private var d: FormeExos?
+    var body: some View {
+        V3DetailStage(title: "Progression et blocages") { hero } panel: { content }
+            .task(id: nut.rev) { if let v = await nut.get(FormeExos.self, "formeexos") { withAnimation(V3Motion.pass) { d = v } } }
+    }
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Progression et blocages").font(.headline).foregroundStyle(V3C.light ? V3C.ink.opacity(0.7) : V3C.accentSoft)
+            Text(d?.title ?? " ").font(.largeTitle.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
+            Text(d?.text ?? " ").fixedSize(horizontal: false, vertical: true)
+        }
+    }
+    @ViewBuilder private var content: some View {
+        if let d {
+            if !d.list.isEmpty {
+                V3Group {
+                    ForEach(Array(d.list.enumerated()), id: \.element.id) { i, x in
+                        if i > 0 { V3Divider(inset: 18) }
+                        NavigationLink(value: V3Route.progression(x.id)) { row(x) }.buttonStyle(V3PressStyle())
+                    }
+                }
+            }
+        } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
+    }
+    private func row(_ x: FormeExos.Item) -> some View {
+        let c: Color = x.st == "stuck" ? .orange : x.st == "up" ? V3C.green : .secondary
+        let icon = x.st == "stuck" ? "pause.circle.fill" : x.st == "up" ? "arrow.up.right" : "arrow.right"
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(x.n).font(.body.weight(.semibold)).lineLimit(2)
+                Text(symbol: icon, x.s).font(.footnote.weight(.semibold)).foregroundStyle(c)
+            }.multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(Fmt.num(x.v)) kg").v3Rounded(18, .bold)
+                if x.to > 0 { Text("\(Fmt.num(x.to)) kg dans 3 sem.").font(.caption).foregroundStyle(.secondary) }
+            }.monospacedDigit()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }.foregroundStyle(V3C.ink).padding(.horizontal, 18).padding(.vertical, 10).frame(minHeight: 64).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Dans le Journal
 
-/// La condition physique, puis trois portes : l'effort, la récupération, les protéines.
+/// La condition physique, puis les progrès avec leur projection, puis l'effort, la récupération et les protéines.
 struct V3FormeSection: View {
+    let run, bike: Bool
     let stamp: String
     let push: (V3Route) -> Void
     @ObservedObject private var nut = Nut.shared
@@ -671,6 +870,13 @@ struct V3FormeSection: View {
         VStack(alignment: .leading, spacing: 20) {
             V3Section("Ma forme")
             V3FitnessCard(stamp: stamp) { push(.fitness) }
+            V3Section("Où tu en seras dans 3 semaines")
+            V3Group {
+                link("🏋️", "Progression et blocages", "Tes charges, et quoi changer si ça bloque", .progressions)
+                if run { V3Divider(inset: 62); link("🏃", "Mes temps en course", "Du 5 km au marathon", .forecast("run")) }
+                if bike { V3Divider(inset: 62); link("🚴", "Mes temps à vélo", "Sur 20, 40 et 100 km", .forecast("bike")) }
+            }
+            V3Section("Mon corps")
             V3Group {
                 link("⚡", "Effort de la semaine", c?.title ?? "Tous tes sports, comparés à ton habitude", .effort)
                 V3Divider(inset: 62)
