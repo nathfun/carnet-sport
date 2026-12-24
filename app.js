@@ -445,6 +445,7 @@ function start(sid, opts = {}) {
   const mk = prepareExercise(s);
   const back = opts.date && opts.date < new Date().setHours(0, 0, 0, 0) - 1 ? opts.date + 18 * 36e5 : opts.date ? null : null;
   S.draft = { id: uid(), sid: s ? s.id : '', kind: pr ? 'pr' : '', name: s ? s.name : 'Séance libre', start: back || Date.now(), back: !!(opts.date), cur: 0, rest: null, note: '', ex: s ? s.ex.map(mk) : [] };
+  window.FORME?.lighten(S.draft);
   mediaHidden = false; techOpen = false; helpOpen = false; unlockAudio();
   save(); wake(); go('workout'); launch(S.draft.name, !!opts.date);
   if (!s) addExSheet();

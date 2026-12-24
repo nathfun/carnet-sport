@@ -407,7 +407,8 @@ struct V3Tools: View {
                           Tool(icon: "🔥", name: "Calories", text: "Ton objectif et ta dépense", route: .nutGoal),
                           Tool(icon: "📈", name: "Bilan", text: "Ta vraie dépense, en graphiques", route: .nutReview),
                           Tool(icon: "❤️", name: "Mes goûts", text: "Ton régime et ce que tu n'aimes pas", route: .nutPrefs)]),
-        ("Entraînement", [Tool(icon: "🏋️", name: "Charge max", text: "Ton maximum et tes charges", route: .chargeMax),
+        ("Entraînement", [Tool(icon: "🫀", name: "Récupération", text: "Tes muscles, prêts ou pas", route: .recovery),
+                          Tool(icon: "🏋️", name: "Charge max", text: "Ton maximum et tes charges", route: .chargeMax),
                           Tool(icon: "⏱️", name: "Chronos", text: "Intervalles, Tabata, EMOM", route: .chronos),
                           Tool(icon: "🏃", name: "Allures", text: "Vitesse, distance et temps", route: .pace)]),
     ]

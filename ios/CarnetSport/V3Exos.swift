@@ -77,6 +77,7 @@ struct V3ExoPage: View {
                     if let s = e.since { Text("\(pts.count) séance\(pts.count > 1 ? "s" : "") notée\(pts.count > 1 ? "s" : "") depuis le \(Fmt.shortDate(s))").foregroundStyle(.secondary) }
                 }
                 hero(e, pts)
+                V3ProgressionLink(id: id)
                 if let r = e.rec { record(r) }
                 if let h = e.hist, !h.isEmpty { sessions(h) }
             }.padding(.horizontal, 16).padding(.bottom, 120)

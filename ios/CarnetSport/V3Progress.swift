@@ -79,6 +79,7 @@ struct V3ProgressTab: View {
 
     @ViewBuilder var journal: some View {
         if let w = d.pv.week { week(w).v3Arrive() }
+        V3FormeSection(stamp: "\(d.me.sessions)-\(d.progress.recent.first?.id ?? "")", push: push).v3Arrive()
         V3GoalsSection(d: d).v3Arrive()
         if let c = d.badges.ch { challenge(c).v3Arrive() }
         if let m = d.pv.month { monthCard(m).v3Arrive() }
@@ -199,7 +200,11 @@ struct V3ProgressTab: View {
     // MARK: Performances
 
     @ViewBuilder var performances: some View {
-        if let v = view, !v.empty { pview(v) }
+        if let v = view, !v.empty {
+            if sport == 0 { V3StuckSection(push: push) }
+            else { V3PredictSection(k: sport == 1 ? "run" : "bike", color: color, detail: detail).id(sport) }
+            pview(v)
+        }
         else {
             ContentUnavailableView("Rien à montrer pour l'instant", systemImage: Fmt.symbol(sport == 1 ? "run" : sport == 2 ? "bike" : "gym"),
                                    description: Text(sport == 0 ? "Tes chiffres apparaîtront après ta première séance." : "Tes sorties apparaîtront ici dès qu'elles seront dans Apple Santé."))

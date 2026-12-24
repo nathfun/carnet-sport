@@ -78,6 +78,8 @@ targets:
         buildPhase: resources
       - path: ../coach.js
         buildPhase: resources
+      - path: ../forme.js
+        buildPhase: resources
       - path: ../coachia.js
         buildPhase: resources
       - path: ../salle.js

@@ -19,6 +19,8 @@ struct V3Home: View {
     @State private var coach: CoachHome?
     @State private var brief: CoachBrief?
     @State private var busy = false
+    /// Ce que l'état des muscles change à la journée.
+    @State private var forme: FormeDay?
     /// Le panneau a recouvert la scène : la séance reste à portée dans une pastille.
     @State private var covered = false
     /// 0 : ma journée, 1 : la communauté.
@@ -33,6 +35,11 @@ struct V3Home: View {
     private var ready: CoachBrief? {
         guard pro.unlocked, let p = waiting, let b = coach?.brief, b.sid == p.id else { return nil }
         return b
+    }
+    /// La même séance avec moins de séries, quand ses muscles récupèrent encore.
+    private var light: FormeDay.Light? {
+        guard pro.unlocked, let p = waiting, let l = forme?.gym, l.sid == p.id else { return nil }
+        return l
     }
     /// « Bonsoir Léa » : l'app s'adresse à la personne, pas à un utilisateur.
     private var hello: String {
@@ -73,16 +80,23 @@ struct V3Home: View {
         .sheet(item: $planSel) { p in V3PlanSheet(item: p, edit: { id in push(.modelEdit(id)) }) }
         .task(id: "\(stamp)-\(nut.rev)-\(pro.unlocked)") {
             if pro.unlocked, let v = await nut.get(CoachHome.self, "coachhome") { withAnimation(.easeOut(duration: 0.25)) { coach = v } }
+            if let v = await nut.get(FormeDay.self, "formeday") { withAnimation(V3Motion.pass) { forme = v } }
         }
     }
 
     /// Lance la séance, avec les charges du coach s'il en a préparé.
-    private func start(_ id: String) {
+    /// `full` garde toutes les séries, même quand l'app conseille d'en retirer.
+    private func start(_ id: String, full: Bool = false) {
         guard !busy else { return }
         Haptic.hit(.medium)
-        guard let b = ready, b.sid == id else { ui.command("start", id); return }
+        let loads = ready?.sid == id, less = !full && light?.sid == id
+        guard loads || less else { ui.command("start", id); return }
         busy = true
-        Task { await Nut.shared.act("coachtake", ["sid": b.sid]); ui.command("start", b.sid); busy = false }
+        Task {
+            if loads { await Nut.shared.act("coachtake", ["sid": id]) }
+            if less { await Nut.shared.act("formelight", ["sid": id]) }
+            ui.command("start", id); busy = false
+        }
     }
 
     // MARK: La scène
@@ -156,7 +170,22 @@ struct V3Home: View {
             .frame(maxWidth: .infinity).frame(height: 132).padding(.vertical, 24).accessibilityHidden(true)
     }
 
-    private func planned(_ p: V3.Template) -> some View {
+    @ViewBuilder private func planned(_ p: V3.Template) -> some View {
+        if let l = light { lighter(p, l) } else { usual(p) }
+    }
+    private func lighter(_ p: V3.Template, _ l: FormeDay.Light) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            head(l.t, p.name)
+            barbell(Array(repeating: 0, count: p.count))
+            figures([("\(p.count)", p.count > 1 ? "exercices" : "exercice"), ("\(l.to)", "séries au lieu de \(l.from)"), ("\(max(p.minutes - l.saved, 5))", "minutes environ")])
+            Text(l.s).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.top, 16)
+            action("Commencer allégée", "play.fill") { start(p.id) }
+            Button { start(p.id, full: true) } label: {
+                Text("Garder les \(l.from) séries").font(.body.weight(.semibold)).foregroundStyle(V3C.ink).frame(maxWidth: .infinity).frame(height: 48).contentShape(Rectangle())
+            }.buttonStyle(V3PressStyle())
+        }
+    }
+    private func usual(_ p: V3.Template) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             head(dayText.prefix(1).uppercased() + dayText.dropFirst(), p.name, ready == nil ? "" : "Tes charges sont prêtes")
             barbell(Array(repeating: 0, count: p.count))
@@ -208,9 +237,14 @@ struct V3Home: View {
         return f
     }
 
+    /// Des jambes encore fatiguées : l'app conseille une sortie tranquille.
+    private func tip(_ p: V3.Slot) -> String? {
+        guard pro.unlocked, let t = forme?.cardio, t.k == p.kind else { return nil }
+        return "\(t.t). \(t.s)"
+    }
     private func outing(_ p: V3.Slot) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            head("Aujourd'hui" + (p.moment.isEmpty ? "" : ", " + p.moment.lowercased()), p.name, p.note)
+            head("Aujourd'hui" + (p.moment.isEmpty ? "" : ", " + p.moment.lowercased()), p.name, tip(p) ?? p.note)
             picto(Fmt.symbol(p.kind))
             action("Voir la séance") { Haptic.select(); planSel = p }.padding(.top, -20)
         }
@@ -286,6 +320,10 @@ struct V3Home: View {
     @ViewBuilder private var mine: some View {
         if pro.unlocked, let c = coach {
             CoachDayCard(c: c, brief: ready, why: { brief = ready }, push: push, detail: { detail = IDBox(id: $0) }).v3Arrive()
+        }
+        if let n = forme?.rec, n > 0 {
+            Button { Haptic.select(); push(.recovery) } label: { V3Row(leading: V3Badge("🫀"), title: "Voir ma récupération", subtitle: "\(n) muscle\(n > 1 ? "s" : "") récupère\(n > 1 ? "nt" : "") encore").v3Card(22) }
+                .buttonStyle(V3PressStyle()).v3Arrive()
         }
         V3FuelSection(stamp: stamp, push: push)
         if waiting != nil {

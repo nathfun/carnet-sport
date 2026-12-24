@@ -577,7 +577,7 @@ function command(m) {
       sub:kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg · ${Math.round(((l.end||l.start)-l.start)/6e4)} min${l.prs?.length?' · '+l.prs.length+' PR':''}`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km${l.sec?' · '+Math.round(l.sec/60)+' min':''}`}));
     post('history',{list:L}); return; }
   /* Nutrition V3 : une question, une réponse (voir API dans nutri2.js). */
-  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('salle')?window.SALLE:fn.startsWith('coachia')?window.COACHIA:fn.startsWith('coach')?window.COACH:window.NUTRI, no=e=>post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}), yes=data=>{ post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }, data=M.call(fn,m.a);
+  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('salle')?window.SALLE:fn.startsWith('coachia')?window.COACHIA:fn.startsWith('coach')?window.COACH:fn.startsWith('forme')?window.FORME:window.NUTRI, no=e=>post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}), yes=data=>{ post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }, data=M.call(fn,m.a);
     if(typeof data?.then==='function') data.then(yes).catch(no); else yes(data); }catch(e){ post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}); } return; }
   if(m.op==='nsearch'){ post('nsearch',{list:window.NUTRI?.search?.(m.value)||[]}); return; }
   if(m.op==='eat'){ const g=Math.round(+m.g); if(g>0&&g<3000) window.NUTRI?.add?.(String(m.value),g); c.render(); sync(); return; }

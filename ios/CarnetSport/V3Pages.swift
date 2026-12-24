@@ -7,6 +7,7 @@ enum V3Route: Hashable {
     case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security
     case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal, socBlocked, socReports, premium
     case scanner, recipes, nutGoal, nutReview, nutTrain, nutPrefs, salle, coachMe, coachWeek(Double), feedback, feedbacks, fuel
+    case recovery, fitness, effort, proteins, progression(String)
 }
 
 struct V3RouteView: View {
@@ -33,6 +34,11 @@ struct V3RouteView: View {
                 case .nutPrefs: V3NutPrefsPage()
                 case .fuel: V3ProGate(title: "Rappels nutrition", head: "Mange et bois au bon moment", text: "Tes collations et tes protéines selon ton programme, et ton eau si tu le veux. Tu réponds depuis la notification, sans ouvrir l'app.") { V3FuelPage() }
                 case .salle: V3SallePage()
+                case .recovery: V3RecoveryPage()
+                case .fitness: V3FitnessPage()
+                case .effort: V3EffortPage()
+                case .progression(let id): V3ProgressionPage(id: id)
+                case .proteins: V3ProGate(title: "Protéines et force", head: "Est-ce que manger plus te fait progresser ?", text: "L'app compare tes semaines où tu atteins ton objectif de protéines avec les autres, et regarde ce que ta force en dit.") { V3ProteinPage() }
                 case .compare: V3ComparePage(d: d, open: open)
                 case .model(let id): V3ModelPage(d: d, id: id, open: open)
                 case .modelEdit(let id): V3ModelEditor(d: d, id: id)
