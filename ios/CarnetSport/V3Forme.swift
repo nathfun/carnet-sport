@@ -60,44 +60,6 @@ enum FormeC {
     static func day(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
 }
 
-// MARK: - Le corps en trois couleurs
-
-/// Le dessin du corps, chaque muscle à la couleur de son état. On touche un muscle pour savoir pourquoi.
-struct V3StateBody: View {
-    let back: Bool
-    let states: [String: String]
-    let tap: (String) -> Void
-    private static func muscle(_ zone: String) -> String {
-        switch zone {
-        case "pecs": return "Pecs"
-        case "epaules": return "Épaules"
-        case "biceps": return "Biceps"
-        case "triceps": return "Triceps"
-        case "abdos", "obliques": return "Abdos"
-        case "dos", "trapezes", "lombaires": return "Dos"
-        case "quadris", "adducteurs": return "Quadriceps"
-        case "fessiers": return "Fessiers"
-        case "ischios": return "Ischios"
-        case "mollets": return "Mollets"
-        default: return ""
-        }
-    }
-    var body: some View {
-        ZStack {
-            SVGPath(d: BodyMap.silhouette).fill(V3C.bodyBase)
-            ForEach([false, true], id: \.self) { side in
-                ForEach(back ? BodyMap.back : BodyMap.front, id: \.0) { p in part(p.0, p.1, side) }
-            }
-        }.aspectRatio(100.0 / 210.0, contentMode: .fit)
-    }
-    private func part(_ zone: String, _ path: String, _ side: Bool) -> some View {
-        let m = Self.muscle(zone), shape = SVGPath(d: path, mirrored: side)
-        let color: Color = m.isEmpty ? V3C.muscle : FormeC.state(states[m] ?? "ok")
-        return shape.fill(color.gradient).overlay(shape.stroke(V3C.muscleLine, lineWidth: 0.8)).contentShape(shape)
-            .onTapGesture { if !m.isEmpty { Haptic.select(); tap(m) } }
-    }
-}
-
 // MARK: - Récupération
 
 struct V3RecoveryPage: View {
@@ -112,15 +74,18 @@ struct V3RecoveryPage: View {
             .task(id: nut.rev) { if let v = await nut.get(FormeRec.self, "formerec") { withAnimation(V3Motion.pass) { d = v } } }
             .sheet(item: $pick) { V3MuscleSheet(m: $0).presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
     }
-    private func open(_ m: String) { pick = d?.list.first { $0.m == m } }
+    private func open(_ m: String) { if let x = d?.list.first(where: { $0.m == m }) { Haptic.select(); pick = x } }
     private var hero: some View {
-        let states = Dictionary(uniqueKeysWithValues: (d?.list ?? []).map { ($0.m, $0.st) })
+        // Un muscle frais garde la couleur du corps.
+        let marked = (d?.list ?? []).filter { $0.st != "ok" }
+        let lit = Dictionary(uniqueKeysWithValues: marked.map { ($0.m, FormeC.state($0.st)) })
         return VStack(alignment: .leading, spacing: 16) {
             Text(d?.title ?? "Récupération").font(.largeTitle.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 28) {
-                V3StateBody(back: false, states: states, tap: open)
-                V3StateBody(back: true, states: states, tap: open)
-            }.frame(maxWidth: .infinity).frame(height: 330).accessibilityHidden(true)
+            // La liste dessous dit la même chose, muscle par muscle : elle suffit à VoiceOver.
+            V3Mannequin(lit: lit, facing: d?.list.first { $0.st == "rec" }?.m, onTap: { if let m = $0 { open(m) } })
+                .frame(maxWidth: .infinity).frame(height: 400).accessibilityHidden(true)
+            Text("Tourne le corps, touche un muscle pour savoir pourquoi.").font(.footnote).foregroundStyle(V3C.ink.opacity(0.7))
+                .frame(maxWidth: .infinity).multilineTextAlignment(.center).accessibilityHidden(true)
         }
     }
     @ViewBuilder private var content: some View {
@@ -174,7 +139,7 @@ struct V3MuscleSheet: View {
                         Text(m.s).font(.headline).foregroundStyle(m.st == "ok" ? Color.secondary : FormeC.state(m.st)).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    BodyPair(muscles: [m.m], height: 96)
+                    V3Mannequin(lit: [m.m: m.st == "ok" ? V3C.palette.muscle : FormeC.state(m.st)], facing: m.m).frame(width: 110, height: 200).accessibilityHidden(true)
                 }
                 if !m.why.isEmpty {
                     V3Section(m.m == "Dos" ? "Ce qui l'a fatigué" : "Ce qui les a fatigués")
