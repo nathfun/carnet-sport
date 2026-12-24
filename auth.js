@@ -101,12 +101,14 @@ document.addEventListener('click', async e => {
     catch (x) { err = x.message === 'Failed to fetch' ? 'Pas de connexion internet.' : x.message; }
     busy = false; C().render(); return;
   }
+  // Lu avant C().render(), qui vide le formulaire. Si toute l'invitation est collée, on n'en garde que le code.
+  const typed = v('au-code'), found = typed.length > 14 && typed.toLowerCase().match(/(?:^|[^a-z0-9])([0-9a-f]{5})-?([0-9a-f]{5})(?![a-z0-9])/), code = found ? found[1] + found[2] : typed;
   const body = { u: v('au-u'), pass: (document.getElementById('au-p') || {}).value || '', name: v('au-name'), email: v('au-email') };
   if (a === 'register' && body.pass !== ((document.getElementById('au-p2') || {}).value || '')) { err = 'Les deux mots de passe ne sont pas identiques.'; C().render(); return; }
   busy = true; err = ''; C().render();
   try {
     const path = a === 'claim' ? '/auth/claim' : a === 'register' ? '/auth/register' : '/auth/login';
-    if (a === 'claim') body.key = SY().cfg().key; if (a === 'register') body.invite = v('au-code') || invite;
+    if (a === 'claim') body.key = SY().cfg().key; if (a === 'register') body.invite = code || invite;
     const r = await SY().request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
     if (a === 'register') { sessionStorage.removeItem('carnet-invite'); invite = null; }
