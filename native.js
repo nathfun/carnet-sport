@@ -756,16 +756,19 @@ async function healthRun({entries=[],weights=[],comp=[],owner,share=false}) {
       // déjà là : on complète seulement si le tracé est arrivé après coup
       const fill=old && old.src==='health' && rich;
       // sortie reprise d'une autre app, sans son détail ici : Santé apporte la carte et les courbes, le résumé ne change pas
-      const twin=!old && rich && S.log.find(l=>l.kind===a.kind && Math.abs(l.start-a.start)<120000 && !String(l.id).startsWith('imp_'));
+      const twin=rich && (a.target ? S.log.find(l=>String(l.id)===String(a.target)) : !old && S.log.find(l=>l.kind===a.kind && Math.abs(l.start-a.start)<120000 && !String(l.id).startsWith('imp_')));
       if (twin && !(await window.FILEIMP.detailOf(twin.id).catch(()=>null))) {
         const d=healthDetail(a,twin.name);
         if (d) {
           Object.assign(d,{id:String(twin.id),name:twin.name,moving:+twin.sec||d.moving});
           const ok=await c.media.tx(st=>st.add({ex:'act:'+twin.id,blob:new Blob([JSON.stringify(d)],{type:'application/json'}),type:'application/json',t:Date.now()}));
           if (ok) { done.push(a.id); found++; } else failed++;
+          if (a.target) command({op:'analysis',value:String(twin.id)});
           continue;
         }
       }
+      // demandée pour une sortie précise : on la remontre, on n'en crée jamais une autre
+      if (a.target) { command({op:'analysis',value:String(a.target)}); continue; }
       if (!fill && (old || S._ldel?.includes(a.id) || S.log.some(l=>l.kind===a.kind && Math.abs(l.start-a.start)<120000))) { done.push(a.id); continue; }
       const run=a.kind==='run', hour=new Date(a.start).getHours(), km=Math.round(a.dist/10)/100;
       const name=old?.name||(run?'Course à pied ':'Sortie vélo ')+(hour<12?'le matin':hour<18?"l'après-midi":'en soirée');

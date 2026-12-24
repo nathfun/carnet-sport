@@ -44,7 +44,7 @@ struct V3AnalysisSheet: View {
                             if let h = a.hr, h > 0 { V3Tile(emoji: "❤️", value: "\(Int(h))", unit: " bpm", label: "cardio moyen") }
                             if let p = a.prs, !p.isEmpty { V3Tile(emoji: "🏆", value: "\(p.count)", label: "record\(p.count > 1 ? "s" : "")") }
                         } }
-                        if (a.kind == "run" || a.kind == "bike") && store.routes[id] == nil { V3RouteMissing(id: id) }
+                        if (a.kind == "run" || a.kind == "bike") && store.routes[id] == nil { V3RouteMissing(id: id, start: a.start ?? 0, run: a.kind == "run") }
                         if let c = a.cmp, c.rows.count > 1 { V3CardioCompare(c: c) }
                         if let p = a.prs, !p.isEmpty { Text(symbol: "trophy.fill", p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
                         if let ex = a.ex, !ex.isEmpty {
@@ -81,16 +81,31 @@ struct V3AnalysisSheet: View {
 /// La carte et les courbes arrivent après le résumé : on dit qu'elles chargent, et pourquoi si elles manquent.
 struct V3RouteMissing: View {
     let id: String
+    let start: Double
+    let run: Bool
     @ObservedObject private var store = V3Store.shared
+    @State private var busy = false
+    /// Ce que Santé a répondu quand la carte n'y est pas.
+    @State private var why = ""
+    /// Santé d'abord pour cette sortie, puis pour toutes les autres : un seul geste suffit.
+    private func search() {
+        Haptic.select(); busy = true; why = ""
+        Task {
+            let r = await HealthImport.shared.detail(of: id, start: start, run: run)
+            why = r ?? ""
+            busy = false
+            if r == nil { await HealthImport.shared.sync(request: true) }
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let off = store.noRoute[id] {
                 Label("Carte et courbes indisponibles", systemImage: off ? "wifi.slash" : "map").font(.headline)
-                Text(off ? "Tu es hors connexion. Une fois chargé, le détail reste sur ton iPhone." : "Le détail de cette sortie n'a pas été trouvé. Le résumé reste juste.")
+                Text(off ? "Tu es hors connexion. Une fois chargé, le détail reste sur ton iPhone." : why.isEmpty ? "Elles peuvent être dans Apple Santé. Le résumé reste juste." : why)
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button { Haptic.select(); store.noRoute[id] = nil; PhoneUI.shared.command("analysis", id) } label: {
-                    Label("Réessayer", systemImage: "arrow.clockwise").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
-                }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
+                Button { if off || !HealthImport.shared.importCardio { Haptic.select(); store.noRoute[id] = nil; PhoneUI.shared.command("analysis", id) } else { search() } } label: {
+                    Label(busy ? "Lecture de Santé…" : off || !HealthImport.shared.importCardio ? "Réessayer" : "Chercher dans Apple Santé", systemImage: off ? "arrow.clockwise" : "heart.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
+                }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule()).disabled(busy)
             } else {
                 HStack(spacing: 12) { ProgressView(); Text("Chargement de la carte, du cardio et des zones…").font(.subheadline).foregroundStyle(.secondary) }
             }

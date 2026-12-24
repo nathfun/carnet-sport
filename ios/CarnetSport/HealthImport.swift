@@ -64,7 +64,7 @@ final class HealthImport {
         return list.filter { $0.workoutActivityType == .running || $0.workoutActivityType == .cycling }
     }
     private func ident(_ w: HKWorkout) -> String { "imp_hk_" + w.uuid.uuidString }
-    private func doneKey(_ owner: String) -> String { "healthDone-" + owner }
+    private func doneKey(_ owner: String) -> String { "healthDone2-" + owner } // 2 : tout est relu une fois, pour compléter les sorties sans carte
     /// L'app a bien reçu ces sorties : on ne les relira plus à chaque ouverture.
     func imported(_ ids: [String], _ owner: String) {
         guard !ids.isEmpty else { return }
@@ -140,6 +140,41 @@ final class HealthImport {
         UserDefaults.standard.set(true, forKey: "healthAuto")
     }
 
+    private static func traced(_ e: [String: Any]) -> Bool { (e["coords"] as? [[Double]] ?? []).count >= 10 }
+
+    /// Cherche dans Santé la carte et les courbes d'une seule sortie. Renvoie ce qui manque, en clair, ou rien si elles arrivent.
+    func detail(of id: String, start: Double, run: Bool) async -> String? {
+        guard HKHealthStore.isHealthDataAvailable(), let owner = PhoneUI.shared.session.owner else { return "Apple Santé n'est pas disponible sur cet appareil." }
+        guard !running else { return "Une lecture de Santé est déjà en cours. Réessaie dans une minute." }
+        running = true
+        defer { running = false }
+        do {
+            try await authorize()
+            UserDefaults.standard.set(owner, forKey: "healthOwner")
+            // La montre et l'app de sport ne démarrent pas toujours à la même seconde.
+            let t = Date(timeIntervalSince1970: start / 1000)
+            let around = HKQuery.predicateForSamples(withStart: t.addingTimeInterval(-600), end: t.addingTimeInterval(600), options: .strictStartDate)
+            let found = try await workoutsIn(around).filter { $0.workoutActivityType == (run ? .running : .cycling) }
+            guard !found.isEmpty else {
+                return "Apple Santé ne donne pas cette sortie. Vérifie l'accès : app Santé, ta photo, Apps, Carnet de Sport, puis active tout."
+            }
+            var best: [String: Any]?
+            for w in found {
+                let e = await entry(w)
+                if Self.traced(e) { best = e; break }
+                if best == nil, (e["steps"] as? [[Double]] ?? []).count >= 10 { best = e }
+            }
+            guard var e = best else {
+                let from = Set(found.map { $0.sourceRevision.source.name }).sorted().joined(separator: ", ")
+                return "Apple Santé a cette sortie (\(from)), mais sans carte ni mesures. Soit cette app ne les partage pas avec Santé, soit l'accès aux itinéraires est coupé : app Santé, ta photo, Apps, Carnet de Sport."
+            }
+            guard PhoneUI.shared.session.owner == owner else { return nil }
+            e["target"] = id
+            NativeBridge.shared.invoke("health", ["owner": owner, "entries": [e], "share": UserDefaults.standard.bool(forKey: "healthShare")])
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
     func sync(request: Bool) async {
         let ui = PhoneUI.shared
         guard !running, HKHealthStore.isHealthDataAvailable(), let owner = ui.session.owner else { return }
@@ -174,9 +209,11 @@ final class HealthImport {
             let known = Set(request ? [] : prefs.stringArray(forKey: doneKey(owner)) ?? [])
             let list = await rides(period).filter { !known.contains(ident($0)) }
             if request && !list.isEmpty { await askShare() }
-            var pack = [[String: Any]](), n = 0
+            var pack = [[String: Any]](), n = 0, traced = 0
             for (i, w) in list.enumerated() {
-                pack.append(await entry(w))
+                let e = await entry(w)
+                if Self.traced(e) { traced += 1 }
+                pack.append(e)
                 if pack.count == 5 || i == list.count - 1 {
                     guard ui.session.owner == owner else { return }
                     NativeBridge.shared.invoke("health", ["owner": owner, "entries": pack, "share": prefs.bool(forKey: "healthShare")])
@@ -184,7 +221,7 @@ final class HealthImport {
                     if request && n < list.count { ui.notice = "Lecture de tes sorties : \(n) sur \(list.count)…" }
                 }
             }
-            if request { ui.notice = list.isEmpty ? "\(weights.count) pesée(s) lue(s) dans Santé." : "\(list.count) sortie(s) et \(weights.count) pesée(s) lues dans Santé." }
+            if request { ui.notice = list.isEmpty ? "\(weights.count) pesée(s) lue(s) dans Santé." : "\(list.count) sortie(s) lue(s) dans Santé, dont \(traced) avec la carte, et \(weights.count) pesée(s)." }
         } catch { ui.notice = error.localizedDescription }
     }
 
