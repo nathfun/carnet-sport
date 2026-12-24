@@ -50,3 +50,16 @@ jobs:
           else echo "PROCHES compte admin : secret PROCHES_ADMIN_PASS absent"; fi
           echo "PROCHES inscription sans code : $(curl -s -m 20 -X POST -H 'Content-Type: application/json' -d '{"u":"intrus","name":"x","pass":"12345678","email":"x@example.com"}' "$B/auth/register")"
           echo "PROCHES statut : $(curl -s -m 20 "$B/auth/status")"
+      # Mot de passe oublié : changer le secret PROCHES_ADMIN_PASS, puis envoyer un commit marqué [admin-proches]. Aucune donnée n'est touchée.
+      - name: Nouveau mot de passe administrateur (seulement si demandé)
+        if: contains(github.event.head_commit.message, '[admin-proches]')
+        env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.PROCHES_ADMIN_PASS }}" }
+        run: |
+          [ "${#NP}" -ge 8 ] || { echo "::error::PROCHES_ADMIN_PASS est absent ou fait moins de 8 caractères"; exit 1; }
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-proches.$SUB.workers.dev"
+          export U=$(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/me" | jq -r .u)
+          C=$(jq -n '{u: env.U, pass: env.NP}' | curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/reset")
+          echo "PROCHES nouveau mot de passe : HTTP $C"; [ "$C" = 200 ]
+          C=$(jq -n '{u: env.U, pass: env.NP}' | curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary @- "$B/auth/login")
+          echo "PROCHES connexion avec ce mot de passe : HTTP $C"; [ "$C" = 200 ]
