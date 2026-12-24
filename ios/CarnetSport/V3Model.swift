@@ -22,12 +22,15 @@ struct V3: Decodable {
         var planned: Template?
         var week: [Int] = []
         var flame = 0, sessions = 0, goal = 1
+        var flameBest: FlameBest?
         var runKm: Double = 0
         var volume = 0
         var upcoming: [Upcoming] = []
         var done: [Done]?
         var todayPlans: [Slot]?
     }
+    /// La plus longue série. Sans dates, elle est plus ancienne que le journal.
+    struct FlameBest: Decodable { var n = 0; var from = 0.0, to = 0.0 }
     struct Done: Decodable, Identifiable { let id, name, kind: String; let at: Double; let min: Int; let km, sec: Double; let vol, prs: Int; let elev: Double; var ex: Int? }
     struct Entry: Decodable, Identifiable { let id, name, kind, sub: String; let at: Double }
     struct Progress: Decodable {

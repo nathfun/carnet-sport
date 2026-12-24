@@ -152,7 +152,7 @@ function v3(){
   const allW=S.body.weights||[], first=allW[0]?.kg, last=allW.at(-1)?.kg;
   const out={
     user:{name:u.name||u.u||'Moi',handle:u.u||'',admin:!!u.admin,since:S.log.length?+[...S.log].sort((a,b)=>a.start-b.start)[0].start:now},
-    home:{planned:planned?tplInfo(planned):null,week,flame:c.streak?.().n||0,sessions:window.weekCountNow?.()||0,goal:+S.set.goal||1,
+    home:{planned:planned?tplInfo(planned):null,week,flame:c.streak?.().n||0,flameBest:c.bestStreak?.()||null,sessions:window.weekCountNow?.()||0,goal:+S.set.goal||1,
       runKm:Math.round(wk.filter(l=>l.kind==='run').reduce((n,l)=>n+(+l.km||0),0)*10)/10,
       volume:Math.round(wk.reduce((n,l)=>n+(+l.vol||0),0)),upcoming,
       todayPlans:(()=>{ const t0=new Date(); t0.setHours(0,0,0,0); return (window.VIEWS.plansAll?.(+t0)||[]).map(p=>planItem(p,+t0)); })(),
@@ -320,7 +320,7 @@ function recap(kind,y,mo){ const c=C(), S=c.S(), all=S.log;
   const moment=['le matin','le midi',"l'après-midi",'le soir'][hrs.indexOf(Math.max(...hrs))];
   // plus longue série de semaines validées dans la période
   const goal=+S.set.goal||1, W=7*864e5, mon=t=>{ const d=new Date(t); d.setHours(0,0,0,0); d.setDate(d.getDate()-(d.getDay()+6)%7); return +d; }, wc=new Map(); for(const l of L) wc.set(mon(l.start),(wc.get(mon(l.start))||0)+1);
-  let best=0,cur=0; for(let w=mon(+a); w<+z; w+=W){ if((wc.get(w)||0)>=goal){ cur++; best=Math.max(best,cur); } else cur=0; }
+  let best=0,cur=0; for(let w=mon(+a); w<+z; w=mon(w+W+DAYMS/2)){ if((wc.get(w)||0)>=goal){ cur++; best=Math.max(best,cur); } else cur=0; }
   const actDays=new Set(L.map(l=>new Date(l.start).toDateString())).size;
   const total=L.length, share=k=>total?(k/total):0;
   const profile=!total?{t:'En préparation',e:'🌱',d:"Ta prochaine période sera la bonne."}:share(gym.length)>0.75?{t:'Bête de salle',e:'🦍',d:'La fonte, c\'est ton terrain de jeu.'}:share(run.length+bike.length)>0.75?{t:"Machine d'endurance",e:'🫀',d:'Les kilomètres ne te font pas peur.'}:best>=8?{t:'Régularité absolue',e:'🔥',d:'Semaine après semaine, tu ne lâches rien.'}:{t:'Couteau suisse',e:'🧰',d:'Muscu, course, vélo : tu touches à tout.'};

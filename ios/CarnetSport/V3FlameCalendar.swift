@@ -43,6 +43,7 @@ struct V3FlamePage: View {
 
     var body: some View {
         V3DetailStage(title: "Ma flamme") { hero } panel: {
+            if let r = d.home.flameBest, r.n > 0 { record(r) }
             calendar
             dayList
         }
@@ -61,6 +62,47 @@ struct V3FlamePage: View {
                     .font(.subheadline.weight(.medium)).foregroundStyle(V3C.ink.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    // MARK: Le record
+
+    /// Mon record : en cours, ou ce qu'il reste pour l'égaler. Un appui montre le mois où il s'est terminé.
+    private func record(_ r: V3.FlameBest) -> some View {
+        let n = d.home.flame, now = n >= r.n, left = r.n - n
+        return Button {
+            guard r.to > 0 else { return }
+            Haptic.select()
+            withAnimation(V3Motion.pass) { month = Date(timeIntervalSince1970: r.to / 1000) }
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    Image(systemName: "trophy.fill").font(.title3).foregroundStyle(.orange).frame(width: 44, height: 44)
+                        .background(Color.orange.opacity(0.16), in: Circle()).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mon record").font(.subheadline).foregroundStyle(.secondary)
+                        Text("\(r.n) semaine\(r.n > 1 ? "s" : "") de suite").font(.title3.weight(.bold)).monospacedDigit()
+                        if r.from > 0 { Text(period(r, now: now)).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                if !now {
+                    GeometryReader { g in
+                        Capsule().fill(V3C.track)
+                            .overlay(alignment: .leading) { Capsule().fill(Color.orange).frame(width: n > 0 ? max(8, g.size.width * CGFloat(n) / CGFloat(r.n)) : 0) }
+                    }.frame(height: 8).accessibilityHidden(true)
+                }
+                Text(now ? "C'est ta série en cours : chaque semaine validée le repousse." : "Encore \(left) semaine\(left > 1 ? "s" : "") pour l'égaler.")
+                    .font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(V3C.ink).frame(maxWidth: .infinity, alignment: .leading).padding(16).v3Card().contentShape(Rectangle())
+        }.buttonStyle(V3PressStyle()).accessibilityElement(children: .combine)
+    }
+    private func period(_ r: V3.FlameBest, now: Bool) -> String {
+        func text(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).year().locale(Self.fr)) }
+        let from = Date(timeIntervalSince1970: r.from / 1000)
+        if now { return "Depuis le \(text(from))" }
+        let last = cal.date(byAdding: .day, value: 6, to: Date(timeIntervalSince1970: r.to / 1000)) ?? from
+        return "Du \(text(from)) au \(text(last))"
     }
 
     // MARK: Le mois

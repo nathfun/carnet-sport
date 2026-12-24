@@ -100,11 +100,20 @@ const lastDone = sid => { for (let i = S.log.length - 1; i >= 0; i--) if (S.log[
 const suggested = () => [...S.program].sort((a, b) => lastDone(a.id) - lastDone(b.id))[0];
 const weekCounts = () => { const m = new Map(); for (const s of S.log) { if ((s.kind === 'run' || s.kind === 'bike') && window.PROFILE.has('gym')) continue; const k = monday(s.start); m.set(k, (m.get(k) || 0) + 1); } return m; };
 function streak() {
-  const m = weekCounts(), goal = S.set.goal, W = 7 * 864e5; let wk = monday(Date.now()), n = 0;
+  const m = weekCounts(), goal = S.set.goal, prev = w => monday(w - 864e5); let wk = monday(Date.now()), n = 0;
   const thisWeek = m.get(wk) || 0, ok = thisWeek >= goal;
-  if (!ok) wk -= W;
-  while ((m.get(wk) || 0) >= goal) { n++; wk -= W; }
+  if (!ok) wk = prev(wk);
+  while ((m.get(wk) || 0) >= goal) { n++; wk = prev(wk); }
   return { n, ok, thisWeek };
+}
+/* La plus longue série de semaines validées, et ses dates (lundi de la première, lundi de la dernière). S.best garde un record plus ancien que le journal. */
+function bestStreak() {
+  const m = weekCounts(), goal = S.set.goal; let best = { n: 0, from: 0, to: 0 }, cur = null;
+  for (const wk of [...m.keys()].filter(k => m.get(k) >= goal).sort((a, b) => a - b)) {
+    cur = cur && monday(wk - 864e5) === cur.to ? { n: cur.n + 1, from: cur.from, to: wk } : { n: 1, from: wk, to: wk };
+    if (cur.n >= best.n) best = cur;
+  }
+  return (S.best || 0) > best.n ? { n: S.best, from: 0, to: 0 } : best;
 }
 const tonnage = () => S.log.reduce((a, s) => a + (s.vol || 0), 0);
 const prCount = () => S.log.reduce((a, s) => a + (s.prs || []).length, 0);
@@ -793,7 +802,7 @@ async function restoreText(txt) {
   if (Array.isArray(v.media) && v.media.length) { await idbReady; const hv = await new Promise(res => { if (!idb) return res([]); const q = idb.transaction('media').objectStore('media').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); for (const m of v.media) { if (!m || typeof m.data !== 'string' || !m.data.startsWith('data:') || hv.some(h => h.ex === m.ex && h.blob.size === m.size)) continue; const blob = await (await fetch(m.data)).blob(); await mediaTx(st => st.add({ ex: String(m.ex), blob, type: String(m.type || blob.type), ...(m.t ? { t: +m.t } : {}) })); n++; } }
   refreshRec(); save(); return n;
 }
-window.CARNET = { S: () => S, backupText, restoreText, coachPrompt: q => coachPrompt(q), QUICK: () => QUICK, save, render, go, openSection, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak, discardDraft };
+window.CARNET = { S: () => S, backupText, restoreText, coachPrompt: q => coachPrompt(q), QUICK: () => QUICK, save, render, go, openSection, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak, bestStreak, discardDraft };
 window.CARNET_fillMedia = fillMedia;
 window.CARNET.media = { ready: () => idbReady, list: mediaFor, tx: mediaTx };
 if (!['home', 'workout', 'program', 'progress', 'tools', 'me', 'lib', 'exo', 'progs', 'ana', 'social', 'gen', 'guide'].includes(view)) view = 'home';
