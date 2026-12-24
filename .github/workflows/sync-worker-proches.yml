@@ -29,6 +29,9 @@ jobs:
           [ -n "$ID" ] || { echo "::error::Impossible de créer la base des proches"; exit 1; }
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
           printf '\n[vars]\nPROCHES = "1"\nCOACH_OPEN = "1"\nCOACH_CAP = "5"\nAPP_NAME = "Carnet de Sport"\n' >> wrangler.toml
+      # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo. Personne d'autre n'y a accès (worker/index.js, solo).
+      - name: Lien Strava en lecture (administrateur)
+        run: printf '\n[[services]]\nbinding = "SOLO"\nservice = "carnet-sport-sync"\n' >> wrangler.toml
       - name: Déployer
         run: wrangler deploy
       - name: Clés
@@ -50,6 +53,19 @@ jobs:
           else echo "PROCHES compte admin : secret PROCHES_ADMIN_PASS absent"; fi
           echo "PROCHES inscription sans code : $(curl -s -m 20 -X POST -H 'Content-Type: application/json' -d '{"u":"intrus","name":"x","pass":"12345678","email":"x@example.com"}' "$B/auth/register")"
           echo "PROCHES statut : $(curl -s -m 20 "$B/auth/status")"
+      # Aucune donnée personnelle dans le journal : seulement ce qui est présent ou non.
+      - name: Le détail des sorties Strava arrive-t-il ?
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-proches.$SUB.workers.dev"; get() { curl -s -m 30 -H "Authorization: Bearer $SK" "$B$1"; }
+          echo "STRAVA_PROCHES $(get /strava/status | jq -c '{configured, connected, solo}')"
+          get /state > /tmp/st.json
+          for K in run bike; do
+            ID=$(jq -r --arg k $K '[.data.log[]? | select(.src == "strava" and .kind == $k)] | sort_by(.start) | last | .id // "" | sub("strava_"; "")' /tmp/st.json)
+            if [ -z "$ID" ]; then echo "STRAVA_PROCHES $K : aucune sortie"; else echo "STRAVA_PROCHES $K $(get "/strava/act/$ID" | jq -c 'if .s then {carte: ((.s.ll|length) > 1), cardio: ((.s.hr|length) > 1), vitesse: ((.s.v|length) > 1), altitude: ((.s.alt|length) > 1), puissance: ((.s.w|length) > 1), temps: ((.splits|length) > 0), efforts: ((.efforts|length) > 0)} else {erreur: true} end')"; fi
+          done
+          rm -f /tmp/st.json
       # Mot de passe oublié : changer le secret PROCHES_ADMIN_PASS, puis envoyer un commit marqué [admin-proches]. Aucune donnée n'est touchée.
       - name: Nouveau mot de passe administrateur (seulement si demandé)
         if: contains(github.event.head_commit.message, '[admin-proches]')

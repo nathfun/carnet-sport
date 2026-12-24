@@ -58,7 +58,7 @@ async function fetchActivity(env, u, id) {
   const r = await fetch('https://www.strava.com/api/v3/activities/' + id, { headers: { Authorization: 'Bearer ' + tok } });
   return r.ok ? r.json() : null;
 }
-/* Serveur de test seulement : l'administrateur y retrouve ses sorties Strava en LECTURE, à travers le serveur de son app solo.
+/* Serveurs de test et Proches : l'administrateur, et lui seul, y retrouve ses sorties Strava en LECTURE, à travers le serveur de son app solo.
    Le compte Strava, ses jetons et ses alertes restent sur le serveur solo : rien n'y est modifié. */
 async function solo(env, user, path) {
   if (!env.SOLO || !env.SYNC_KEY || !user || !user.admin) return null;
@@ -66,10 +66,14 @@ async function solo(env, user, path) {
 }
 async function soloPull(env, user, me) {
   const s = await solo(env, user, '/state'), L = s && s.data && s.data.log; if (!Array.isArray(L)) return -1;
-  const cur = await env.KV.get(stKey(me), 'json'), have = new Set(((cur && cur.data && cur.data.log) || []).map(l => l.id));
+  const cur = await env.KV.get(stKey(me), 'json'), log = (cur && cur.data && cur.data.log) || [], have = new Set(log.map(l => l.id));
   const keep = ['id', 'kind', 'name', 'start', 'end', 'km', 'sec', 'elev', 'hr', 'pace', 'kmh', 'src'];
   const fresh = L.filter(l => l && l.src === 'strava' && !have.has(l.id)).slice(-200).map(l => ({ ...Object.fromEntries(keep.filter(k => l[k] != null).map(k => [k, l[k]])), ex: [], vol: 0 }));
-  return fresh.length ? addToState(env, me, fresh) : 0;
+  // Même sortie déjà venue d'Apple Santé sans carte (compteur Garmin) : la version complète la remplace. Avec une carte, elle reste.
+  const out = []; for (const e of fresh) { const t = log.find(l => l.src === 'health' && l.kind === e.kind && Math.abs(l.start - e.start) < 120000); if (t) { out.push(t.id); for (const k of ['hide', 'pub', 'note', 'feel']) if (t[k] != null) e[k] = t[k]; } }
+  // Sorties cachées aux amis : les nouvelles suivent le même choix.
+  const seen = log.filter(l => l.health).sort((a, b) => b.start - a.start)[0]; if (seen && seen.hide) for (const e of fresh) e.hide = true;
+  return fresh.length ? addToState(env, me, fresh, out) : 0;
 }
 async function soloDetail(env, user, me, id) {
   const ck = 'act2:' + me + ':' + id, d = await solo(env, user, '/strava/act/' + id); if (!d || !d.s) return null;
