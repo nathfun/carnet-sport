@@ -63,8 +63,25 @@ extension View {
     }
 }
 
+/// La découpe et son contour : une seule forme pour les deux, ils ne peuvent pas se décaler.
+struct V3TourHole: Shape {
+    var r: CGRect
+    /// Voile percé (vrai) ou simple contour.
+    var veil = false
+    var animatableData: CGRect.AnimatableData { get { r.animatableData } set { r.animatableData = newValue } }
+    func path(in rect: CGRect) -> Path {
+        var p = veil ? Path(rect) : Path()
+        // Un petit élément est entouré d'une pastille, un grand d'un rectangle arrondi.
+        let c = r.height < 80 ? r.height / 2 : 26
+        if r.width > 0, r.height > 0 { p.addRoundedRect(in: r, cornerSize: CGSize(width: c, height: c), style: .continuous) }
+        return p
+    }
+}
+
 struct V3TourOverlay: View {
     @ObservedObject private var t = V3Tour.shared
+    /// Place réelle des cinq onglets, relue à chaque étape.
+    @State private var tabs: [CGRect] = []
     var body: some View {
         GeometryReader { g in
             if let i = t.index, let s = t.step {
@@ -72,18 +89,13 @@ struct V3TourOverlay: View {
                 let hole = target(s, screen: screen, g: g)
                 ZStack(alignment: .topLeading) {
                     // voile sombre avec une découpe autour de l'élément
-                    Canvas { ctx, size in
-                        var p = Path(CGRect(origin: .zero, size: size))
-                        if let h = hole { p.addRoundedRect(in: h, cornerSize: CGSize(width: min(26, h.height / 2), height: min(26, h.height / 2))) }
-                        ctx.fill(p, with: .color(.black.opacity(0.68)), style: FillStyle(eoFill: true))
-                    }
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture { t.next() }
+                    V3TourHole(r: hole ?? .zero, veil: true)
+                        .fill(Color.black.opacity(0.68), style: FillStyle(eoFill: true))
+                        .contentShape(Rectangle())
+                        .onTapGesture { t.next() }
                     if let h = hole {
-                        RoundedRectangle(cornerRadius: min(26, h.height / 2), style: .continuous)
+                        V3TourHole(r: h)
                             .stroke(V3C.accent, lineWidth: 2.5)
-                            .frame(width: h.width, height: h.height).position(x: h.midX, y: h.midY)
                             .shadow(color: V3C.accent.opacity(0.6), radius: 12)
                             .allowsHitTesting(false)
                     }
@@ -92,9 +104,37 @@ struct V3TourOverlay: View {
                         .position(x: g.size.width / 2, y: bubbleY(hole, size: g.size))
                 }
                 .transition(.opacity)
+                // La barre d'onglets bouge un peu en changeant d'onglet : on la relit une fois posée.
+                .task(id: i) {
+                    tabs = Self.tabFrames()
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    if !Task.isCancelled { tabs = Self.tabFrames() }
+                }
             }
         }
         .ignoresSafeArea()
+    }
+    /// Les cinq boutons de la vraie barre d'onglets, de gauche à droite. Vide si iOS ne les montre pas.
+    static func tabFrames() -> [CGRect] {
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first?.keyWindow else { return [] }
+        func bar(_ v: UIView) -> UITabBar? {
+            if let b = v as? UITabBar, !b.isHidden { return b }
+            for s in v.subviews { if let b = bar(s) { return b } }
+            return nil
+        }
+        guard let b = bar(w) else { return [] }
+        var out: [CGRect] = []
+        func walk(_ v: UIView) {
+            if v is UIControl {
+                let f = v.convert(v.bounds, to: nil)
+                // iOS dessine l'onglet choisi en double : on garde une place par bouton.
+                if f.width > 40, f.width < 160, f.height > 36, !out.contains(where: { abs($0.midX - f.midX) < 12 }) { out.append(f) }
+                return
+            }
+            for s in v.subviews { walk(s) }
+        }
+        walk(b)
+        return out.count == 5 ? out.sorted { $0.midX < $1.midX } : []
     }
     /// Zone mise en lumière, en coordonnées de l'écran. Les onglets sont repérés dans la barre du bas.
     func target(_ s: V3Tour.Step, screen: CGRect, g: GeometryProxy) -> CGRect? {
@@ -102,15 +142,22 @@ struct V3TourOverlay: View {
         if a.hasPrefix("tab:") {
             let order = ["home", "program", "progress", "tools", "me"]
             guard let k = order.firstIndex(of: String(a.dropFirst(4))) else { return nil }
+            if k < tabs.count { return tabs[k] }
+            // Sans les boutons, on se cale sur les mesures de la barre.
+            if #available(iOS 26.0, *) {
+                // Barre flottante : 21 points de marge, 62 de haut, et des pastilles qui se chevauchent de 8.
+                let w = (screen.width - 42 - 8 + 32) / 5
+                return CGRect(x: 25 + (w - 8) * CGFloat(k), y: screen.height - 79, width: w, height: 54)
+            }
             let bottom = (UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow?.safeAreaInsets.bottom) ?? 34
-            let bar = CGRect(x: 16, y: g.size.height - bottom - 62, width: g.size.width - 32, height: 62)
-            let w = bar.width / 5
-            return CGRect(x: bar.minX + w * CGFloat(k) + 2, y: bar.minY + 2, width: w - 4, height: bar.height - 4)
+            let w = screen.width / 5
+            return CGRect(x: w * CGFloat(k) + 4, y: screen.height - bottom - 49, width: w - 8, height: 48)
         }
         guard let f = t.frames[a], f.width > 0 else { return nil }
         let r = f.insetBy(dx: -8, dy: -8)
         // élément hors de l'écran (ex. le fil plus bas) : on ne découpe que la partie visible
-        let vis = r.intersection(screen.insetBy(dx: 0, dy: 40))
+        // et le contour reste entier : jamais collé aux bords, sous l'heure ou sous les onglets.
+        let vis = r.intersection(CGRect(x: 8, y: 54, width: screen.width - 16, height: screen.height - 54 - 96))
         return vis.height > 40 ? vis : nil
     }
     func bubbleY(_ hole: CGRect?, size: CGSize) -> CGFloat {

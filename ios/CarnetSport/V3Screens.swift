@@ -356,7 +356,21 @@ struct V3Program: View {
 
     private func start(_ id: String) { Haptic.hit(.medium); ui.command("start", id) }
 
-    /// Une séance : ses muscles, sa barre (une plaque par exercice) et le bouton pour la lancer.
+    /// « Faite il y a 3 jours » : de quoi choisir la séance suivante d'un coup d'œil.
+    private func lastDone(_ t: V3.Template) -> String {
+        guard let ms = t.last, ms > 0 else { return "Pas encore faite" }
+        let cal = Calendar.current, day = cal.startOfDay(for: Date(timeIntervalSince1970: ms / 1000))
+        let n = cal.dateComponents([.day], from: day, to: cal.startOfDay(for: Date())).day ?? 0
+        return n <= 0 ? "Faite aujourd'hui" : n == 1 ? "Faite hier" : "Faite il y a \(n) jours"
+    }
+    private func figure(_ v: Int, _ unit: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("\(v)").font(.title2.weight(.bold)).monospacedDigit()
+            Text(unit).font(.caption).foregroundStyle(.secondary)
+        }.lineLimit(1).minimumScaleFactor(0.7).accessibilityElement(children: .combine)
+    }
+
+    /// Une séance : ses muscles, ses deux chiffres, la dernière fois et le bouton pour la lancer.
     private func card(_ t: V3.Template) -> some View {
         let next = d.home.planned?.id == t.id ? "Aujourd'hui" : d.home.upcoming.first { $0.sid == t.id }?.day
         return Button { Haptic.select(); push(.model(t.id)) } label: {
@@ -366,8 +380,11 @@ struct V3Program: View {
                     if let next, !next.isEmpty { Text(symbol: "calendar", next.prefix(1).uppercased() + next.dropFirst()).font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
                     Text(t.name).font(.title3.weight(.bold)).lineLimit(2).multilineTextAlignment(.leading)
                     Text(t.muscles.prefix(3).joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    Text("\(t.count) exercice\(t.count > 1 ? "s" : ""), \(t.minutes) min").font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                    V3Barbell(loads: Array(repeating: 0, count: t.count), height: 30).padding(.top, 4).padding(.trailing, 52).accessibilityHidden(true)
+                    HStack(alignment: .top, spacing: 20) {
+                        figure(t.count, t.count > 1 ? "exercices" : "exercice")
+                        figure(t.minutes, "minutes")
+                    }.padding(.top, 4)
+                    Text(lastDone(t)).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).padding(.trailing, 52)
                 }
                 Spacer(minLength: 0)
             }

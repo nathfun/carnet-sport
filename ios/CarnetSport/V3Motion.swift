@@ -36,9 +36,11 @@ struct V3Barbell: View {
     var body: some View {
         GeometryReader { g in
             let n = loads.count
-            let gap: CGFloat = 4, center = sets == nil ? min(64, g.size.width * 0.18) : 72
-            let room = (g.size.width - center) / 2 - 22 - gap * CGFloat(n)
-            let w = max(3, min(height * (sets == nil ? 0.16 : 0.28), room / CGFloat(max(n, 1))))
+            let center = sets == nil ? min(64, g.size.width * 0.18) : 72
+            // La place d'un côté, moins les bouts de la barre : les plaques s'amincissent, elles ne débordent jamais.
+            let side = max(0, (g.size.width - center) / 2 - 22), each = side / CGFloat(max(n, 1))
+            let gap = min(4, each * 0.4)
+            let w = max(1, min(height * (sets == nil ? 0.16 : 0.28), each - gap))
             ZStack {
                 Capsule().fill(LinearGradient(colors: [Color(white: 0.78), Color(white: 0.45)], startPoint: .top, endPoint: .bottom))
                     .frame(height: max(3, height * 0.05))

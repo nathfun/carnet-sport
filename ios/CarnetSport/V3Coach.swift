@@ -140,12 +140,13 @@ struct CoachDayCard: View {
                     ForEach(b.rows, id: \.self) { r in V3Divider(inset: 18); CoachLoadRow(n: r.n, s: r.s, v: r.v, k: r.k) }
                     if !b.all.isEmpty { Button("Pourquoi ces charges ?", action: why).buttonStyle(CoachSoftButton()).padding(.horizontal, 16).padding(.top, 8) }
                 }
+                if brief != nil {
+                    V3Hint(key: "brief", title: "Ton coach a préparé ta séance", text: "« Commencer », en haut, lance la séance avec ces charges déjà remplies. « Pourquoi ces charges ? » t'explique chaque choix.")
+                        .padding(.horizontal, 16).padding(.top, 8)
+                }
                 HStack(alignment: .top, spacing: 8) { ForEach(tiles) { tile($0) } }.fixedSize(horizontal: false, vertical: true).padding(16)
             }
             .background(coachWash).v3Card().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            if brief != nil {
-                V3Hint(key: "brief", title: "Ton coach a préparé ta séance", text: "« Commencer », en haut, lance la séance avec ces charges déjà remplies. « Pourquoi ces charges ? » t'explique chaque choix.")
-            }
         }
         .task { await ai.load() }.sheet(isPresented: $chat) { V3CoachChat(on: "") }
     }
@@ -477,7 +478,7 @@ struct V3CoachPage: View {
                         Button("Réessayer") { Task { await ai.load(true) } }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                     }.fixedSize(horizontal: false, vertical: true).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
                 }
-                V3Hint(key: "suivi", title: "Tout est rangé ici", text: "Chaque analyse, chaque bilan et chaque conseil, avec ce que tu en as fait. L'icône en haut à droite règle son ton et ce qu'il sait de toi.")
+                V3Hint(key: "suivi", title: "Tout est rangé ici", text: "Chaque analyse, chaque bilan et chaque conseil, avec ce que tu en as fait. L'icône en haut à droite règle son ton et ce qu'il sait de toi.", down: true)
                 if let g = d.graph { graph(g) }
                 if !d.adv.isEmpty {
                     V3Section("Ses conseils")

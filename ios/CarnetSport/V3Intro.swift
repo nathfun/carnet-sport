@@ -20,8 +20,10 @@ struct V3Hint: View {
     /// La pointe vise ce qui est dessous (sinon ce qui est au-dessus).
     var down = false
     @ObservedObject private var hints = V3Hints.shared
+    @ObservedObject private var tour = V3Tour.shared
     var body: some View {
-        if !hints.seen(key) {
+        // Pendant la visite guidée, une seule bulle à la fois.
+        if !hints.seen(key), tour.index == nil {
             VStack(alignment: .leading, spacing: 0) {
                 if !down { tip }
                 VStack(alignment: .leading, spacing: 6) {
@@ -152,12 +154,12 @@ struct V3PremiumIntro: View {
 }
 
 /// Fenêtres du coach posées sur toute l'app : fin de séance et présentation de Premium.
+/// La présentation ne suit jamais la visite guidée : elle attend la fin de la première séance ou la prochaine ouverture.
 struct CoachHost: ViewModifier {
     let workout: Bool
     let offer: (Double) -> Void
     @ObservedObject private var coach = CoachUI.shared
     @ObservedObject private var pro = Premium.shared
-    @ObservedObject private var tour = V3Tour.shared
     @ObservedObject private var store = V3Store.shared
     func body(content: Content) -> some View {
         content
@@ -165,7 +167,7 @@ struct CoachHost: ViewModifier {
             .sheet(item: $coach.ended) { V3EndSheet(id: $0.id).presentationDragIndicator(.visible) }
             .onAppear { offer(4) }
             .onChange(of: pro.unlocked) { _, on in if on { offer(1.6) } }
-            .onChange(of: tour.index) { _, i in if i == nil { offer(1.6) } }
+            .onChange(of: coach.ended == nil) { _, closed in if closed { offer(1) } }
             .onChange(of: workout) { _, on in if !on { offer(1.6) } }
     }
 }

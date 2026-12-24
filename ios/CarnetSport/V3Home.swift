@@ -150,6 +150,11 @@ struct V3Home: View {
     private func barbell(_ loads: [Double], current: Int? = nil) -> some View {
         V3Barbell(loads: loads, current: current, height: 132, enter: true).padding(.horizontal, -10).padding(.vertical, 24)
     }
+    /// Juste sous la barre : la pointe de la bulle touche les plaques.
+    private var barHint: some View {
+        V3Hint(key: "barre", title: "Ta séance, c'est cette barre", text: "Une plaque de chaque côté pour chaque exercice. Elles sont vides au départ et se remplissent à chaque série validée.")
+            .padding(.horizontal, 16).padding(.top, -14).padding(.bottom, 20)
+    }
     private func figures(_ f: [(String, String)]) -> some View {
         HStack(alignment: .top, spacing: 28) {
             ForEach(Array(f.enumerated()), id: \.offset) { _, x in
@@ -177,6 +182,7 @@ struct V3Home: View {
         VStack(alignment: .leading, spacing: 0) {
             head(l.t, p.name)
             barbell(Array(repeating: 0, count: p.count))
+            barHint
             figures([("\(p.count)", p.count > 1 ? "exercices" : "exercice"), ("\(l.to)", "séries au lieu de \(l.from)"), ("\(max(p.minutes - l.saved, 5))", "minutes environ")])
             Text(l.s).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.top, 16)
             action("Commencer allégée", "play.fill") { start(p.id) }
@@ -189,6 +195,7 @@ struct V3Home: View {
         VStack(alignment: .leading, spacing: 0) {
             head(dayText.prefix(1).uppercased() + dayText.dropFirst(), p.name, ready == nil ? "" : "Tes charges sont prêtes")
             barbell(Array(repeating: 0, count: p.count))
+            barHint
             figures([("\(p.count)", p.count > 1 ? "exercices" : "exercice"), ("\(p.minutes)", "minutes environ"), ("\(p.muscles.count)", p.muscles.count > 1 ? "muscles" : "muscle")])
             action("Commencer", "play.fill") { start(p.id) }
         }
@@ -326,9 +333,6 @@ struct V3Home: View {
                 .buttonStyle(V3PressStyle()).v3Arrive()
         }
         V3FuelSection(stamp: stamp, push: push)
-        if waiting != nil {
-            V3Hint(key: "barre", title: "Ta séance, c'est cette barre", text: "Une plaque de chaque côté pour chaque exercice. Elles sont vides au départ et se remplissent à chaque série validée.")
-        }
         week.tourAnchor("week").id("week").v3Arrive()
         Button { Haptic.select(); push(.flame) } label: { V3FlameCard(home: d.home) }.buttonStyle(V3PressStyle())
             .accessibilityHint("Ouvre le calendrier de ta flamme").tourAnchor("flame").id("flame").v3Arrive()

@@ -129,7 +129,7 @@ function musclesOf(p){ const c=C(); return [...new Set((p.ex||[]).map(e=>c.metaO
 function tplInfo(p){
   return {id:String(p.id),name:p.name||'Sans titre',count:p.ex.length,
     minutes:Math.round(p.ex.reduce((n,e)=>n+(+e.sets||3)*(45+(+e.rest||60)),0)/60),
-    muscles:musclesOf(p)};
+    muscles:musclesOf(p),last:C().S().log.reduce((m,l)=>l.sid&&String(l.sid)===String(p.id)?Math.max(m,+l.start||0):m,0)};
 }
 function v3(){
   const c=C(), S=c.S(), d=S.draft, now=Date.now(), SY=window.SYNC, u=SY?.on?.()?(SY.cfg().user||{}):{};

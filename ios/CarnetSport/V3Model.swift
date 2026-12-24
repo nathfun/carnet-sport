@@ -6,7 +6,10 @@ import ImageIO
 /// Décodées à part du reste : si un champ manque, l'app garde l'affichage web.
 struct V3: Decodable {
     struct User: Decodable { var name: String = "Moi"; var handle: String = ""; var admin: Bool? = nil; var since: Double = 0 }
-    struct Template: Decodable, Identifiable { let id: String; let name: String; let count: Int; let minutes: Int; let muscles: [String] }
+    struct Template: Decodable, Identifiable { let id: String; let name: String; let count: Int; let minutes: Int; let muscles: [String]
+        /// Dernière fois que la séance a été faite, en millisecondes. 0 : jamais.
+        var last: Double?
+    }
     struct Upcoming: Decodable, Identifiable {
         let day, name, kind, sid, sub: String
         var pid: String?; var at: Double?; var note: String?; var moment: String?; var `repeat`: Bool?; var days: [Int]?; var done: Bool?
