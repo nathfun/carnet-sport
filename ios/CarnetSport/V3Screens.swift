@@ -304,17 +304,22 @@ struct V3Program: View {
     @State private var waitTpl = false
     @State private var planning: IDBox?
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                V3Segment(options: ["Mes séances", "Calendrier", "Exercices"], selected: $seg)
-                if seg == 1 { V3CalendarBody(d: d, open: open, goPerf: goPerf, push: push).transition(.opacity) }
-                else if seg == 2 { V3ExerciseLibrary(d: d, open: open).transition(.opacity) }
-                else { models.transition(.opacity) }
-            }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 140)
+        Group {
+            if seg == 2 { V3ExerciseLibrary(d: d, open: open) { tabs }.transition(.opacity) }
+            else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        tabs
+                        if seg == 1 { V3CalendarBody(d: d, open: open, goPerf: goPerf, push: push).transition(.opacity) }
+                        else { models.transition(.opacity) }
+                    }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 140)
+                }
+                .scrollIndicators(.hidden)
+                .background(V3Background())
+            }
         }
-        .scrollIndicators(.hidden)
-        .background(V3Background())
-        .navigationTitle("Séances").navigationBarTitleDisplayMode(.large)
+        // La page Exercices laisse la place au mannequin : le titre y reste petit.
+        .navigationTitle("Séances").navigationBarTitleDisplayMode(seg == 2 ? .inline : .large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -339,6 +344,7 @@ struct V3Program: View {
         }
     }
 
+    private var tabs: some View { V3Segment(options: ["Mes séances", "Calendrier", "Exercices"], selected: $seg) }
     @ViewBuilder var models: some View {
         ForEach(d.templates) { t in card(t).v3ZoomFrom(.model(t.id)).v3Arrive() }
         if d.templates.isEmpty {
