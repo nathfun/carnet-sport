@@ -19,6 +19,7 @@ const needSetup = () => window.SYNC && SY().on() && C() && !(C().S().set || {}).
 addEventListener('online', () => { if (window.CARNET && needAuth()) { err = ''; C().render(); } });
 addEventListener('offline', () => { if (window.CARNET && needAuth()) C().render(); });
 window.AUTH = {
+  enter,
   gate: () => needAuth() || needSetup(),
   html: () => needAuth() ? authHtml() : setupHtml(),
   after: () => { if (needAuth() && claimable === null) checkStatus(); },
@@ -112,14 +113,17 @@ document.addEventListener('click', async e => {
     const r = await SY().request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
     if (a === 'register') { sessionStorage.removeItem('carnet-invite'); invite = null; }
-    await SY().signIn({ ...j, claimed: a === 'claim' });
-    const S = C().S();
-    if (j.user.admin && !S.set.sports) { S.set.sports = ['gym', 'run', 'bike']; S.set.goalPace = S.set.goalPace || 270; S.set.zones = S.set.zones || { hr: [130, 162, 178, 194], pace: [393, 339, 304, 285, 268] }; S.set.obj = S.set.obj || "Être sec et musclé pour l'été, courir à 4:30/km, vélo de route (fan de Pogačar)."; S.set.gym = S.set.gym || 'On Air Bordeaux Bastide'; C().save(); }
-    busy = false; C().render();
-    await SY().run({ loud: true });
-    C().render();
+    await enter({ ...j, claimed: a === 'claim' });
   } catch (x) { busy = false; err = x.message === 'Failed to fetch' ? 'Pas de connexion internet : la connexion demande du réseau la première fois.' : x.message; C().render(); }
 });
+/* Ouvre la session, puis récupère les données du compte avant d'afficher quoi que ce soit : sinon les premiers réglages apparaissent un instant pour un compte déjà rempli. */
+async function enter(j) {
+    await SY().signIn(j);
+    const S = C().S();
+    if (j.user.admin && !S.set.sports) { S.set.sports = ['gym', 'run', 'bike']; S.set.goalPace = S.set.goalPace || 270; S.set.zones = S.set.zones || { hr: [130, 162, 178, 194], pace: [393, 339, 304, 285, 268] }; S.set.obj = S.set.obj || "Être sec et musclé pour l'été, courir à 4:30/km, vélo de route (fan de Pogačar)."; S.set.gym = S.set.gym || 'On Air Bordeaux Bastide'; C().save(); }
+    try { await SY().run({ loud: true }); } catch (_) { }
+    busy = false; C().render();
+}
 function setup() {
   const S = C().S(), v = id => ((document.getElementById(id) || {}).value || '').trim(), sp = S.set._draftSports || ['gym', 'run'];
   if (!sp.length) { C().toast('Choisis au moins un sport'); return; }

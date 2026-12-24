@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Tests
-        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1
+        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1
       - name: Installer wrangler
         run: npm i -g wrangler@3
       - name: Configuration
@@ -40,9 +40,15 @@ jobs:
           AK: ${{ secrets.ANTHROPIC_API_KEY_PROCHES || secrets.ANTHROPIC_API_KEY }}
           RK: ${{ secrets.RESEND_KEY }}
           MF: ${{ secrets.MAIL_FROM }}
+          GID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GSEC: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          PK: ${{ secrets.APPLE_KEY }}
+          PKI: ${{ secrets.APPLE_KEY_ID }}
+          PT: ${{ secrets.APPLE_TEAM }}
         run: |
           put() { [ -z "$2" ] || printf '%s' "$2" | wrangler secret put "$1"; }
           put SYNC_KEY "$SK"; put ANTHROPIC_API_KEY "$(printf '%s' "$AK" | tr -d '[:space:]')"; put RESEND_KEY "$RK"; put MAIL_FROM "$MF"
+          put GOOGLE_CLIENT_ID "$GID"; put GOOGLE_CLIENT_SECRET "$GSEC"; put APPLE_KEY "$PK"; put APPLE_KEY_ID "$PKI"; put APPLE_TEAM "$PT"
       - name: Compte administrateur (la première fois)
         env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.PROCHES_ADMIN_PASS }}" }
         run: |
@@ -51,7 +57,8 @@ jobs:
           B="https://carnet-sport-sync-proches.$SUB.workers.dev"
           if [ -n "$NP" ]; then jq -n '{u: "nathan", name: "Nathan", pass: env.NP, key: env.SK}' | curl -s -m 20 -o /dev/null -w 'PROCHES compte admin : HTTP %{http_code} (200 = créé, 409 = existe déjà)\n' -X POST -H 'Content-Type: application/json' --data-binary @- "$B/auth/claim"
           else echo "PROCHES compte admin : secret PROCHES_ADMIN_PASS absent"; fi
-          echo "PROCHES inscription sans code : $(curl -s -m 20 -X POST -H 'Content-Type: application/json' -d '{"u":"intrus","name":"x","pass":"12345678","email":"x@example.com"}' "$B/auth/register")"
+          # Mot de passe trop court exprès : la réponse montre que l'inscription est ouverte, sans créer de compte.
+          echo "PROCHES inscription : $(curl -s -m 20 -X POST -H 'Content-Type: application/json' -d '{"u":"essai","name":"x","pass":"court","email":"x@example.com"}' "$B/auth/register")"
           echo "PROCHES statut : $(curl -s -m 20 "$B/auth/status")"
       # Aucune donnée personnelle dans le journal : seulement ce qui est présent ou non.
       - name: Le détail des sorties Strava arrive-t-il ?

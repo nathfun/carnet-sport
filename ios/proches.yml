@@ -1,4 +1,4 @@
-# Version « Proches » : tout est inclus, sur invitation, distribuée avec TestFlight.
+# Version « Proches » : tout est inclus, distribuée avec TestFlight.
 #   cd ios && ./proches.sh
 # L'identifiant com.nathfun.sport restera celui de l'app publique : tes proches garderont l'app et leurs données.
 include:

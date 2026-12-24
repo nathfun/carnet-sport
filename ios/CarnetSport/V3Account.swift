@@ -1,8 +1,7 @@
 import SwiftUI
-import AuthenticationServices
 
 /// Adresse du serveur de comptes (le serveur de test pour l'app de test).
-/// Version « Proches » : tout est inclus, sans achat, avec un code d'invitation.
+/// Version « Proches » : tout est inclus, sans achat.
 enum AppMode {
     #if CARNET_PROCHES
     static let proches = true
@@ -25,68 +24,6 @@ enum AntaresServer {
     #else
     static let base = "https://carnet-sport-sync.nathanbouvier45.workers.dev"
     #endif
-}
-
-// MARK: - Connexion avec Google
-
-final class GoogleSignIn: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
-    static let shared = GoogleSignIn()
-    @Published var busy = false
-    @Published var error = ""
-    private var session: ASWebAuthenticationSession?
-
-    func start() {
-        guard !busy, let url = URL(string: AntaresServer.base + "/auth/google/start") else { return }
-        error = ""; busy = true
-        let s = ASWebAuthenticationSession(url: url, callbackURLScheme: "antares") { [weak self] cb, err in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.session = nil
-                if let err = err as? ASWebAuthenticationSessionError, err.code == .canceledLogin { self.busy = false; return }
-                guard let cb, let q = URLComponents(url: cb, resolvingAgainstBaseURL: false)?.queryItems else { self.fail("Connexion Google interrompue."); return }
-                if let e = q.first(where: { $0.name == "error" })?.value { self.fail(e); return }
-                guard let tok = q.first(where: { $0.name == "token" })?.value else { self.fail("Connexion Google refusée."); return }
-                let isNew = q.first(where: { $0.name == "new" })?.value == "1"
-                if isNew { UserDefaults.standard.set(true, forKey: "googleNew") }
-                PhoneUI.shared.command("gtoken", tok, extra: ["isNew": isNew])
-            }
-        }
-        s.presentationContextProvider = self
-        s.prefersEphemeralWebBrowserSession = false
-        session = s
-        if !s.start() { fail("Impossible d'ouvrir la connexion Google.") }
-    }
-    func receive(_ body: [String: Any]) {
-        busy = false
-        if body["ok"] as? Bool != true { error = body["err"] as? String ?? "Connexion impossible." }
-        else { Haptic.note(.success) }
-    }
-    private func fail(_ m: String) { busy = false; error = m; Haptic.note(.error) }
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
-    }
-}
-
-struct GoogleButton: View {
-    @ObservedObject private var g = GoogleSignIn.shared
-    var body: some View {
-        VStack(spacing: 8) {
-            Button { Haptic.hit(.medium); g.start() } label: {
-                HStack(spacing: 10) {
-                    if g.busy { ProgressView().tint(.black) } else {
-                        Text("G").font(.system(.title3, design: .rounded, weight: .bold))
-                            .foregroundStyle(LinearGradient(colors: [Color(red: 0.26, green: 0.52, blue: 0.96), Color(red: 0.92, green: 0.26, blue: 0.21), Color(red: 0.98, green: 0.74, blue: 0.02), Color(red: 0.2, green: 0.66, blue: 0.33)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    }
-                    Text("Continuer avec Google").font(.body.weight(.semibold))
-                }
-                .foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 54)
-                .background(Color.white, in: Capsule())
-                .overlay(Capsule().stroke(Color.black.opacity(0.08), lineWidth: 1))
-            }.buttonStyle(V3PressStyle()).disabled(g.busy)
-            if !g.error.isEmpty { Text(g.error).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
-            HStack { Rectangle().fill(V3C.line).frame(height: 0.5); Text("ou").font(.footnote).foregroundStyle(.secondary); Rectangle().fill(V3C.line).frame(height: 0.5) }.padding(.vertical, 4)
-        }
-    }
 }
 
 // MARK: - Mes données : télécharger, supprimer le compte
@@ -186,7 +123,7 @@ struct V3DataSection: View {
             do {
                 _ = try await Social.shared.call("/me/delete", "POST", ["confirm": "SUPPRIMER"])
                 ProfilePhoto.shared.remove(); AccountSwitch.erase()
-                for k in ["socGymAsked", "tourDone", "welcomePending", "googleNew", "avatarSent"] { UserDefaults.standard.removeObject(forKey: k) }
+                for k in ["socGymAsked", "tourDone", "welcomePending", "avatarSent", "signupYear", "signupSex"] { UserDefaults.standard.removeObject(forKey: k) }
                 Social.shared.reset()
                 PhoneUI.shared.command("wipeall")
                 Haptic.note(.success)

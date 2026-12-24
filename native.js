@@ -456,10 +456,10 @@ function command(m) {
     else if(m.value==='local')document.querySelector('[data-au=local]')?.click();
     refreshScreen();return;
   }
-  /* Connexion Google : l'app a reçu un jeton du serveur ; on ouvre la session côté web. */
+  /* Connexion et création de compte dans l'app : elle a reçu un jeton du serveur ; on ouvre la session côté web. */
   if(m.op==='gtoken'){ (async()=>{ const Y=window.SYNC, tok=String(m.value||''); if(!Y||!/^[0-9a-f]{64}$/.test(tok)) return post('gres',{ok:false,err:'Jeton invalide'});
       try{ const r=await Y.request('/me',{headers:{Authorization:'Bearer '+tok},cache:'no-store'}); const u=await r.json(); if(!r.ok||!u.u) throw new Error(u.error||'Connexion refusée');
-        await Y.signIn({token:tok,user:u}); post('gres',{ok:true,isNew:!!m.isNew}); C()?.render?.(); refreshScreen(); }catch(e){ post('gres',{ok:false,err:String(e?.message||'Erreur')}); } })(); return; }
+        await window.AUTH.enter({token:tok,user:u}); post('gres',{ok:true}); refreshScreen(); }catch(e){ post('gres',{ok:false,err:String(e?.message||'Erreur')}); } })(); return; }
   if (!c || window.AUTH?.gate()) return;
   if(m.op==='setup') {
     const days=m.days.filter(n=>Number.isInteger(n)&&n>=0&&n<=6);
@@ -650,7 +650,7 @@ function command(m) {
   if(m.op==='acctx'){ (async()=>{ const Y=window.SYNC, a=String(m.value||''), res=(ok,msg,extra={})=>post('acctres',{a,ok,msg,...extra});
       if(!Y?.on?.()) return res(false,'Connecte-toi d\'abord à ton compte.');
       try{
-        if(a==='invite'){ const j=await Y.post('/invite'); if(j.inviteOnly){ const cd=String(j.code).replace(/(.{5})(?=.)/,'$1-'); return res(true,'',{text:`Tu fais partie des premiers à essayer mon app de sport 💪\n\n1. Installe TestFlight (l'app d'Apple pour les versions privées), puis mon app avec le lien que je t'envoie.\n2. Crée ton compte avec ce code : ${cd}\n\nTout est inclus. Si quelque chose ne va pas : Réglages, puis « Signaler un problème ».`,url:''}); } return res(true,'',{text:`Viens t'entraîner avec moi sur Antares 💪 Muscu, course et vélo au même endroit. Crée ton compte avec ce lien (valable une seule fois) : ${j.url}`,url:String(j.url||'')}); }
+        if(a==='invite'){ const j=await Y.post('/invite'); if(j.inviteOnly)return res(true,'',{text:`Tu fais partie des premiers à essayer mon app de sport 💪\n\n1. Installe TestFlight (l'app d'Apple pour les versions privées), puis mon app avec le lien que je t'envoie.\n2. Ouvre l'app et crée ton compte.\n\nTout est inclus. Si quelque chose ne va pas : Réglages, puis « Signaler un problème ».`,url:''}); return res(true,'',{text:`Viens t'entraîner avec moi sur Antares 💪 Muscu, course et vélo au même endroit. Crée ton compte avec ce lien (valable une seule fois) : ${j.url}`,url:String(j.url||'')}); }
         if(a==='pw'){ await Y.post('/me',{old:String(m.old||''),pass:String(m.pass||'')}); return res(true,'Mot de passe changé'); }
         if(a==='adlist'){ const L=await (await Y.api('/admin/users')).json(); return res(true,'',{users:(L||[]).map(x=>({name:String(x.name||''),u:String(x.u||''),admin:!!x.admin}))}); }
         if(a==='adcreate'){ const j=await Y.post('/admin/users',{name:String(m.name||''),u:String(m.u||''),pass:String(m.pass||'')}); return res(true,'Profil @'+j.u+' créé'); }

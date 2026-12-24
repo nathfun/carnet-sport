@@ -89,21 +89,36 @@ struct PhoneRoot: View {
     @ObservedObject private var store = V3Store.shared
     @State private var splash = true
     private var useV3: Bool { store.data != nil && model.dashboard?.login == nil }
+    /// Connexion et création de compte : la première ouverture animée. Les autres cas (premiers réglages, invitation) restent dans V3Auth.
+    private func welcoming(_ l: Dashboard.Login) -> Bool { ["login", "register", "forgot"].contains(l.mode ?? "login") }
+    private var signedIn: Bool { useV3 && model.dashboard != nil }
+    private var ready: Bool { model.dashboard != nil || store.data != nil || model.loadFailed }
     private var backdrop: LinearGradient { LinearGradient(colors: [V3C.palette.glow, Color(red: 0.055, green: 0.047, blue: 0.07), Color(red: 0.055, green: 0.047, blue: 0.07)], startPoint: .topTrailing, endPoint: .bottomLeading) }
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
-            if let l = model.dashboard?.login { V3Auth(status: l).transition(.opacity) }
+            if let l = model.dashboard?.login {
+                if welcoming(l) { V3Welcome(status: l, start: !splash).transition(.opacity) }
+                else { V3Auth(status: l).transition(.opacity) }
+            }
             else if useV3 { V3Layer() }
             if model.loadFailed && store.data == nil { V3Offline().transition(.opacity) }
         }
         .overlay {
             if splash {
-                SplashView().transition(.opacity.combined(with: .scale(scale: 1.08)))
-                    .task { try? await Task.sleep(nanoseconds: 900_000_000); withAnimation(V3Motion.pass) { splash = false } }
+                SplashView().transition(model.dashboard?.login == nil ? AnyTransition.opacity.combined(with: .scale(scale: 1.08)) : AnyTransition.iris)
+                    .task {
+                        try? await Task.sleep(nanoseconds: 900_000_000)
+                        for _ in 0..<40 where !ready { try? await Task.sleep(nanoseconds: 100_000_000) }
+                        withAnimation(V3Motion.pass) { splash = false }
+                    }
             }
         }
         .environment(\.locale, Locale(identifier: "fr_FR"))
+        .onChange(of: signedIn, initial: true) { _, on in
+            // Demandé une fois connecté, pour ne pas couvrir la première ouverture.
+            if on { UserDefaults.standard.set(true, forKey: "introSeen"); Notifier.requestPermission() }
+        }
         .sheet(isPresented: $model.openSettings) { Connections(theme: $theme, accent: V3C.accent, backdrop: backdrop).preferredColorScheme(.dark) }
         .onChange(of: theme) { _, value in model.command("palette", String(value)) }
     }

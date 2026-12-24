@@ -148,7 +148,7 @@ const bad = t => BAD.test(String(t || '').toLowerCase().normalize('NFD').replace
 const MINPW = 8;
 
 /* ---------- Premium ---------- */
-/* Version « Proches » : tout est inclus pour chaque compte, et il faut un code d'invitation de l'administrateur pour s'inscrire. */
+/* Version « Proches » : tout est inclus pour chaque compte. L'inscription est ouverte : le code d'invitation a été retiré le 24/12/2026. */
 const closed = env => env.PROCHES === '1';
 let FREE = false;
 const isPro = x => !!x && (FREE || !!(x.premium && x.premium.until > Date.now()));
@@ -208,7 +208,9 @@ async function deleteAccount(env, u) {
   { let cursor; do { const r = await env.KV.list({ prefix: 'fb:', cursor }); for (const k of r.keys) { const x = await env.KV.get(k.name, 'json'); if (x && x.u === u) await env.KV.delete(k.name); } cursor = r.list_complete ? null : r.cursor; } while (cursor); }
   await env.KV.delete('du:' + u); await delPrefix(env, 'ph:' + u + ':'); await delPrefix(env, 'rc:dish:' + u + ':'); await delPrefix(env, 'rc:act:' + u + ':');
   await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':');
-  const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub); if (ux && ux.email) await env.KV.delete('em:' + ux.email);
+  const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub);
+  if (ux && ux.apple && ux.apple.sub) { await env.KV.delete('ap:' + ux.apple.sub); if (ux.apple.rt) await appleCall(env, '/auth/revoke', ux.apple.aud, { token: ux.apple.rt, token_type_hint: 'refresh_token' }); }
+  if (ux && ux.email) await env.KV.delete('em:' + ux.email);
   await Promise.all(['u:', 'st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'rx:'].map(k => env.KV.delete(k + u)));
   names.delete(u);
 }
@@ -226,6 +228,58 @@ async function createUser(env, { u, name, pass, admin = false, email = '', needE
   if (email) await env.KV.put('em:' + email, u);
   return { user };
 }
+/* ---------- Apple et Google ---------- */
+const googleOn = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+const SOCIAL = { google: 'gg:', apple: 'ap:' }; // identifiant chez Apple ou Google → pseudo
+const ticketKey = t => /^[0-9a-f]{64}$/.test(String(t || '')) ? 'tk:' + t : null;
+/* Déjà inscrit : on ouvre la session. Sinon un ticket de 15 minutes, le temps de choisir un pseudo ou de donner son mot de passe. */
+async function socialSignIn(env, x) {
+  const known = await env.KV.get(SOCIAL[x.prov] + x.sub), user = known ? await getUser(env, known) : null;
+  if (user) {
+    if (x.rt && user.apple) await env.KV.put('u:' + user.u, JSON.stringify({ ...user, apple: { ...user.apple, rt: x.rt, aud: x.aud } }));
+    return { token: await newSession(env, user.u), user: pub(user) };
+  }
+  const e = normEmail(x.email), email = EMAIL.test(e) ? e : '', name = bad(x.name) ? '' : String(x.name || '').trim().slice(0, 40), ticket = rnd(32);
+  const o = email ? await env.KV.get('em:' + email) : null, owner = o && await getUser(env, o) ? o : null;
+  await env.KV.put('tk:' + ticket, JSON.stringify({ ...x, email, name, owner }), { expirationTtl: 900 });
+  return owner ? { ticket, need: 'pass', email } : { ticket, need: 'pseudo', name };
+}
+async function linkSocial(env, user, t) {
+  const old = user[t.prov]; if (old && old.sub !== t.sub) await env.KV.delete(SOCIAL[t.prov] + old.sub);
+  const usr = { ...user, [t.prov]: { sub: t.sub, email: t.email || '', ...(t.rt ? { rt: t.rt, aud: t.aud } : {}) } };
+  await env.KV.put('u:' + usr.u, JSON.stringify(usr)); await env.KV.put(SOCIAL[t.prov] + t.sub, usr.u); return usr;
+}
+const unb64 = s => { const b = String(s).replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(b + '='.repeat((4 - b.length % 4) % 4)), c => c.charCodeAt(0)); };
+const b64 = x => btoa(String.fromCharCode(...(typeof x === 'string' ? new TextEncoder().encode(x) : new Uint8Array(x)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const APPLE_APPS = env => String(env.APPLE_APPS || (env.PROCHES === '1' ? 'com.nathfun.sport' : 'com.nathfun.carnettest')).split(',');
+/* Vérifie le jeton d'identité d'Apple : signature avec les clés publiques d'Apple, émetteur, app, date et nonce. */
+async function appleIdentity(env, token, nonce) {
+  const no = { error: 'Connexion avec Apple refusée. Réessaie.' };
+  try {
+    const [h, c, sig] = String(token || '').split('.'), dec = x => JSON.parse(new TextDecoder().decode(unb64(x))), head = dec(h), info = dec(c);
+    if (head.alg !== 'RS256') return no;
+    const kr = await fetch('https://appleid.apple.com/auth/keys'); if (!kr.ok) return { error: 'Apple ne répond pas. Réessaie dans un instant.' };
+    const jwk = ((await kr.json()).keys || []).find(k => k.kid === head.kid); if (!jwk) return no;
+    const alg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e }, alg, false, ['verify']);
+    if (!await crypto.subtle.verify(alg, key, unb64(sig), new TextEncoder().encode(h + '.' + c))) return no;
+    const want = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(nonce || ''))));
+    if (info.iss !== 'https://appleid.apple.com' || !APPLE_APPS(env).includes(info.aud) || !(+info.exp * 1000 > Date.now()) || !info.sub || String(nonce || '').length < 16 || info.nonce !== want) return no;
+    if (await env.KV.get('an:' + want)) return no; await env.KV.put('an:' + want, '1', { expirationTtl: 86400 });
+    return { sub: String(info.sub), aud: info.aud, email: info.email || '', verified: info.email_verified === true || info.email_verified === 'true' };
+  } catch (_) { return no; }
+}
+/* Apple demande de révoquer sa connexion quand un compte est supprimé. Il faut une clé « Sign in with Apple » (secrets APPLE_KEY, APPLE_KEY_ID, APPLE_TEAM). Sans elle, la connexion marche mais rien n'est révoqué. */
+async function appleCall(env, path, aud, extra) {
+  if (!env.APPLE_KEY || !env.APPLE_KEY_ID || !env.APPLE_TEAM) return null;
+  try {
+    const now = Math.floor(Date.now() / 1000), alg = { name: 'ECDSA', namedCurve: 'P-256' }, der = unb64(env.APPLE_KEY.replace(/-----[^-]+-----/g, '').replace(/\s/g, ''));
+    const key = await crypto.subtle.importKey('pkcs8', der, alg, false, ['sign']), part = b64(JSON.stringify({ alg: 'ES256', kid: env.APPLE_KEY_ID })) + '.' + b64(JSON.stringify({ iss: env.APPLE_TEAM, iat: now, exp: now + 300, aud: 'https://appleid.apple.com', sub: aud }));
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(part));
+    return await fetch('https://appleid.apple.com' + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: aud, client_secret: part + '.' + b64(sig), ...extra }) });
+  } catch (_) { return null; }
+}
+async function appleRefresh(env, code, aud) { if (!code) return ''; const r = await appleCall(env, '/auth/token', aud, { code: String(code), grant_type: 'authorization_code' }); return r && r.ok ? (await r.json().catch(() => ({}))).refresh_token || '' : ''; }
+
 async function whoAmI(env, req) {
   const key = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (!key) return null;
@@ -442,7 +496,7 @@ export default {
 
     // ---- comptes : routes publiques ----
     const body = ['POST', 'PUT'].includes(req.method) && !p.startsWith('/media') ? await req.clone().json().catch(() => ({})) : {};
-    if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c && !closed(env), open: c && env.DEV === '1', inviteOnly: closed(env) }); }
+    if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c && !closed(env), open: c && env.DEV === '1', inviteOnly: false, google: googleOn(env), apple: true }); }
     if (p === '/auth/claim' && req.method === 'POST') {
       if (await env.KV.get('meta:admin')) return json(req, { error: 'Le compte administrateur existe déjà.' }, 409);
       if (env.DEV !== '1' && (!env.SYNC_KEY || !same(String(body.key || ''), env.SYNC_KEY))) return json(req, { error: 'Clé de synchro incorrecte.' }, 403);
@@ -452,14 +506,10 @@ export default {
       return json(req, { token: await newSession(env, r.user.u), user: pub(r.user), media: n });
     }
     if (p === '/auth/register' && req.method === 'POST') {
-      /* Inscription libre (V2) ; un lien d'invitation reste possible pour relier à l'ami qui invite. */
+      /* Inscription libre ; un lien d'invitation reste possible pour relier à l'ami qui invite. */
       const code = String(body.invite || '').toLowerCase().replace(/[^a-z0-9]/g, ''), inv = /^[a-z0-9]{6,20}$/.test(code) ? await env.KV.get('inv:' + code, 'json') : null;
       const ip = req.headers.get('CF-Connecting-IP') || 'x', rk = 'rr:' + ip, n = +(await env.KV.get(rk)) || 0;
-      if (closed(env) && !(inv && inv.uses > 0 && inv.exp > Date.now())) {
-        if (await limited(env, 'ic:' + ip, 20, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans une heure.' }, 429);
-        return json(req, { error: code ? 'Ce code d\'invitation n\'est pas valable. Vérifie-le, ou demandes-en un nouveau.' : 'Il faut un code d\'invitation pour créer un compte.' }, 403);
-      }
-      if (n >= (closed(env) ? 15 : 5)) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
+      if (n >= (closed(env) ? 10 : 5)) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
       const r = await createUser(env, { ...body, admin: false, needEmail: true }); if (r.error) return json(req, r, 400);
       await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
       if (inv && inv.uses > 0) {
@@ -471,12 +521,12 @@ export default {
     /* Connexion avec Google : l'app ouvre /auth/google/start, Google revient sur /auth/google/callback,
        puis on renvoie vers antares://auth?token=… que l'app récupère. */
     if (p === '/auth/google/start' && req.method === 'GET') {
-      if (closed(env) || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return page('Connexion Google', 'La connexion avec Google n\'est pas encore activée sur ce serveur.');
+      if (!googleOn(env)) return page('Connexion Google', 'La connexion avec Google n\'est pas encore activée sur ce serveur.');
       const st = rnd(16); await env.KV.put('gst:' + st, '1', { expirationTtl: 600 });
       const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + '/auth/google/callback', response_type: 'code', scope: 'openid email profile', state: st, prompt: 'select_account' });
       return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q, 302);
     }
-    if (p === '/auth/google/callback' && req.method === 'GET' && !closed(env)) {
+    if (p === '/auth/google/callback' && req.method === 'GET' && googleOn(env)) {
       const back = (o) => new Response(null, { status: 302, headers: { Location: 'antares://auth?' + new URLSearchParams(o) } });
       const st = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
       if (!st || !(await env.KV.get('gst:' + st))) return back({ error: 'Session expirée, réessaie.' });
@@ -487,18 +537,34 @@ export default {
       const tj = await tr.json().catch(() => ({})); if (!tj.id_token) return back({ error: 'Google a refusé la connexion.' });
       let info; try { const b = tj.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); info = JSON.parse(decodeURIComponent(escape(atob(b + '='.repeat((4 - b.length % 4) % 4))))); } catch (_) { return back({ error: 'Réponse de Google illisible.' }); }
       if (info.aud !== env.GOOGLE_CLIENT_ID || !info.sub || !String(info.iss || '').includes('accounts.google.com')) return back({ error: 'Réponse de Google invalide.' });
-      let u = await env.KV.get('gg:' + info.sub), isNew = false;
-      if (!u || !(await getUser(env, u))) {
-        const baseU = (String(info.email || '').split('@')[0] || 'athlete').toLowerCase().replace(/[^a-z0-9_.-]/g, '').replace(/^[^a-z0-9]+/, '').slice(0, 14).padEnd(3, '0');
-        let cand = baseU, k = 1; while (await getUser(env, cand)) cand = (baseU.slice(0, 14) + (++k)).slice(0, 20);
-        const r = await createUser(env, { u: cand, name: bad(info.given_name || info.name) ? cand : String(info.given_name || info.name || cand).slice(0, 40), pass: rnd(24) });
-        if (r.error) return back({ error: r.error });
-        const usr = { ...r.user, google: { sub: info.sub, email: info.email || '' } };
-        if (!(await env.KV.get('meta:admin')) && env.DEV === '1') { usr.admin = true; await env.KV.put('meta:admin', usr.u); }
-        const ge = info.email_verified ? normEmail(info.email) : ''; if (ge && !(await env.KV.get('em:' + ge))) { usr.email = ge; await env.KV.put('em:' + ge, usr.u); }
-        await env.KV.put('u:' + usr.u, JSON.stringify(usr)); await env.KV.put('gg:' + info.sub, usr.u); u = usr.u; isNew = true;
-      }
-      return back({ token: await newSession(env, u), u, new: isNew ? '1' : '0' });
+      if (!(+info.exp * 1000 > Date.now())) return back({ error: 'Réponse de Google expirée, réessaie.' });
+      const r = await socialSignIn(env, { prov: 'google', sub: String(info.sub), email: info.email_verified ? info.email : '', name: info.given_name || info.name });
+      return back(r.token ? { token: r.token } : r);
+    }
+    /* Connexion avec Apple : l'app envoie le jeton signé par Apple, vérifié ici (signature, app, date, usage unique). */
+    if (p === '/auth/apple' && req.method === 'POST') {
+      if (await limited(env, 'ap:' + (req.headers.get('CF-Connecting-IP') || 'x'), 40, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans une heure.' }, 429);
+      const info = await appleIdentity(env, body.token, body.nonce); if (info.error) return json(req, { error: info.error }, 401);
+      const rt = await appleRefresh(env, body.code, info.aud);
+      return json(req, await socialSignIn(env, { prov: 'apple', sub: info.sub, email: info.verified ? info.email : '', name: body.name, rt, aud: info.aud }));
+    }
+    /* Première connexion avec Apple ou Google : le compte n'est créé qu'une fois le pseudo choisi. */
+    if (p === '/auth/finish' && req.method === 'POST') {
+      const k = ticketKey(body.ticket), t = k && await env.KV.get(k, 'json'); if (!t || t.owner) return json(req, { error: 'C\'était trop long : recommence la connexion.' }, 410);
+      const rk = 'rr:' + (req.headers.get('CF-Connecting-IP') || 'x'), n = +(await env.KV.get(rk)) || 0;
+      if (n >= (closed(env) ? 10 : 5)) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
+      const known = await env.KV.get(SOCIAL[t.prov] + t.sub); if (known && await getUser(env, known)) return json(req, { error: 'Ce compte existe déjà : recommence la connexion.' }, 409);
+      const r = await createUser(env, { u: body.u, name: String(body.name || '').trim() || t.name, pass: rnd(24), email: t.email }); if (r.error) return json(req, r, 400);
+      const usr = await linkSocial(env, r.user, t); await env.KV.delete(k); await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
+      return json(req, { token: await newSession(env, usr.u), user: pub(usr) });
+    }
+    /* L'adresse a déjà un compte : on ne le relie à Apple ou Google qu'avec son mot de passe, car cette adresse n'a jamais été vérifiée par e-mail. */
+    if (p === '/auth/link' && req.method === 'POST') {
+      const k = ticketKey(body.ticket), t = k && await env.KV.get(k, 'json'); if (!t || !t.owner) return json(req, { error: 'C\'était trop long : recommence la connexion.' }, 410);
+      if (await limited(env, 'lk:' + t.owner, 10, 900)) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
+      const o = await getUser(env, t.owner); if (!o || !same(await hashPw(String(body.pass || ''), o.salt), o.hash)) return json(req, { error: 'Mot de passe incorrect.' }, 401);
+      const usr = await linkSocial(env, o, t); await env.KV.delete(k);
+      return json(req, { token: await newSession(env, usr.u), user: pub(usr) });
     }
     if (p === '/auth/login' && req.method === 'POST') {
       const u = String(body.u || '').trim().toLowerCase().slice(0, 260), ip = req.headers.get('CF-Connecting-IP') || 'x';
@@ -582,7 +648,7 @@ export default {
     if (p === '/me/export' && req.method === 'GET') {
       const st = await env.KV.get(stKey(me), 'json'), F = await getF(env, me), media = await listMedia(env, me);
       return json(req, { format: 'antares-export-1', exported: new Date().toISOString(),
-        account: { ...pub(user), created: user.created || null, google: user.google ? { email: user.google.email } : null },
+        account: { ...pub(user), created: user.created || null, google: user.google ? { email: user.google.email } : null, apple: user.apple ? { email: user.apple.email } : null },
         privacy: await getPriv(env, me), coach: await env.KV.get('co:' + me, 'json'), friends: F, notifications: (await env.KV.get('n:' + me, 'json')) || [],
         comments: (await Promise.all(((await env.KV.get('rx:' + me, 'json')) || []).slice(-400).map(async k => { const r = await env.KV.get(k, 'json'); return r ? r.comments.filter(c => c.u === me).map(c => ({ on: k.slice(2), t: c.t, txt: c.txt })) : []; }))).flat(),
         dishes: (await Promise.all(((await env.KV.get('du:' + me, 'json')) || []).map(id => env.KV.get('d:' + id, 'json')))).filter(Boolean), strava: !!(await env.KV.get(svKey(me))), media: media.map(m => ({ id: m.uid, ...m })), data: st ? (st.data || st) : null });

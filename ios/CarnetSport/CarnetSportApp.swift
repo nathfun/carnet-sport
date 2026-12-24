@@ -35,7 +35,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         Notifier.registerActions()
-        Notifier.requestPermission()
         PhoneWatchLink.shared.activate()
         _ = NativeBridge.shared   // crée la vue web tout de suite (utile si la montre réveille l'app)
         return true

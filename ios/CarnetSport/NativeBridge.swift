@@ -104,7 +104,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             let s = (body["start"] as? Double) ?? 0, e = (body["end"] as? Double) ?? 0, kg = (body["kg"] as? Double) ?? 70
             Task { @MainActor in await HealthImport.shared.saveStrength(start: Date(timeIntervalSince1970: s / 1000), end: Date(timeIntervalSince1970: e / 1000), kg: kg) }
         case "gres":
-            Task { @MainActor in GoogleSignIn.shared.receive(body) }
+            Task { @MainActor in SignIn.shared.receive(body) }
         case "soc":
             Task { @MainActor in Social.shared.receive(body) }
         case "ended":

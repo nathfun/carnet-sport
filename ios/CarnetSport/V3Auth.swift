@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// Connexion, création de compte et premiers réglages, en natif.
+/// Premiers réglages, et création du compte administrateur. La connexion et la création de compte sont dans V3Welcome.
 /// Les champs sont remplis dans la page web cachée, qui garde toute la logique (serveur, synchro).
 struct V3Auth: View {
     let status: Dashboard.Login
@@ -10,14 +10,13 @@ struct V3Auth: View {
     @State private var user = ""
     @State private var pass = ""
     @State private var pass2 = ""
-    @State private var code = ""
     @State private var by = ""
     @State private var h = ""
     @State private var w = ""
     @State private var goal = ""
     @State private var obj = ""
     @State private var prog = "beg"
-    @State private var sex = "h"
+    @State private var sex = ""
     @State private var freq = 3
     @State private var healthOK = false
     @State private var aims: Set<String> = []
@@ -26,7 +25,7 @@ struct V3Auth: View {
     @State private var failure = false
     @State private var mode = ""
     @FocusState private var focus: Field?
-    enum Field { case name, email, user, pass, pass2, code }
+    enum Field { case name, email, user, pass, pass2 }
     private var m: String { status.mode ?? "login" }
 
     var body: some View {
@@ -36,7 +35,6 @@ struct V3Auth: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header
                     if m == "setup" { setup } else {
-                        if (m == "login" || m == "register") && !AppMode.proches { GoogleButton() }
                         card
                         if m != "forgot" { V3ConsentLine() }
                     }
@@ -64,6 +62,10 @@ struct V3Auth: View {
         if let v = status.u, !v.isEmpty { user = v }
         if let v = status.email, !v.isEmpty { email = v }
         if let v = status.by, !v.isEmpty { by = v }
+        if m == "setup" {   // déjà donnés à la création du compte
+            if by.isEmpty { by = UserDefaults.standard.string(forKey: "signupYear") ?? "" }
+            if sex.isEmpty { sex = UserDefaults.standard.string(forKey: "signupSex") ?? "" }
+        }
         if let v = status.h, !v.isEmpty { h = v }
         if let v = status.w, !v.isEmpty { w = v }
     }
@@ -96,7 +98,6 @@ struct V3Auth: View {
                     Divider()
                     secure(m == "login" ? "Mot de passe" : "Mot de passe (8 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
                     if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }
-                    if m == "register" && AppMode.proches { Divider(); input("Code d'invitation", $code, .code, content: .oneTimeCode) }
                 }
             }
             .padding(.horizontal, 16).v3Card()
@@ -116,14 +117,14 @@ struct V3Auth: View {
         switch m {
         case "login": return !user.isEmpty && !pass.isEmpty
         case "forgot": return email.contains("@") && email.contains(".")
-        case "register": return !name.isEmpty && email.contains("@") && !user.isEmpty && pass.count >= 8 && pass == pass2 && (!AppMode.proches || code.filter { $0.isLetter || $0.isNumber }.count >= 6)
+        case "register": return !name.isEmpty && email.contains("@") && !user.isEmpty && pass.count >= 8 && pass == pass2
         default: return !user.isEmpty && pass.count >= 8
         }
     }
     func input(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
         TextField(title, text: b).textContentType(content).autocorrectionDisabled().textInputAutocapitalization(f == .name ? .words : .never)
             .focused($focus, equals: f).submitLabel(m == "forgot" ? .send : .next)
-            .onSubmit { if m == "forgot" || f == .code { submit() } else { focus = f == .name ? (m == "register" ? .email : .user) : f == .email ? .user : .pass } }
+            .onSubmit { if m == "forgot" { submit() } else { focus = f == .name ? (m == "register" ? .email : .user) : f == .email ? .user : .pass } }
             .frame(minHeight: 52)
     }
     func secure(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
@@ -188,7 +189,10 @@ struct V3Auth: View {
                     small("Poids (kg)", "kg", $w, .decimalPad)
                 }
             }
-            V3Pills2(options: [("h", "Homme"), ("f", "Femme"), ("x", "Autre")], selected: $sex)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Sexe (facultatif, pour les calculs)").font(.caption).foregroundStyle(.secondary)
+                V3Pills2(options: [("f", "Femme"), ("h", "Homme")], selected: $sex, optional: true)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Séances par semaine").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
@@ -226,6 +230,7 @@ struct V3Auth: View {
             Button {
                 Haptic.hit(.medium)
                 UserDefaults.standard.set(true, forKey: "welcomePending")
+                for k in ["signupYear", "signupSex"] { UserDefaults.standard.removeObject(forKey: k) }
                 run(fields: fields(), radio: prog, click: "[data-au=setup]")
             } label: { Label("C'est parti", systemImage: "flame.fill") }
             .buttonStyle(V3PrimaryStyle(height: 54)).disabled(sp.isEmpty || sending).opacity(sp.isEmpty ? 0.55 : 1)
@@ -237,7 +242,7 @@ struct V3Auth: View {
             TextField(ph, text: b).keyboardType(k).font(.system(.title3, design: .rounded, weight: .semibold))
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(18)
     }
-    func fields() -> [String: String] { ["au-by": by, "au-h": healthOK ? h : "", "au-w": healthOK ? w : "", "au-goal": goal, "au-obj": obj, "au-sex": sex, "au-freq": "\(freq)", "au-aims": aims.sorted().joined(separator: ",")] }
+    func fields() -> [String: String] { ["au-by": by, "au-h": healthOK ? h : "", "au-w": healthOK ? w : "", "au-goal": goal, "au-obj": obj, "au-sex": sex.isEmpty ? "x" : sex, "au-freq": "\(freq)", "au-aims": aims.sorted().joined(separator: ",")] }
 
     // MARK: envoi à la page web
 
@@ -248,7 +253,7 @@ struct V3Auth: View {
         if m == "forgot" { run(fields: ["au-email": email], click: "[data-au=forgot]"); return }
         var f = ["au-u": user, "au-p": pass]
         if m != "login" { f["au-name"] = name }
-        if m == "register" { f["au-p2"] = pass2; f["au-email"] = email; if AppMode.proches { f["au-code"] = code } }
+        if m == "register" { f["au-p2"] = pass2; f["au-email"] = email }
         run(fields: f, click: "[data-au=\(m)]") { pass = ""; pass2 = "" }
     }
     func click(_ selector: String) { run(fields: [:], click: selector) }
@@ -277,10 +282,12 @@ struct V3Auth: View {
 struct V3Pills2: View {
     let options: [(String, String)]
     @Binding var selected: String
+    /// Retoucher le choix l'enlève.
+    var optional = false
     var body: some View {
         HStack(spacing: 8) {
             ForEach(options, id: \.0) { o in
-                Button { selected = o.0; Haptic.select() } label: {
+                Button { selected = optional && selected == o.0 ? "" : o.0; Haptic.select() } label: {
                     Text(o.1).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
                         .foregroundStyle(selected == o.0 ? Color.white : V3C.ink)
                         .background(selected == o.0 ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: Capsule())
