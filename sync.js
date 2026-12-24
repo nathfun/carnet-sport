@@ -135,7 +135,7 @@ async function run(opts = {}) {
   busy = true; clearTimeout(timer); setStatus('Synchro…');
   try {
     const S = C().S(); track(S);
-    if (cfg.strava) { try { const q = await api('/strava/pull' + (opts.loud ? '?force=1' : ''), { method: 'POST' }); if (q.ok) { const j = await q.json(); if (j.added > 0) cfg.stravaNew = j.added; } } catch (_) { } }
+    if (cfg.strava || (cfg.user && cfg.user.admin)) { try { const q = await api('/strava/pull' + (opts.loud ? '?force=1' : ''), { method: 'POST' }); if (q.ok) { const j = await q.json(); if (j.added > 0) cfg.stravaNew = j.added; } } catch (_) { } }
     let r = await (await api('/state')).json();
     if (r.data && !cfg.rev && !opts.choice) { if (!(S.log || []).length) opts.choice = 'theirs'; else { busy = false; setStatus(''); return firstChoice(); } }
     if (opts.choice === 'mine') { const now = Date.now(); for (const k of Object.keys(S)) if (!LOCAL.has(k)) S._mt[k] = now; }

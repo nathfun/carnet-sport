@@ -58,6 +58,23 @@ async function fetchActivity(env, u, id) {
   const r = await fetch('https://www.strava.com/api/v3/activities/' + id, { headers: { Authorization: 'Bearer ' + tok } });
   return r.ok ? r.json() : null;
 }
+/* Serveur de test seulement : l'administrateur y retrouve ses sorties Strava en LECTURE, à travers le serveur de son app solo.
+   Le compte Strava, ses jetons et ses alertes restent sur le serveur solo : rien n'y est modifié. */
+async function solo(env, user, path) {
+  if (!env.SOLO || !env.SYNC_KEY || !user || !user.admin) return null;
+  try { const r = await env.SOLO.fetch('https://solo.internal' + path, { headers: { Authorization: 'Bearer ' + env.SYNC_KEY } }); return r.ok ? await r.json() : null; } catch (_) { return null; }
+}
+async function soloPull(env, user, me) {
+  const s = await solo(env, user, '/state'), L = s && s.data && s.data.log; if (!Array.isArray(L)) return -1;
+  const cur = await env.KV.get(stKey(me), 'json'), have = new Set(((cur && cur.data && cur.data.log) || []).map(l => l.id));
+  const keep = ['id', 'kind', 'name', 'start', 'end', 'km', 'sec', 'elev', 'hr', 'pace', 'kmh', 'src'];
+  const fresh = L.filter(l => l && l.src === 'strava' && !have.has(l.id)).slice(-200).map(l => ({ ...Object.fromEntries(keep.filter(k => l[k] != null).map(k => [k, l[k]])), ex: [], vol: 0 }));
+  return fresh.length ? addToState(env, me, fresh) : 0;
+}
+async function soloDetail(env, user, me, id) {
+  const ck = 'act2:' + me + ':' + id, d = await solo(env, user, '/strava/act/' + id); if (!d || !d.s) return null;
+  await env.KV.put(ck, JSON.stringify(d), { expirationTtl: 7 * 86400 }); return d;
+}
 async function backfill(env, u, n = 60) {
   const tok = await stravaToken(env, u); if (!tok) return -1;
   const r = await fetch('https://www.strava.com/api/v3/athlete/activities?per_page=' + n, { headers: { Authorization: 'Bearer ' + tok } });
@@ -890,6 +907,7 @@ export default {
     // ---- Strava : routes de l'app ----
     if (p === '/strava/status' && req.method === 'GET') {
       const t = await env.KV.get(svKey(me), 'json');
+      if (!t) { const s = await solo(env, user, '/strava/status'); if (s && s.connected) return json(req, { configured: true, connected: true, solo: true, name: s.name || '', last: s.last || 0 }); }
       return json(req, { configured: !!(env.STRAVA_CLIENT_ID && env.STRAVA_CLIENT_SECRET), connected: !!t, name: t ? t.name : '', last: t ? t.last || 0 : 0 });
     }
     if (p === '/strava/link' && req.method === 'POST') {
@@ -900,13 +918,18 @@ export default {
       return json(req, { url: 'https://www.strava.com/oauth/authorize?' + q });
     }
     if (p === '/strava/pull' && req.method === 'POST') {
-      const t = await env.KV.get(svKey(me), 'json'); if (!t) return json(req, { error: 'pas connecté' }, 400);
+      const t = await env.KV.get(svKey(me), 'json');
+      if (!t && env.SOLO && user.admin) {
+        const k = 'solo:last:' + me; if (!url.searchParams.get('force') && await env.KV.get(k)) return json(req, { added: 0, skipped: true });
+        await env.KV.put(k, '1', { expirationTtl: 600 }); return json(req, { added: await soloPull(env, user, me) });
+      }
+      if (!t) return json(req, { error: 'pas connecté' }, 400);
       if (t.last && Date.now() - t.last < 10 * 60 * 1000 && !url.searchParams.get('force')) return json(req, { added: 0, skipped: true });
       return json(req, { added: await backfill(env, me, 30) });
     }
     const am = p.match(/^\/strava\/act\/(\d{1,20})$/);
     if (am && req.method === 'GET') {
-      const d = await actDetail(env, me, am[1]);
+      const d = await actDetail(env, me, am[1]) || await soloDetail(env, user, me, am[1]);
       return d ? json(req, d) : json(req, { error: 'indisponible' }, 404);
     }
     if (p === '/strava/unlink' && req.method === 'POST') {
