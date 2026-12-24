@@ -7,6 +7,8 @@ name: AntaresProches
 settings:
   base:
     MARKETING_VERSION: "1.0"
+    # Numéro de l'envoi (jour.heure), donné par proches.sh : TestFlight refuse deux envois avec le même numéro.
+    CURRENT_PROJECT_VERSION: "${CARNET_BUILD}"
     DEVELOPMENT_TEAM: ${CARNET_TEAM}
   configs:
     Debug:

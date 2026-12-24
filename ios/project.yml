@@ -123,6 +123,7 @@ targets:
           - CFBundleURLName: com.nathfun.carnetsport
             CFBundleURLSchemes: [antares]
         NSHealthShareUsageDescription: Importer tes courses et sorties vélo (montre, Garmin…) avec leur cardio et leur tracé, et lire ton poids et ta composition (par exemple envoyés par ta balance).
+        NSMotionUsageDescription: Faire bouger l'eau et les reflets de l'app quand tu inclines ton iPhone.
         NSAppleMusicUsageDescription: Choisir une playlist pour ta séance.
         NSCalendarsWriteOnlyAccessUsageDescription: Ajouter les séances planifiées à ton calendrier.
         NSHealthUpdateUsageDescription: Enregistrer tes séances de muscu dans Santé et lancer l'app de ta montre au début d'une séance.
@@ -164,6 +165,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_EXT
         APPLICATION_EXTENSION_API_ONLY: YES
+        # Sans ça, l'archive contiendrait le widget à part et Xcode ne proposerait pas l'envoi sur TestFlight.
+        SKIP_INSTALL: YES
     info:
       path: CarnetWidget/Info.plist
       properties:

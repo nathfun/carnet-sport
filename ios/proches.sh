@@ -12,5 +12,6 @@ if [ -z "$CARNET_TEAM" ] || [ -z "$CARNET_CONTACT" ] || [ "$1" = "changer" ]; th
   if ! printf '%s' "$CARNET_CONTACT" | grep -qE '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$'; then echo "Cet e-mail n'a pas l'air valable."; exit 1; fi
   printf 'CARNET_TEAM="%s"\nCARNET_CONTACT="%s"\n' "$CARNET_TEAM" "$CARNET_CONTACT" > .proches.env
 fi
-export CARNET_TEAM CARNET_CONTACT
+CARNET_BUILD=$(date +%y%m%d.%H%M) # chaque préparation a son propre numéro pour TestFlight
+export CARNET_TEAM CARNET_CONTACT CARNET_BUILD
 xcodegen generate --spec proches.yml && open AntaresProches.xcodeproj

@@ -20,24 +20,26 @@ jobs:
       - name: Version de Xcode
         run: sudo xcode-select -s /Applications/Xcode.app; xcodebuild -version | sed 's/^/XC /'
       - run: brew install xcodegen
-      - env: { CARNET_TEAM: "ABCDE12345", CARNET_CONTACT: "essai@example.com" }
+      - env: { CARNET_TEAM: "ABCDE12345", CARNET_CONTACT: "essai@example.com", CARNET_BUILD: "1.0" }
         run: xcodebuild -version && xcodegen generate --spec ${{ matrix.spec }}
       - name: Compiler
         run: |
           set -o pipefail
-          xcodebuild -project ${{ matrix.proj }}.xcodeproj -scheme CarnetSport -configuration ${{ matrix.conf }} -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/log.txt 2>&1 && R=0 || R=$?
-          grep -E "error:|\*\* BUILD" /tmp/log.txt | sort -u | head -60 | sed 's/^/XC /'
+          xcodebuild -project ${{ matrix.proj }}.xcodeproj -scheme CarnetSport -configuration ${{ matrix.conf }} -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd -archivePath /tmp/app.xcarchive CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO archive > /tmp/log.txt 2>&1 && R=0 || R=$?
+          grep -E "error:|\*\* (BUILD|ARCHIVE)" /tmp/log.txt | sort -u | head -60 | sed 's/^/XC /'
           if [ $R != 0 ] && grep -q assetcatalog /tmp/log.txt; then
             grep -n -A25 'CompileAssetCatalog' /tmp/log.txt | grep -v 'export ' | cut -c1-500 | head -80 | sed 's/^/XC cat /'
             echo "XC nouvel essai sans la nouvelle icône, pour vérifier le code"
             sed -i '' '/path: Icone\/AppIcon.icon/d' project.yml; xcodegen generate --spec ${{ matrix.spec }}
-            xcodebuild -project ${{ matrix.proj }}.xcodeproj -scheme CarnetSport -configuration ${{ matrix.conf }} -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd2 CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/log2.txt 2>&1 || true
-            grep -E "error:|\*\* BUILD" /tmp/log2.txt | sort -u | head -60 | sed 's/^/XC sans icône : /'
+            xcodebuild -project ${{ matrix.proj }}.xcodeproj -scheme CarnetSport -configuration ${{ matrix.conf }} -destination 'generic/platform=iOS' -derivedDataPath /tmp/dd2 -archivePath /tmp/app.xcarchive CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO archive > /tmp/log2.txt 2>&1 || true
+            grep -E "error:|\*\* (BUILD|ARCHIVE)" /tmp/log2.txt | sort -u | head -60 | sed 's/^/XC sans icône : /'
           fi
           exit $R
+      # Une archive prête pour TestFlight ne contient que Applications/Carnet.app.
       - name: Contenu de l'app
+        if: always()
         run: |
-          A=$(find /tmp/dd/Build/Products -maxdepth 2 -name 'Carnet.app' | grep iphoneos | head -1); echo "XC app $A"
+          A=/tmp/app.xcarchive/Products/Applications/Carnet.app; (cd /tmp/app.xcarchive/Products && find . -maxdepth 4 | head -20 | sed 's/^/XC archive /'); echo "XC app $A"
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$A/Info.plist" | sed 's/^/XC id /'
-          for K in CFBundleDisplayName CarnetContact; do /usr/libexec/PlistBuddy -c "Print $K" "$A/Info.plist" 2>/dev/null | sed "s/^/XC $K /"; done
+          for K in CFBundleDisplayName CFBundleShortVersionString CFBundleVersion CarnetContact; do /usr/libexec/PlistBuddy -c "Print $K" "$A/Info.plist" 2>/dev/null | sed "s/^/XC $K /"; done
           find "$A" -name PrivacyInfo.xcprivacy | sed "s#$A#XC confidentialité #"; ls "$A" | grep -c '\.js$' | sed 's/^/XC fichiers js /'; du -sh "$A" | cut -f1 | sed 's/^/XC taille /'
