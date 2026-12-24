@@ -3,7 +3,7 @@ import Charts
 
 /// Pages natives ouvertes depuis les onglets (navigation iOS, retour par glissement).
 enum V3Route: Hashable {
-    case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
+    case calendar, flame, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
     case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security
     case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal, socBlocked, socReports, premium
     case scanner, recipes, nutGoal, nutReview, nutTrain, nutPrefs, salle, coachMe, coachWeek(Double), feedback, feedbacks, fuel
@@ -18,6 +18,7 @@ struct V3RouteView: View {
             if let d = store.data {
                 switch route {
                 case .calendar: V3CalendarPage(d: d, open: open)
+                case .flame: V3FlamePage(d: d)
                 case .perf: V3PerfPage(d: d)
                 case .succes: V3BadgesPage(d: d)
                 case .settings: V3SettingsPage(d: d, open: open)
