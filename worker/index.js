@@ -662,7 +662,7 @@ export default {
     if (p === '/social/gym' && req.method === 'GET') {
       const mine = (await getPriv(env, me)).gym, k = gymKey(mine); if (!k) return json(req, { gym: null, people: [] });
       const F = await getF(env, me), L = ((await env.KV.get(k, 'json')) || []).filter(u => u !== me).slice(0, 200), out = [];
-      for (const u of L) { const pv = await getPriv(env, u); if (pv.vis === 'private' || pv.banned || cut(F, u)) continue; out.push({ u, name: await nameOf(env, u), rel: relOf(F, u), vis: pv.vis }); }
+      for (const u of L) { const pv = await getPriv(env, u); /* La salle dit où trouver quelqu'un : seulement ses amis, ou tout le monde s'il a choisi un profil public. */ if (cut(F, u) || !(await canSee(env, me, u, pv))) continue; out.push({ u, name: await nameOf(env, u), rel: relOf(F, u), vis: pv.vis }); }
       return json(req, { gym: mine, people: out });
     }
     if (p === '/social/gym/rank' && req.method === 'GET') {
@@ -744,7 +744,7 @@ export default {
       if (o !== me && (priv.banned || F.blockedBy.includes(o))) return json(req, { error: 'introuvable' }, 404);
       if (F.blocked.includes(o)) return json(req, { u: o, name: x.name, rel: 'blocked', visible: false });
       const rel = o === me ? 'self' : relOf(F, o), G = await getF(env, o);
-      const out = { u: o, name: x.name, bio: priv.bio, vis: priv.vis, rel, visible: vis, since: x.created, gym: priv.gym || null, friends: G.friends.length, followers: G.followers.length };
+      const out = { u: o, name: x.name, bio: priv.bio, vis: priv.vis, rel, visible: vis, since: x.created, gym: vis ? priv.gym || null : null, friends: G.friends.length, followers: G.followers.length };
       if (priv.vis === 'private' && o !== me) { out.bio = ''; out.gym = null; delete out.friends; delete out.followers; delete out.since; }
       if (vis) { const acts = await actsOf(env, o, 60), now = new Date(), mo = acts.filter(a => { const d = new Date(a.start); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
         out.stats = { gym: mo.filter(a => a.kind === 'gym').length, run: mo.filter(a => a.kind === 'run').reduce((s, a) => s + (a.km || 0), 0), bike: mo.filter(a => a.kind === 'bike').reduce((s, a) => s + (a.km || 0), 0), n: acts.length };

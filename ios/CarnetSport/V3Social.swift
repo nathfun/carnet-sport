@@ -963,11 +963,11 @@ struct SFriendsPage: View {
                 if let g = s.me?.privacy.gym {
                     V3Header("Ma salle · \(SFmt.gym(g))")
                     let others = s.gymPeople.filter { $0.u != store.data?.user.handle }
-                    if others.isEmpty { Text("Personne d'autre de ta salle sur l'app pour l'instant.").foregroundStyle(.secondary).padding(.horizontal, 16) }
+                    if others.isEmpty { Text("Aucun ami ni profil public dans ta salle pour l'instant.").foregroundStyle(.secondary).padding(.horizontal, 16) }
                     else {
                         V3Group { ForEach(Array(others.enumerated()), id: \.element.u) { i, p in if i > 0 { V3Divider(inset: 66) }; SPersonRow(p: p, sub: p.vis == "public" ? "Profil public" : "Profil amis") } }
                     }
-                    Text("Les profils privés n'apparaissent jamais ici.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                    Text("Seuls tes amis et les profils publics apparaissent ici.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                 } else {
                     NavigationLink(value: V3Route.socPrivacy) {
                         V3Row(leading: Image(systemName: "mappin.circle.fill").font(.system(size: 26)).foregroundStyle(V3C.accent), title: "Indique ta salle", subtitle: "Pour retrouver les gens qui s'entraînent au même endroit")

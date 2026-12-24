@@ -11,6 +11,13 @@ ok('« dispute » et « PDC » acceptés',(await call('/social/privacy','POST',{
 await call('/social/privacy','POST',{gym:{chain:'On Air',club:'Bdx'}},T.tom);
 store.set('st:lea',JSON.stringify({rev:1,data:{log:[{id:'s1',kind:'gym',name:'Pecs',start:Date.now(),end:Date.now(),vol:10,ex:[]},{id:'strava_9',kind:'run',name:'r',start:1,end:2,km:3,sec:4,src:'strava'}]}}));
 await call('/social/follow','POST',{u:'lea'},T.tom);
+{ const pr=async t=>(await call('/social/profile/tom','GET',null,t)).j, gy=async t=>(await call('/social/gym','GET',null,t)).j.people.map(x=>x.u);
+  const f0=store.get('f:lea'), f1=store.get('f:tom');
+  ok('salle cachée aux non-amis',(await pr(T.lea)).gym===null&&!(await gy(T.lea)).includes('tom'));
+  ok('salle visible si profil public',!!(await call('/social/profile/lea','GET',null,T.tom)).j.gym&&(await gy(T.tom)).includes('lea'));
+  store.set('f:tom',JSON.stringify({friends:['lea']})); store.set('f:lea',JSON.stringify({friends:['tom']}));
+  ok('salle visible entre amis',!!(await pr(T.lea)).gym&&(await gy(T.lea)).includes('tom'));
+  for(const [k,v] of [['f:lea',f0],['f:tom',f1]]) v===undefined?store.delete(k):store.set(k,v); }
 const com=await call('/social/comment','POST',{owner:'lea',id:'s1',txt:'Bravo'},T.tom); ok('commentaire',com.j.comments.length===1);
 await call('/social/like','POST',{owner:'lea',id:'s1'},T.tom);
 ok('commentaire haineux refusé',(await call('/social/comment','POST',{owner:'lea',id:'s1',txt:'sale Enculé !'},T.tom)).s===400);
