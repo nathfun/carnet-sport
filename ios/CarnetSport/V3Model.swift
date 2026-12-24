@@ -332,10 +332,13 @@ final class V3Store: ObservableObject {
         }
     }
     private var lastAsk: [String: Date] = [:]
+    /// Photos de progrès, démonstrations perso et bilans du compte d'avant.
+    func forget() { photos = []; media = [:]; videos = [:]; animData = [:]; lastAsk = [:]; recap = nil; acct = nil; acctRes = nil }
 
     func receive(_ raw: Any?) {
         guard let raw, let json = try? JSONSerialization.data(withJSONObject: raw),
               let v = try? JSONDecoder().decode(V3.self, from: json) else { return }
+        MainActor.assumeIsolated { AccountSwitch.check(v.user.handle) } // toujours appelé par la page, sur le fil principal
         data = v
         if let id = v.workout?.ex.id { ask(id) }
         // Pour Siri : la réponse doit marcher même app fermée.

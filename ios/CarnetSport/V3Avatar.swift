@@ -1,12 +1,28 @@
 import SwiftUI
 import PhotosUI
 
-/// Photo de profil : gardée sur l'iPhone, et une petite copie envoyée au serveur pour tes amis.
+/// Photo de profil : gardée sur l'iPhone (un fichier par compte), et une petite copie envoyée au serveur pour tes amis.
 final class ProfilePhoto: ObservableObject {
     static let shared = ProfilePhoto()
     @Published private(set) var image: UIImage?
-    private var url: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("profil.jpg") }
-    init() { image = UIImage(contentsOfFile: url.path) }
+    private var user = ""
+    private let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    private var url: URL { dir.appendingPathComponent(user.isEmpty ? "profil.jpg" : "profil-\(user).jpg") }
+    /// Montre la photo de ce compte. Sans photo sur cet iPhone, on reprend celle envoyée au serveur.
+    @MainActor func use(_ u: String) {
+        guard !u.isEmpty, u != user else { return }
+        user = u
+        AccountSwitch.adopt(dir.appendingPathComponent("profil.jpg"), url)
+        image = UIImage(contentsOfFile: url.path)
+        guard image == nil else { return }
+        Task { @MainActor in
+            struct A: Decodable { var img: String? }
+            guard let a = try? await Social.shared.get(A.self, "/social/avatar/\(u)"), let s = a.img, let d = Data(base64Encoded: s), let img = UIImage(data: d),
+                  user == u, image == nil else { return }
+            try? d.write(to: url); image = img
+            UserDefaults.standard.set(true, forKey: "avatarSent")
+        }
+    }
     func set(_ data: Data) {
         guard let img = UIImage(data: data) else { return }
         // carré centré, 600 px : léger et net partout

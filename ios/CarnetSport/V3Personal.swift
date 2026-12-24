@@ -112,7 +112,16 @@ struct V3NutPrefsPage: View {
     static let shared = DishPhotos()
     @Published private(set) var mine: [Int: UIImage] = [:]
     private var checked: Set<Int> = []
-    private let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("plats", isDirectory: true)
+    private var user = ""
+    private let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    private var dir: URL { docs.appendingPathComponent(user.isEmpty ? "plats" : "plats-\(user)", isDirectory: true) }
+    /// Un dossier par compte.
+    func use(_ u: String) {
+        guard !u.isEmpty, u != user else { return }
+        user = u; AccountSwitch.adopt(docs.appendingPathComponent("plats", isDirectory: true), dir)
+        mine = [:]; checked = []
+    }
+    func erase() { try? FileManager.default.removeItem(at: dir); mine = [:]; checked = [] }
     private func url(_ i: Int) -> URL { dir.appendingPathComponent("plat-\(i).jpg") }
     func load(_ i: Int) {
         guard checked.insert(i).inserted, let d = try? Data(contentsOf: url(i)), let im = UIImage(data: d) else { return }

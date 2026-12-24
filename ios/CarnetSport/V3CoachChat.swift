@@ -26,6 +26,7 @@ struct CoachLog: Decodable {
     /// Pourquoi la discussion n'est pas là. Vide quand tout va bien, ou tant qu'on n'a pas encore demandé.
     @Published var problem = ""
     private var at = Date.distantPast
+    func reset() { st = nil; problem = ""; at = .distantPast }
     /// L'IA est branchée et ouverte à ce compte. Sinon l'app n'en parle pas du tout.
     var open: Bool { st?.ready == true && st?.allowed == true }
     func load(_ force: Bool = false) async {

@@ -185,7 +185,7 @@ struct V3DataSection: View {
         Task { @MainActor in
             do {
                 _ = try await Social.shared.call("/me/delete", "POST", ["confirm": "SUPPRIMER"])
-                ProfilePhoto.shared.remove()
+                ProfilePhoto.shared.remove(); AccountSwitch.erase()
                 for k in ["socGymAsked", "tourDone", "welcomePending", "googleNew", "avatarSent"] { UserDefaults.standard.removeObject(forKey: k) }
                 Social.shared.reset()
                 PhoneUI.shared.command("wipeall")

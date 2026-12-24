@@ -221,7 +221,10 @@ document.addEventListener('click', async e => {
     else if (a === 'mine' || a === 'theirs') { C().closeSheet(); await run({ choice: a, loud: true }); }
   } catch (err) { C().toast(err.message === 'Failed to fetch' ? 'Pas de connexion au serveur' : err.message); }
 });
+/* Fil et profil gardés pour s'afficher vite : ils appartiennent au compte. */
+const forget = () => { for (const k of ['carnet-socme', 'carnet-feed']) try { localStorage.removeItem(k); } catch (_) { } };
 async function wipe() {
+  forget();
   cfg = { url: cfg.url }; saveCfg();
   try { localStorage.removeItem('carnet-sport.v1'); } catch (_) { }
   try { await C().media.ready(); await C().media.tx(st => st.raw.clear()); } catch (_) { }
@@ -231,7 +234,7 @@ async function wipe() {
 /* connexion : appelée par l'écran de connexion */
 async function signIn(j) {
   const S = C().S();
-  if (S._owner && S._owner !== j.user.u) { cfg = { url: cfg.url, token: j.token, user: j.user }; saveCfg(); localStorage.removeItem('carnet-sport.v1'); try { await C().media.tx(st => st.raw.clear()); } catch (_) { } location.reload(); return; }
+  if (S._owner && S._owner !== j.user.u) { forget(); cfg = { url: cfg.url, token: j.token, user: j.user }; saveCfg(); localStorage.removeItem('carnet-sport.v1'); try { await C().media.tx(st => st.raw.clear()); } catch (_) { } location.reload(); return; }
   cfg = { url: cfg.url, token: j.token, user: j.user, rev: (j.claimed || (cfg.key && j.user.admin)) ? cfg.rev : undefined, strava: (j.claimed || (cfg.key && j.user.admin)) ? cfg.strava : false }; saveCfg();
   S._owner = j.user.u; C().save();
 }
