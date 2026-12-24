@@ -59,7 +59,7 @@ async function net(path, body) {
   if (state.v && 'tier' in j) state.v = { ...state.v, tier: j.tier, left: j.left, resets: j.resets }; return j;
 }
 async function status() { const j = await net('/coach/status'); state.v = j; return view(); }
-const view = () => { const v = state.v; return { ready: !!v?.ready, allowed: !!v?.allowed, ok: !!v?.consent, health: !!v?.consent?.health, food: !!v?.consent?.food, tier: +v?.tier || 0, left: v?.left ?? -1, resets: +v?.resets || 0 }; };
+const view = () => { const v = state.v; return { ready: !!v?.ready, allowed: !!v?.allowed, ok: !!v?.consent, health: !!v?.consent?.health, food: !!v?.consent?.food, age: String(v?.consent?.age || ''), tier: +v?.tier || 0, left: v?.left ?? -1, resets: +v?.resets || 0 }; };
 const live = async () => { if (!state.v) await status(); return state.v?.ready && state.v.allowed && state.v.consent; };
 const tone = () => window.COACH.call('coachme').tone, trim = (o, n) => { const K = Object.keys(o).sort((a, b) => (o[b].at || 0) - (o[a].at || 0)); for (const k of K.slice(n)) delete o[k]; };
 const busy = new Set(); async function once(k, f) { if (busy.has(k)) throw new Error('Ton coach écrit déjà.'); busy.add(k); try { return await f(); } finally { busy.delete(k); } }
@@ -85,7 +85,7 @@ async function chat(a) {
   });
 }
 function applyMsg(a) { const m = S().coachIA?.chat?.[+a.i]; if (!m?.acts || m.done) throw new Error('Déjà appliqué.'); let n = 0; for (const x of m.acts) { const c = check(x.k === 'swap' ? { ...x, to: (window.LIBRARY.find(e => e.id === x.to) || {}).n } : x); if (c && applyAct(c)) n++; } if (!n) throw new Error('Ce changement n\'est plus possible : ton programme a changé.'); m.done = true; C().save(); return log(); }
-async function consent(a) { await net('/coach/consent', { on: !!a.on, health: !!a.health, food: !!a.food }); return status(); }
+async function consent(a) { await net('/coach/consent', { on: !!a.on, health: !!a.health, food: !!a.food, age: String(a.age || '') }); return status(); }
 async function admin(a) { const j = await net('/coach/admin', a.u ? { u: String(a.u), on: !!a.on } : null); return { ready: !!j.ready, users: (j.users || []).map(String), cost: +j.cost || 0, cap: +j.cap || 0, n: +j.n || 0 }; }
 const clear = () => { delete S().coachIA; C().save(); return log(); };
 const API = { coachiastatus: status, coachiaok: consent, coachiaday: day, coachiaweek: week, coachiachat: chat, coachialog: log, coachiado: applyMsg, coachiaclear: clear, coachiaadmin: admin }, W = new Set(['coachiaday', 'coachiaweek', 'coachiachat', 'coachiado', 'coachiaclear']);

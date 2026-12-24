@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Coach : discussion, accord et réglages de l'IA (moteur : coachia.js, serveur : worker/coach.js)
 
 struct CoachSt: Decodable, Equatable {
-    let ready, allowed, ok, health, food: Bool; let tier, left: Int; let resets: Double
+    let ready, allowed, ok, health, food: Bool; let age: String?; let tier, left: Int; let resets: Double
     var usage: String {
         let d = CoachC.day(resets, "d MMMM")
         switch tier {
@@ -37,7 +37,7 @@ struct CoachLog: Decodable {
             problem = !v.ready ? "La discussion n'est pas encore branchée sur le serveur." : !v.allowed ? "La discussion n'est pas encore ouverte pour @\(who). Pendant les tests, l'administrateur autorise chaque compte dans Outils, Coach, Réglages." : ""
         } catch { at = .distantPast; if st == nil { problem = error.localizedDescription } }
     }
-    func consent(_ on: Bool, health: Bool, food: Bool) async throws { st = try await Nut.shared.call(CoachSt.self, "coachiaok", ["on": on, "health": health, "food": food], wait: 25) }
+    func consent(_ on: Bool, health: Bool, food: Bool, age: String) async throws { st = try await Nut.shared.call(CoachSt.self, "coachiaok", ["on": on, "health": health, "food": food, "age": age], wait: 25) }
 }
 
 struct V3CoachChat: View {
@@ -53,6 +53,8 @@ struct V3CoachChat: View {
     @State private var applying: Int?
     @State private var clear = false
     @State private var loaded = false
+    @State private var report: CoachLog.Msg?
+    @State private var reported: Set<String> = []
     @FocusState private var focus: Bool
     private var ideas: [String] {
         if on == "workout" { return ["Je suis fatigué, j'adapte quoi ?", "Cet exercice me gêne", "Il me reste 20 minutes"] }
@@ -82,6 +84,27 @@ struct V3CoachChat: View {
             Button("Effacer", role: .destructive) { Task { if let v = await nut.get(CoachLog.self, "coachiaclear") { withAnimation { list = v.list }; nut.rev += 1 } } }
             Button("Annuler", role: .cancel) {}
         } message: { Text("La discussion, les analyses et les bilans écrits par l'IA seront effacés de ton compte. Les analyses calculées restent.") }
+        .alert("Signaler cette réponse ?", isPresented: Binding(get: { report != nil }, set: { if !$0 { report = nil } }), presenting: report) { m in
+            Button("Signaler", role: .destructive) { flag(m) }
+            Button("Annuler", role: .cancel) {}
+        } message: { _ in Text("Le texte de cette réponse et ton pseudo seront envoyés à l'équipe de l'app. Tes propres messages ne partent pas.") }
+    }
+    /// Une réponse déplacée ou dangereuse arrive chez l'administrateur, dans « Messages reçus ».
+    func reportButton(_ m: CoachLog.Msg) -> some View {
+        let sent = reported.contains(m.id)
+        return Button { report = m } label: {
+            Label(sent ? "Réponse signalée, merci" : "Signaler cette réponse", systemImage: sent ? "checkmark" : "flag")
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4).frame(minHeight: 32)
+        }.buttonStyle(.plain).disabled(sent)
+    }
+    func flag(_ m: CoachLog.Msg) {
+        error = ""
+        Task { @MainActor in
+            do {
+                _ = try await Social.shared.call("/social/feedback", "POST", ["txt": "Réponse du coach signalée : " + String(m.t.prefix(1600)), "info": "Coach IA"])
+                reported.insert(m.id); Haptic.note(.success)
+            } catch { self.error = error.localizedDescription; Haptic.note(.error) }
+        }
     }
 
     var chat: some View {
@@ -93,6 +116,7 @@ struct V3CoachChat: View {
                         if k == 0 || m.at - list[k - 1].at > 6 * 3_600_000 { Text(CoachC.day(m.at, "EEEE d MMMM, HH:mm")).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 8) }
                         bubble(m.t, me: m.me)
                         if !m.acts.isEmpty { acts(m) }
+                        if !m.me && k == list.count - 1 { reportButton(m) }
                     }
                     if !sending.isEmpty { bubble(sending, me: true); CoachDots() }
                     if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(CoachC.watch).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true) }
@@ -205,6 +229,8 @@ struct V3CoachConsentBody: View {
     @ObservedObject private var ai = CoachAI.shared
     @State private var health = false
     @State private var food = false
+    /// « 15 » (15 à 17 ans) ou « 18 ». Vide : pas encore indiqué.
+    @State private var age = ""
     @State private var busy = false
     @State private var error = ""
     var body: some View {
@@ -214,20 +240,25 @@ struct V3CoachConsentBody: View {
                 Text(manage ? "Ce que ton coach envoie à l'IA" : "Avant de commencer avec ton coach").font(.system(size: 30, weight: .bold)).tracking(-0.4)
                 Text("Pour te répondre et écrire ses analyses, l'app envoie une partie de tes données à Claude, l'IA de la société Anthropic, aux États-Unis.").foregroundStyle(.secondary)
                 box("Ce qui est envoyé", ["Tes séances, charges, records, ressentis et notes", "La distance et la durée de tes courses", "Ton objectif, ton programme, ta salle et tes préférences", "Ton point sensible, si tu en as noté un", "Ce que tu écris au coach"], yes: true)
-                V3Group {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Ton âge").font(.headline)
+                    Picker("Ton âge", selection: $age) { Text("15 à 17 ans").tag("15"); Text("18 ans ou plus").tag("18") }.pickerStyle(.segmented)
+                    Text(age == "15" ? "Ton coach reste prudent : pas de calories, pas de compléments, pas de charge maximale. Ton poids, ton cardio et tes repas ne partent pas. Parles-en avec un parent." : "Il sert à adapter les conseils. L'app est réservée aux 15 ans et plus.").font(.footnote).foregroundStyle(.secondary)
+                }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+                if age != "15" { V3Group {
                     option("Poids et fréquence cardiaque", "Pour des conseils plus précis. Facultatif.", $health); V3Divider(inset: 18)
                     option("Protéines de tes repas", "Pour le bilan de la semaine. Facultatif.", $food)
-                }
+                } }
                 box("Ce qui ne part jamais", ["Ton nom, ton pseudo, ton e-mail et ton mot de passe", "Tes photos et tes tracés GPS"], yes: false)
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
-                Button(manage ? "Enregistrer" : "Accepter et commencer") { go(true) }.buttonStyle(V3PrimaryStyle(height: 56)).disabled(busy)
+                Button(manage ? "Enregistrer" : "Accepter et commencer") { go(true) }.buttonStyle(V3PrimaryStyle(height: 56)).disabled(busy || age.isEmpty).opacity(age.isEmpty ? 0.5 : 1)
                 if manage { Button("Arrêter l'envoi à l'IA") { go(false) }.buttonStyle(CoachSoftButton()).disabled(busy) }
                 Text(manage ? "Si tu arrêtes, l'app continue à calculer tes analyses sur ton iPhone. Pour effacer aussi la discussion, utilise « Effacer ses souvenirs et ses analyses »." : "Sans accord, rien n'est envoyé et l'app continue à calculer tes analyses sur ton iPhone. Tu peux arrêter et tout effacer quand tu veux dans Mon coach.")
                     .font(.footnote).foregroundStyle(.secondary)
             }.fixedSize(horizontal: false, vertical: true).padding(20)
         }
         .foregroundStyle(V3C.ink)
-        .onAppear { health = ai.st?.health ?? false; food = ai.st?.food ?? false }
+        .onAppear { health = ai.st?.health ?? false; food = ai.st?.food ?? false; age = ai.st?.age ?? "" }
     }
     func box(_ t: String, _ L: [String], yes: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -243,7 +274,7 @@ struct V3CoachConsentBody: View {
     func go(_ on: Bool) {
         busy = true; error = ""
         Task { @MainActor in
-            do { try await ai.consent(on, health: on && health, food: on && food); Haptic.note(.success); done() } catch { self.error = error.localizedDescription }
+            do { try await ai.consent(on, health: on && health && age == "18", food: on && food && age == "18", age: age); Haptic.note(.success); done() } catch { self.error = error.localizedDescription }
             busy = false
         }
     }
