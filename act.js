@@ -21,6 +21,8 @@ async function load(id) {
   let d = null;
   if (String(id).startsWith('imp_')) { d = window.FILEIMP ? await window.FILEIMP.detailOf(id) : null; if (d) mem.set(id, d); return d; }
   try { const c = await caches.open('carnet-acts'), r = await c.match(CK(id)); if (r) d = await r.json(); } catch (e) { }
+  // Sortie venue d'ailleurs, complétée par Apple Santé : son détail est sur l'appareil.
+  if (!d && window.FILEIMP) d = await window.FILEIMP.detailOf(id).catch(() => null);
   if (!d && window.SYNC && window.SYNC.on() && navigator.onLine) {
     d = await window.SYNC.get('/strava/act/' + id);
     try { const c = await caches.open('carnet-acts'); await c.put(CK(id), new Response(JSON.stringify(d), { headers: { 'Content-Type': 'application/json' } })); } catch (e) { }
