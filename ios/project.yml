@@ -188,6 +188,7 @@ targets:
       - path: Icone/AppIcon.icon
       - WidgetShared/Brief.swift
       - path: Shared/WorkoutState.swift
+      - path: Shared/Liquid.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport.watchkitapp
@@ -205,6 +206,7 @@ targets:
         WKCompanionAppBundleIdentifier: com.nathfun.carnetsport
         WKBackgroundModes: [workout-processing]
         NSHealthShareUsageDescription: Pour afficher ton cardio pendant la séance.
+        NSMotionUsageDescription: Faire bouger l'eau à l'écran quand tu inclines ton poignet.
         NSHealthUpdateUsageDescription: Pour enregistrer ta séance de muscu dans l'app Forme.
     entitlements:
       path: CarnetWatch/CarnetWatch.entitlements

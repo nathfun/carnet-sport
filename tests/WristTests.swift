@@ -29,6 +29,20 @@ struct WristTests {
         s.record(WristEvent(owner:"",id:"3",action:"start",plan:plan))
         s.record(WristEvent(owner:"",id:"3",action:"discard"))
         precondition(!s.active && s.discarded=="3" && s.plans == [plan])
+        // Eau et collations, sans l'iPhone
+        let today = WristFuel.key(Date()), now = Date().timeIntervalSince1970 * 1000
+        let shake = WristTake(k: "post", n: "Whey", at: now - 1000, p: 24, st: 0)
+        s = WorkoutState(active: false, plans: [plan], fuel: WristFuel(day: today, n: 1, goal: 10, base: 8, done: false, takes: [shake]))
+        s.record(WristEvent(owner: "", id: "fuel", action: "fuel", what: "drink", n: 2))
+        precondition(s.fuel?.n == 3 && s.fuel?.next(Date()) == nil)
+        s.record(WristEvent(owner: "", id: "4", action: "start", plan: plan))
+        s.record(WristEvent(owner: "", id: "4", action: "finish"))
+        precondition(s.fuel?.n == 3 && s.fuel?.next(Date())?.k == "post")
+        s.record(WristEvent(owner: "", id: "fuel", action: "fuel", what: "take", k: "post"))
+        precondition(s.fuel?.next(Date()) == nil)
+        let tomorrow = s.fuel?.on(Date().addingTimeInterval(26 * 3600))
+        precondition(tomorrow?.n == 0 && tomorrow?.goal == 8 && tomorrow?.takes.isEmpty == true)
+        precondition(WristFuel.liters(5) == "1,25" && WristFuel.liters(6) == "1,5" && WristFuel.liters(8) == "2")
         print("WristTests OK")
     }
 }

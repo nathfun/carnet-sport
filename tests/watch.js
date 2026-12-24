@@ -254,3 +254,12 @@
   }
   document.title='SUITE_OK';
 })().catch(e=>{document.title='FAIL '+e.message});
+// Eau et collations : une seule fois, même si la montre renvoie le message
+{
+  const s=window.CARNET.S(), assert=(ok,m)=>{ if(!ok) throw Error(m); };
+  window.NUTRI.call('fuelpro',{on:true}); window.NATIVE.sync();
+  const last=()=>mockPackets.filter(p=>p.type==='state').at(-1).state, before=last().fuel.n;
+  const sip={key:'eau1',id:'fuel',action:'fuel',what:'drink',n:2,at:Date.now(),owner:String(s._owner||'')};
+  window.CARNET_NATIVE.receive([sip]); window.CARNET_NATIVE.receive([sip]);
+  assert(last().fuel.n===before+2 && last().confirmed.includes('eau1'),'Verres de la montre');
+}

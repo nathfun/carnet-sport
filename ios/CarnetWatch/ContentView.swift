@@ -186,6 +186,8 @@ struct ContentView: View {
         .background(RadialGradient(colors: [WTheme.glow, .black], center: .top, startRadius: 0, endRadius: 230).ignoresSafeArea())
         .tint(WTheme.accent)
         .id(palette)
+        .sheet(item: $model.open) { fuelScreen($0) }
+        .onOpenURL { if $0.scheme == "carnet" { model.show($0.host() ?? "") } }
         .onChange(of: palette) { WatchImages.shared.reset() }
         .onChange(of: model.state.active) { was, now in
             guard now, !was, !model.state.indoor, let st = model.state.start, Date().timeIntervalSince1970 * 1000 - st < 20_000 else { return }
@@ -198,6 +200,13 @@ struct ContentView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { launch = 0 }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func fuelScreen(_ s: FuelScreen) -> some View {
+        switch s {
+        case .water: WaterView()
+        case .take(let k): if let t = model.state.fuel?.takes.first(where: { $0.k == k }) { TakeView(take: t) }
         }
     }
 
@@ -221,17 +230,22 @@ struct ContentView: View {
                     Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Antares").font(.system(.title3, design: .rounded).weight(.heavy))
                 }.padding(.leading, 4)
                 if model.waiting { Label("En attente de synchro", systemImage: "arrow.triangle.2.circlepath").font(.caption2).foregroundStyle(.secondary).padding(.leading, 4) }
+                let fuel = model.state.fuel?.on(Date()), take = fuel?.next(Date()), dueNow = take.map { $0.due <= Date() } ?? false
+                if let take, dueNow { TakeCard(take: take) }
                 if let plans = model.state.plans, !plans.isEmpty {
                     ForEach(Array(plans.enumerated()), id: \.element.sid) { index, plan in
                         Button { WKHaptic.start(); model.begin(plan) } label: { planCard(plan, first: index == 0) }
                             .buttonStyle(.plain).pinch(index == 0).accessibilityHint("Lancer cette séance")
                     }
+                    if let fuel { WaterCard(fuel: fuel) }
+                    if let take, !dueNow { TakeCard(take: take) }
                     Text("Cardio en salle, sans l'iPhone").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6).padding(.leading, 4)
                     HStack(spacing: 6) {
                         cardio("figure.run", "Tapis") { indoor("indoor-run", "Tapis de course") }
                         cardio("figure.indoor.cycle", "Vélo") { indoor("indoor-bike", "Vélo en salle") }
                     }
                 } else {
+                    if let fuel { WaterCard(fuel: fuel) }
                     Text("Ouvre l'app sur l'iPhone pour importer tes séances.").font(.footnote).foregroundStyle(.secondary).padding(10).glass()
                 }
             }.padding(.horizontal, 2)

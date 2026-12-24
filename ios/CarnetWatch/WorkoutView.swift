@@ -254,6 +254,12 @@ struct WorkoutView: View {
                         Text("séries").font(.caption2).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, minHeight: 48).glass()
                 }
+                if let fuel = s.fuel?.on(Date()) {
+                    // Ferme d'abord cette fenêtre : la montre n'en présente qu'une à la fois.
+                    Button { options = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { WatchModel.shared.open = .water } } label: {
+                        Label("Boire · \(WristFuel.liters(fuel.n)) L", systemImage: "waterbottle.fill")
+                    }.buttonStyle(SecondaryAction())
+                }
                 ForEach(Array((s.current?.ex ?? []).enumerated()), id: \.offset) { i, e in
                     let d = e.sets.filter(\.ok).count
                     Button { options = false; WatchModel.shared.go(to: i) } label: {

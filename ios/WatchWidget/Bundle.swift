@@ -3,5 +3,8 @@ import WidgetKit
 
 @main
 struct TrainingBundle:WidgetBundle {
-    var body:some Widget {NextWidget()}
+    var body:some Widget {
+        NextWidget()
+        WaterWidget()
+    }
 }

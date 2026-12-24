@@ -862,6 +862,7 @@ function wristState() {
   state.owner = String(S._owner || '');
   state.plans = plans;
   state.brief=brief;
+  try { state.fuel = window.NUTRI?.wrist?.() || undefined; } catch (_) { }
   if (state.active) {
     state.workoutID = d.id;
     state.current = compact(d, true);
@@ -882,6 +883,16 @@ function receive(events) {
   let redraw = false, started = false;
   for (const m of events) {
     if (m.owner !== String(S._owner || '')) break;
+    // Eau et collations : sans rapport avec une séance, et valables même si la montre les envoie plus tard.
+    if (m.action === 'fuel') {
+      const done = (S.wristFuel ||= []);
+      if (!done.includes(m.key) && Date.now() - m.at < 2 * 864e5) {
+        try { window.NUTRI.call('fuelact', {a:m.what, k:m.k, n:m.n, day:m.day, at:m.at}); redraw = true; } catch (_) { }
+        done.push(m.key); done.splice(0, Math.max(0, done.length - 80));
+      }
+      ack.push(m.key);
+      continue;
+    }
     let d = S.draft;
     const logged = S.log.find(l => l.id === m.id);
     if (logged) {

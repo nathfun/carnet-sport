@@ -618,6 +618,12 @@ function fuelReminders(now = Date.now()) {
   return out;
 }
 
+/* ce que la montre garde pour compter toute seule, même sans l'iPhone */
+function wrist(now = Date.now()) {
+  if (!fuelOn) return null; const T = takes(day0(now)), W = waterView(day0(now)), hide = cfg().hide;
+  return { day: key(now), n: r0(W.n), goal: W.goal, base: W.base, done: T.done, takes: T.list.map(x => ({ k: x.k, n: x.n, e: x.e, at: x.at, start: x.start, p: hide ? 0 : x.p, why: x.why, st: x.st, until: x.until, shake: x.items[0].n === 'Whey protéine' })) };
+}
+
 /* ---------- passerelle ---------- */
 const API = {
   plats: () => plats(), platsave: a => platSave(a), platdel: a => platDel(a), plateat: a => platEat(a), platcalc: a => platCalc(a), platcheck: a => platCheck(a), mix: a => mix(a),
@@ -631,7 +637,7 @@ const API = {
   coursesok: a => { const x = (S().courses || [])[+a.i]; if (x) { x.ok = !x.ok; C().save(); } return courses(); }, coursesclear: a => { const s = S(); s.courses = a.all ? [] : (s.courses || []).filter(x => !x.ok); C().save(); return courses(); }
 };
 const WRITES = new Set(['platsave', 'platdel', 'plateat', 'add', 'edit', 'del', 'save', 'hide', 'water', 'savemeal', 'delmeal', 'setgoal', 'setprefs', 'apply', 'coursesadd', 'coursesok', 'coursesclear', 'fuelact', 'fuelset', 'fuelpro']);
-Object.assign(N, { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => WRITES.has(fn), fuelReminders, fuelSig: () => JSON.stringify([fuelOn, S().fuel || 0, (S().water || {})[key(Date.now())] || 0, S().nprefs || 0]), find, day: dayView,
+Object.assign(N, { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => WRITES.has(fn), fuelReminders, wrist, fuelSig: () => JSON.stringify([fuelOn, S().fuel || 0, (S().water || {})[key(Date.now())] || 0, S().nprefs || 0]), find, day: dayView,
   // l'accueil et la recherche rapide lisent les mêmes chiffres
   full() { const d = dayView(Date.now()); return { kcal: d.kcal, p: d.p, g: d.g, l: d.l, tk: d.tk, tp: d.tp, tg: d.tg, tl: d.tl, water: d.water, rows: d.meals.flatMap(m => m.rows.map(r => ({ n: r.n, e: r.e, g: r.w, kcal: r.kcal, m: m.k }))) }; },
   today() { const d = dayView(Date.now()); return { kcal: d.kcal, p: d.p, tk: d.tk, tp: d.tp }; } });

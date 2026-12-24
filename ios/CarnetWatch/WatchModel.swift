@@ -18,6 +18,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     private var stamp = 0.0
     private var lastPulse = 0.0
     @Published var waiting = false
+    /// L'écran ouvert par-dessus : l'eau ou une prise.
+    @Published var open: FuelScreen?
 
     func activate() {
         guard !activated else { return }
@@ -77,6 +79,18 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
                            index: (state.exIndex ?? 1) - 1, bpm: Int(value.rounded()), kcal:kcal.map { Int($0.rounded()) }))
     }
 
+    /// Eau et collations. Compté tout de suite ici, envoyé à l'iPhone dès qu'il répond.
+    func fuel(_ what: String, k: String? = nil, n: Int? = nil) {
+        guard let f = state.fuel else { return }
+        enqueue(WristEvent(owner: state.owner ?? "", id: "fuel", action: "fuel", what: what, k: k, day: f.on(Date()).day, n: n))
+    }
+
+    /// Depuis le cadran ou une notification : « eau », ou une prise encore à confirmer.
+    func show(_ k: String) {
+        guard let f = state.fuel?.on(Date()) else { return }
+        open = f.takes.contains { $0.k == k && $0.st == 0 } ? .take(k) : k == "eau" ? .water : nil
+    }
+
     private func enqueue(_ event: WristEvent) {
         queue.append(event)
         var s = state
@@ -99,6 +113,7 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if let p = s.palette, p != UserDefaults.standard.string(forKey: "palette") { UserDefaults.standard.set(p, forKey: "palette") }
         state = s
         waiting = !queue.isEmpty
+        WristFuel.publish(s.fuel)
         if let data = try? JSONEncoder().encode(Storage(state: s, events: queue, stamp: stamp)) {
             UserDefaults.standard.set(data, forKey: "wrist2")
         }
@@ -135,6 +150,8 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
             Brief.publish(s.brief)
             let ack = Set(s.confirmed ?? [])
             self.queue.removeAll { ack.contains($0.key) }
+            // Autre compte sur l'iPhone : un verre de l'ancien compte ne doit ni être ajouté au nouveau, ni bloquer la suite.
+            if let who = s.owner, !who.isEmpty { self.queue.removeAll { $0.action == "fuel" && $0.owner != who } }
             if self.queue.isEmpty {
                 self.apply(s)
                 if WCSession.default.applicationContext["events"] != nil {
