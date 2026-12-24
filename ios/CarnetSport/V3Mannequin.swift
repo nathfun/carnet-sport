@@ -156,7 +156,7 @@ final class V3BodyAsset {
         var M: [MTLTexture] = []
         for t in 0..<3 {
             var four = [UInt8](repeating: 0, count: mw * mh * 4)
-            raw.withUnsafeBytes { b in four.withUnsafeMutableBufferPointer { f in
+            raw.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> Void in four.withUnsafeMutableBufferPointer { f in
                 for c in 0..<4 where t * 4 + c < 11 {
                     let s = oMask + (t * 4 + c) * mw * mh
                     for y in 0..<mh { var v: UInt8 = 0; for x in 0..<mw { v = v &+ b[s + y * mw + x]; f[(y * mw + x) * 4 + c] = v } }
