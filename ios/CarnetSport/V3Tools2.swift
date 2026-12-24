@@ -194,7 +194,7 @@ struct V3AccountPage: View {
         guard a.on else { return "Connecte-toi à ton compte Carnet pour relier Strava." }
         guard let s = a.strava else { return "" }
         if s.err { return "Réessaie dans un moment." }
-        if !s.configured { return "Les clés Strava ne sont pas encore ajoutées sur ton serveur (secrets GitHub)." }
+        if !s.configured { return "Le serveur de cette version ne lit pas encore ton compte Strava." }
         return s.connected ? "Tes courses et sorties vélo arrivent toutes seules, même app fermée." : "Connecte ton compte : tes courses et sorties vélo arriveront toutes seules dans l'app."
     }
     func field(_ title: String, _ ph: String, _ b: Binding<String>, key: String, url: Bool = false) -> some View {

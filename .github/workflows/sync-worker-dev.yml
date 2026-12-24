@@ -40,6 +40,9 @@ jobs:
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
           printf '\n[vars]\nDEV = "1"\nCOACH_CAP = "5"\n' >> wrangler.toml
           cat wrangler.toml
+      # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo (Strava n'accepte qu'un serveur par app).
+      - name: Lien Strava en lecture (administrateur)
+        run: printf '\n[[services]]\nbinding = "SOLO"\nservice = "carnet-sport-sync"\n' >> wrangler.toml
       - name: Déployer
         run: wrangler deploy
       - name: Clé de synchro (pour créer le compte admin de test)
@@ -66,6 +69,19 @@ jobs:
           sleep 8
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
           for P in status admin; do echo "COACH_$P $(curl -s -m 20 -w ' HTTP %{http_code}' -H "Authorization: Bearer $SK" "https://carnet-sport-sync-dev.$SUB.workers.dev/coach/$P" | jq -Rc 'sub("\"users\":\\[[^]]*\\]";"")' | cut -c1-300)"; done
+      # Aucune donnée personnelle dans le journal : seulement ce qui est présent ou non.
+      - name: Le détail des sorties Strava arrive-t-il ?
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-dev.$SUB.workers.dev"; get() { curl -s -m 30 -H "Authorization: Bearer $SK" "$B$1"; }
+          echo "STRAVA_V2 $(get /strava/status | jq -c '{configured, connected, solo}')"
+          get /state > /tmp/st.json
+          for K in run bike; do
+            ID=$(jq -r --arg k $K '[.data.log[]? | select(.src == "strava" and .kind == $k)] | sort_by(.start) | last | .id // "" | sub("strava_"; "")' /tmp/st.json)
+            if [ -z "$ID" ]; then echo "STRAVA_V2 $K : aucune sortie"; else echo "STRAVA_V2 $K $(get "/strava/act/$ID" | jq -c 'if .s then {carte: ((.s.ll|length) > 1), cardio: ((.s.hr|length) > 1), vitesse: ((.s.v|length) > 1), altitude: ((.s.alt|length) > 1), puissance: ((.s.w|length) > 1), temps: ((.splits|length) > 0), efforts: ((.efforts|length) > 0)} else {erreur: true} end')"; fi
+          done
+          rm -f /tmp/st.json
       # Le mot de passe vient du secret TEST_ADMIN_PASS, à supprimer après usage.
       - name: Compte admin de test (seulement si demandé)
         if: contains(github.event.head_commit.message, '[admin-test]')

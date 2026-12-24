@@ -23,6 +23,12 @@ await hook({owner_id:5,object_type:'activity',aspect_type:'delete',object_id:9})
 await hook({owner_id:5,object_type:'athlete',updates:{authorized:'false'}}); ok('fausse déconnexion Strava ignorée',store.has('strava:lea'));
 stat=404; await hook({owner_id:5,object_type:'activity',aspect_type:'delete',object_id:9}); stat=200; ok('vraie suppression appliquée',JSON.parse(store.get('st:lea')).data.log.length===1);
 ok('Strava réservé admin',(await call('/strava/link','POST',{},T.tom)).s===403);
+// Serveur de test : l'admin lit ses sorties Strava à travers le serveur solo, personne d'autre
+{ const seen=[]; env.SOLO={async fetch(u,o){const p=new URL(u).pathname; seen.push((o.method||'GET')+' '+p+' '+o.headers.Authorization); return Response.json(p==='/state'?{rev:3,data:{log:[{id:'strava_77',kind:'bike',name:'Vélo',start:5,end:9,km:40,sec:5000,src:'strava',pub:{txt:'privé'}},{id:'m1',kind:'gym',start:6}]}}:p==='/strava/status'?{configured:true,connected:true,name:'N'}:{s:{t:[0,1],ll:[[1,2],[1,3]]},splits:[]})}};
+  ok('solo : statut relié pour l\'admin',(await call('/strava/status','GET',null,A)).j.solo===true); ok('solo : rien pour les autres',!(await call('/strava/status','GET',null,T.tom)).j.solo&&(await call('/strava/act/77','GET',null,T.tom)).s===404&&(await call('/strava/pull','POST',{},T.tom)).s===400);
+  const q=await call('/strava/pull','POST',{},A), L=JSON.parse(store.get('st:nathan')).data.log; ok('solo : sorties Strava ajoutées, muscu laissée, champs privés retirés',q.j.added===1&&L.some(l=>l.id==='strava_77'&&!l.pub)&&!L.some(l=>l.id==='m1'));
+  ok('solo : pas de second passage',(await call('/strava/pull','POST',{},A)).j.skipped===true&&(await call('/strava/pull?force=1','POST',{},A)).j.added===0);
+  ok('solo : détail complet, gardé',(await call('/strava/act/77','GET',null,A)).j.s.ll.length===2&&store.has('act2:nathan:77')); ok('solo : lecture seule',seen.every(x=>x.startsWith('GET ')&&x.endsWith(env.SYNC_KEY))); delete env.SOLO; }
 // signaler
 ok('signaler commentaire',(await call('/social/report','POST',{u:'tom',type:'comment',owner:'lea',id:'s1',cid,reason:'Spam'},T.lea)).s===200);
 ok('signalements interdits aux autres',(await call('/social/reports','GET',null,T.lea)).s===403&&(await call('/social/moderate','POST',{rid:'rep:1',act:'ban'},T.lea)).s===403);
