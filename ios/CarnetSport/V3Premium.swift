@@ -211,7 +211,7 @@ struct V3Paywall: View {
                 }
                 VStack(alignment: .leading, spacing: 16) {
                     line("bubble.left", "Coach", "Il lit tes séances et te dit quoi changer")
-                    line("fork.knife", "Alimentation avancée", "Ta vraie dépense, tes analyses et tes repas autour des séances")
+                    line("fork.knife", "Alimentation avancée", "Ta vraie dépense, tes repas autour des séances, et des rappels pour tes collations et ton eau")
                     line("paintbrush", "Thèmes exclusifs", "Or et Carbone")
                     line("star", "Anneau doré", "Autour de ta photo, visible par tes amis")
                     V3ProStarLegend()

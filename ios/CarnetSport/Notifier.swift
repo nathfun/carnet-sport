@@ -29,9 +29,11 @@ enum Notifier {
     /// Remplace tous les rappels de séances prévues (14 jours) et de flamme.
     static func setReminders(_ items: [[String: Any]]) {
         center.getPendingNotificationRequests { reqs in
-            let old = reqs.map(\.identifier).filter { $0.hasPrefix("plan-") || $0.hasPrefix("eve-") || ["flame", "flame2", "idle", "weigh"].contains($0) }
+            let old = reqs.map(\.identifier).filter { $0.hasPrefix("plan-") || $0.hasPrefix("eve-") || $0.hasPrefix("nut-") || $0.hasPrefix("eau-") || ["flame", "flame2", "idle", "weigh"].contains($0) }
             center.removePendingNotificationRequests(withIdentifiers: old)
-            for it in items.prefix(50) {
+            // iOS ne garde qu'un nombre limité de rappels : les plus proches d'abord, le reste est reprogrammé à la prochaine ouverture.
+            let soon = items.sorted { ($0["at"] as? Double ?? 0) < ($1["at"] as? Double ?? 0) }
+            for it in soon.prefix(50) {
                 guard let id = it["id"] as? String, let at = it["at"] as? Double else { continue }
                 let date = Date(timeIntervalSince1970: at / 1000)
                 guard date > Date() else { continue }
@@ -39,10 +41,41 @@ enum Notifier {
                 c.title = it["title"] as? String ?? "Carnet"
                 c.body = it["body"] as? String ?? ""
                 c.sound = .default
+                if let cat = it["cat"] as? String {
+                    c.categoryIdentifier = cat
+                    c.threadIdentifier = cat
+                    c.userInfo = ["k": it["k"] as? String ?? "", "day": it["day"] as? String ?? ""]
+                }
                 let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
                 center.add(UNNotificationRequest(identifier: id, content: c,
                                                  trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
             }
+        }
+    }
+
+    // MARK: Collations et eau : répondre sans ouvrir l'app
+
+    /// Les boutons des notifications. Ils marchent aussi depuis l'Apple Watch.
+    static func registerActions() {
+        func b(_ id: String, _ title: String, _ icon: String) -> UNNotificationAction {
+            UNNotificationAction(identifier: id, title: title, options: [], icon: UNNotificationActionIcon(systemImageName: icon))
+        }
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: "FUEL", actions: [b("take", "C'est pris", "checkmark"), b("later", "Dans 30 min", "clock"), b("skip", "Pas aujourd'hui", "xmark")], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "EAU", actions: [b("sip1", "J'ai bu 25 cl", "drop"), b("sip2", "J'ai bu 50 cl", "drop.fill")], intentIdentifiers: []),
+        ])
+    }
+
+    /// Le même rappel dans 30 minutes. L'app web le remplacera par le sien dès qu'elle aura lu la réponse.
+    static func snooze(_ old: UNNotificationContent) {
+        guard let c = old.mutableCopy() as? UNMutableNotificationContent else { return }
+        center.add(UNNotificationRequest(identifier: "nut-later", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 30 * 60, repeats: false)))
+    }
+
+    /// Retire du Centre de notifications celles auxquelles on vient de répondre dans l'app.
+    static func clearFuel(_ prefix: String) {
+        center.getDeliveredNotifications { list in
+            center.removeDeliveredNotifications(withIdentifiers: list.map(\.request.identifier).filter { $0.hasPrefix(prefix) })
         }
     }
 

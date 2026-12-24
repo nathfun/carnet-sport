@@ -6,7 +6,7 @@ enum V3Route: Hashable {
     case calendar, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
     case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security
     case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal, socBlocked, socReports, premium
-    case scanner, recipes, nutGoal, nutReview, nutTrain, nutPrefs, salle, coachMe, coachWeek(Double), feedback, feedbacks
+    case scanner, recipes, nutGoal, nutReview, nutTrain, nutPrefs, salle, coachMe, coachWeek(Double), feedback, feedbacks, fuel
 }
 
 struct V3RouteView: View {
@@ -30,6 +30,7 @@ struct V3RouteView: View {
                 case .nutReview: V3ProGate(title: "Bilan", head: "Ta vraie dépense, pas une estimation", text: "L'app compare tes repas et ton poids pour trouver combien tu dépenses vraiment, puis te propose d'ajuster ton objectif. Avec tes graphiques sur 7, 30 ou 90 jours.") { V3NutReviewPage() }
                 case .nutTrain: V3ProGate(title: "Autour de ta séance", head: "Quoi manger, et quand", text: "Avant et après ta séance, selon son heure et son contenu. Avec un point sur les exercices où tu stagnes.") { V3NutTrainPage() }
                 case .nutPrefs: V3NutPrefsPage()
+                case .fuel: V3ProGate(title: "Rappels nutrition", head: "Mange et bois au bon moment", text: "Tes collations et tes protéines selon ton programme, et ton eau si tu le veux. Tu réponds depuis la notification, sans ouvrir l'app.") { V3FuelPage() }
                 case .salle: V3SallePage()
                 case .compare: V3ComparePage(d: d, open: open)
                 case .model(let id): V3ModelPage(d: d, id: id, open: open)
@@ -496,6 +497,7 @@ struct V3SettingsPage: View {
             }
             V3Header("Rappels")
             V3RemindersCard(initial: d.settings.rem ?? V3.Rem())
+            V3Group { V3FuelLink() }
             V3Header("Données")
             V3Group {
                 NavigationLink(value: V3Route.backup) {

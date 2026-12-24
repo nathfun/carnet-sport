@@ -75,7 +75,7 @@ function training(t) {
   let ps = []; try { ps = d === day0(Date.now()) ? window.VIEWS.plannedToday() : window.VIEWS.plansAll(d); } catch (_) {}
   const p = ps.find(x => x.kind === 'muscu') || ps.find(x => x.kind !== 'repos'); if (!p) return null;
   const tpl = s.program.find(x => x.id === p.sid), hour = p.hour ?? { matin: 8, midi: 12, apm: 16, soir: 18 }[p.moment];
-  return { n: tpl?.name || p.name || 'Séance', at: hour != null ? d + hour * H : 0, done: false, sets: tpl ? tpl.ex.reduce((n, e) => n + (+e.sets || 0), 0) : 0, min: tpl ? r0(tpl.ex.reduce((n, e) => n + (+e.sets || 3) * (45 + (+e.rest || 60)), 0) / 60) : 0, kind: p.kind === 'muscu' ? 'gym' : p.kind };
+  return { n: tpl?.name || p.name || 'Séance', at: hour != null ? d + hour * H : 0, done: false, sets: tpl ? tpl.ex.reduce((n, e) => n + (+e.sets || 0), 0) : 0, min: tpl ? r0(tpl.ex.reduce((n, e) => n + (+e.sets || 3) * (45 + (+e.rest || 60)), 0) / 60) : 0, kind: p.kind === 'muscu' ? 'gym' : p.kind, mo: p.hour == null ? p.moment || '' : '' };
 }
 /* glucides déplacés des jours de repos vers les jours de séance : la moyenne de la semaine ne change pas */
 function targets(t) {
@@ -522,19 +522,116 @@ function mix(o) {
     : [...base.L.map(z => ({ r: z.x, d: z.d })), ...mine.map(p => D(p, p.mine ? -.3 : -.25)), ...mem.filter(p => !platCheck({ names: p.it || [] }).list.length && (!base.P.time || (p.min > 0 && p.min <= base.P.time))).map(p => D(p, -Math.min(.15, (p.likes || 0) / 100)))];
   if (src !== 'members') L.sort((a, b) => a.d - b.d); return { when, left: T.left, hide: cfg().hide, filtered: T.filtered, list: L.slice(0, 250).map(x => x.r ? { r: x.r } : { c: x.c }) };
 }
+/* ---------- rappels : collations, protéines et eau (Premium) ----------
+   S.fuel = { set: réglages, d: { jour: { pre|post|rest: { s: 1 pris, 2 sauté, 0 plus tard, u: heure du rappel, t: lignes ajoutées au journal } } }, w: dernier verre }.
+   L'app iPhone dit si Premium est ouvert ; sans lui, aucun rappel n'est programmé. */
+const GLASS = 25, MIN = 6e4, SLOT = { matin: 8, midi: 12.25, apm: 17, soir: 19 };
+let fuelOn = (() => { try { return localStorage.getItem('carnet-fuel') === '1'; } catch (_) { return false; } })();
+const fuelSet = () => ({ pre: true, post: true, rest: false, prot: 'whey', water: false, goal: 0, ...(S().fuel?.set || {}) });
+const fuelLog = (t, k) => (S().fuel?.d || {})[key(t)]?.[k] || null;
+function fuelItems(kind) {
+  const P = prefs(), no = n => P.no.some(x => norm(x) === norm(n)) || P.diet.some(d => AVOID[d].some(k => HAS[k].has(n))), it = (n, g, w) => ({ id: BYN.get(n).id, n, g, w });
+  if (kind === 'pre') { const L = [it('Banane', 120, 'Banane'), it('Galette de riz', 20, 'galettes de riz')].filter(x => !no(x.n)); return L.length ? L : [it('Pomme', 150, 'Pomme')]; }
+  const c = fuelSet().prot; if (c === 'whey' && !no('Whey protéine')) return [it('Whey protéine', 30, 'Whey')];
+  if (c !== 'sans' && !no('Skyr nature')) return [it('Skyr nature', 200, 'Skyr')];
+  if (!no('Œuf entier cuit')) return no('Pain complet') ? [it('Œuf entier cuit', 150, '3 œufs')] : [it('Œuf entier cuit', 100, '2 œufs'), it('Pain complet', 60, 'pain complet')];
+  return [it('Tofu nature', 150, 'Tofu')];
+}
+/* les prises d'une journée, selon ce qui est prévu ou fait */
+function takes(t) {
+  const F = fuelSet(), d = day0(t), tr = training(t), out = [];
+  const put = (k, at, why, start = 0) => { const L = fuelItems(k), s = sum(L.map(x => per(find(x.id), x.g))), l = fuelLog(d, k) || {}, n = L.map(x => x.w).join(', '); out.push({ k, at, start, n: n[0].toUpperCase() + n.slice(1), e: find(L[0].id).e || '🍽️', why, st: +l.s || 0, until: +l.u || 0, p: r0(s.p), kcal: r0(s.kcal), items: L.map(x => ({ id: String(x.id), n: x.n, g: x.g })) }); };
+  if (tr) {
+    const start = tr.at ? (tr.mo ? d + (SLOT[tr.mo] || 17) * H : tr.at) : d + 17 * H, end = start + (tr.min || 60) * MIN;
+    // le matin tôt : jamais avant 6 h 30, et rien si la séance suit de trop près
+    const pre = Math.max(start - 90 * MIN, d + 6.5 * H);
+    if (F.pre && start - pre >= 30 * MIN) put('pre', pre, 'De l\'énergie avant ' + tr.n, start);
+    if (F.post) put('post', end + 10 * MIN, 'Des protéines après ' + tr.n);
+  } else if (F.rest) put('rest', d + 16 * H, 'Tes muscles se construisent aussi au repos');
+  return { list: out, done: !!tr?.done };
+}
+/* la prise à confirmer maintenant : jamais une prise qui n'a pas encore eu lieu */
+function fuelDue(T, now) {
+  return T.list.find(x => { if (x.st || x.until > now || x.at > now) return false; return x.k === 'pre' ? !T.done && now < x.at + 3 * H : x.k === 'post' ? T.done : true; }) || null;
+}
+/* l'eau : repères européens (EFSA) pour les boissons seules, et 50 cl de plus les jours de séance */
+function waterView(t) {
+  const F = fuelSet(), auto = (needs().sex === 'h' ? 8 : 7), extra = training(t) ? 2 : 0, base = F.goal ? clamp(r0(F.goal), 4, 16) : auto;
+  return { on: F.water, n: +(S().water || {})[key(t)] || 0, base, auto, extra, goal: base + extra, last: +S().fuel?.w || 0 };
+}
+/* ce qu'il est normal d'avoir bu à cette heure, de 8 h à 21 h */
+const waterPace = (W, t) => W.goal * clamp((t - day0(t)) / H - 8, 0, 13) / 13;
+function fuel(a) {
+  const now = +a?.now || Date.now(), t = day0(now), T = takes(t), W = waterView(t), h = (now - t) / H, due = fuelDue(T, now);
+  return { t, day: key(t), hide: cfg().hide, takes: T.list, due: due ? due.k : '', set: fuelSet(), lait: prefs().diet.includes('lait'),
+    water: { ...W, due: W.on && W.n < W.goal && h >= 9 && h < 21 && W.n < waterPace(W, now) && now - W.last > 90 * MIN } };
+}
+function drink(t, n, now) {
+  const s = S(), k = key(t); s.water ||= {}; s.water[k] = clamp((s.water[k] || 0) + n, 0, 40);
+  if (n > 0) (s.fuel ||= {}).w = now; return s.water[k];
+}
+/* action venue de l'app ou d'une notification : { a: take | skip | later | undo | drink, k, at, n } */
+function fuelAct(a) {
+  const s = S(), now = clamp(+a.at || Date.now(), Date.now() - 2 * DAY, Date.now()), t = a.day && /^\d{4}-\d\d-\d\d$/.test(a.day) ? +new Date(a.day + 'T00:00:00') : day0(now), F = (s.fuel ||= {});
+  if (a.a === 'drink') { drink(day0(now), clamp(r0(+a.n || 1), -4, 4), now); C().save(); return { ok: true }; }
+  if (!['pre', 'post', 'rest'].includes(a.k)) return { ok: false };
+  F.d ||= {}; const D = (F.d[key(t)] ||= {}), was = D[a.k];
+  if (a.a === 'take') {
+    if (was?.s === 1) return { ok: true };   // déjà confirmée, sur l'iPhone ou depuis la notification
+    const L = fuelItems(a.k), e = ((s.eat ||= {})[key(t)] ||= []), rows = L.map((x, i) => ({ fid: String(x.id), g: x.g, t: now + i, m: mealAt(now) }));
+    e.push(...rows); D[a.k] = { s: 1, t: rows.map(x => x.t) };
+  } else if (a.a === 'undo') {
+    const e = (s.eat || {})[key(t)]; if (e && was?.t) s.eat[key(t)] = e.filter(x => !was.t.includes(+x.t)); delete D[a.k];
+  } else if (a.a === 'later') { if (was?.s) return { ok: true }; D[a.k] = { s: 0, u: now + 30 * MIN }; }
+  else if (a.a === 'skip') { if (was?.s === 1) return { ok: true }; D[a.k] = { s: 2 }; }
+  else return { ok: false };
+  const old = key(addDays(Date.now(), -45)); for (const k of Object.keys(F.d)) if (k < old) delete F.d[k];
+  C().save(); return { ok: true };
+}
+function setFuel(a) {
+  const F = (S().fuel ||= {}), v = { ...(F.set || {}) }; for (const k of ['pre', 'post', 'rest', 'water']) if (typeof a[k] === 'boolean') v[k] = a[k];
+  if (['whey', 'skyr', 'sans'].includes(a.prot)) v.prot = a.prot; if (a.goal != null) v.goal = +a.goal ? clamp(r0(+a.goal), 4, 16) : 0;
+  F.set = v; C().save(); return { ok: true };
+}
+/* notifications à programmer : 7 jours pour les prises, 3 jours pour l'eau (iOS n'en garde qu'un nombre limité) */
+function fuelReminders(now = Date.now()) {
+  if (!fuelOn) return []; const s = S(), out = [], F = fuelSet(), hm = v => { const d = new Date(v), m = d.getMinutes(); return d.getHours() + ' h' + (m ? ' ' + String(m).padStart(2, '0') : ''); };
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(day0(now), i), T = takes(d); if (i === 0 && s.draft) continue;
+    for (const x of T.list) {
+      // après la séance : seulement quand elle est vraiment finie
+      if (x.st || (x.k === 'post' && !T.done)) continue; const at = x.until || x.at; if (at <= now + 3e4) continue;
+      const b = x.k === 'pre' ? `${x.n}. Ta séance est prévue vers ${hm(x.start)}.` : `${x.n} : ${x.p} g de protéines.`;
+      out.push({ id: `nut-${key(d)}-${x.k}`, at, title: x.k === 'pre' ? 'Ta collation avant la séance' : x.k === 'post' ? 'Bien joué, place aux protéines' : 'Ta collation du jour', body: b, cat: 'FUEL', day: key(d), k: x.k });
+    }
+  }
+  if (F.water) for (let i = 0; i < 3; i++) {
+    const d = addDays(day0(now), i), W = waterView(d); if (i === 0 && s.draft) continue;
+    for (const h of [10, 12, 14, 16, 18, 20]) {
+      const at = d + h * H; if (at <= now + 3e4) continue;
+      // aujourd'hui : rien si l'objectif est atteint, si la personne est en avance ou vient de boire
+      if (i === 0 && (W.n >= W.goal || W.n > waterPace(W, at) || at - W.last < 45 * MIN)) continue;
+      const left = (W.goal - W.n) * GLASS / 100, L = String(Math.round(left * 100) / 100).replace('.', ',');
+      out.push({ id: `eau-${key(d)}-${h}`, at, title: 'Une gorgée d\'eau ?', body: i === 0 ? `Encore ${L} L pour ton objectif du jour.` : 'Un verre maintenant, et tu gardes le rythme.', cat: 'EAU', day: key(d), k: 'eau' });
+    }
+  }
+  return out;
+}
+
 /* ---------- passerelle ---------- */
 const API = {
   plats: () => plats(), platsave: a => platSave(a), platdel: a => platDel(a), plateat: a => platEat(a), platcalc: a => platCalc(a), platcheck: a => platCheck(a), mix: a => mix(a),
   day: a => dayView(+a.t), add: a => add(+a.t, a.meal, a.items), edit: a => edit(+a.t, +a.i, +a.at, +a.g), del: a => edit(+a.t, +a.i, +a.at, 0),
   usual: a => usual(+a.t, String(a.meal)), search: a => ({ list: search(a.q) }), food: a => { const f = find(String(a.id)); return { food: f ? out(f) : null }; }, code: a => byCode(a.code), preview: a => ({ food: out({ ...a.food, id: 'x', src: 'Open Food Facts' }) }), save: a => saveFood(a.food || {}), hide: a => hideFood(String(a.id)), alt: a => alt(a.q),
-  water: a => { const s = S(), k = key(+a.t || Date.now()); s.water ||= {}; s.water[k] = clamp((s.water[k] || 0) + (+a.d > 0 ? 1 : -1), 0, 40); C().save(); return { n: s.water[k] }; },
+  water: a => { const s = S(), k = key(+a.t || Date.now()); s.water ||= {}; if (+a.d > 0 && k === key(Date.now())) (s.fuel ||= {}).w = Date.now(); s.water[k] = clamp((s.water[k] || 0) + (+a.d > 0 ? 1 : -1), 0, 40); C().save(); return { n: s.water[k] }; },
+  fuel: a => fuel(a), fuelact: a => fuelAct(a), fuelset: a => setFuel(a), fuelpro: a => { fuelOn = !!a.on; try { localStorage.setItem('carnet-fuel', fuelOn ? '1' : '0'); } catch (_) {} return { ok: true }; },
   savemeal: a => { const s = S(), n = String(a.n || '').trim().slice(0, 40), it = (a.items || []).filter(x => find(String(x.id))).map(x => [String(x.id), r0(nb(x.g, 5000))]); if (!n || !it.length) return { ok: false }; (s.nmeals ||= []).unshift({ id: 'm' + Date.now().toString(36), n, it }); C().save(); return { ok: true }; },
   delmeal: a => { const s = S(); s.nmeals = (s.nmeals || []).filter(m => m.id !== a.id); C().save(); return { ok: true }; },
   goal: () => goalView(), setgoal: a => setGoal(a), review: () => review(), apply: a => applyReview(!!a.keep), around: () => around(), recipes: a => recipes(a), prefs: () => prefsView(), setprefs: a => setPrefs(a), stats: a => stats(a.n), foryou: () => forYou(), courses: () => courses(), coursesadd: a => coursesAdd(a.items),
   coursesok: a => { const x = (S().courses || [])[+a.i]; if (x) { x.ok = !x.ok; C().save(); } return courses(); }, coursesclear: a => { const s = S(); s.courses = a.all ? [] : (s.courses || []).filter(x => !x.ok); C().save(); return courses(); }
 };
-const WRITES = new Set(['platsave', 'platdel', 'plateat', 'add', 'edit', 'del', 'save', 'hide', 'water', 'savemeal', 'delmeal', 'setgoal', 'setprefs', 'apply', 'coursesadd', 'coursesok', 'coursesclear']);
-Object.assign(N, { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => WRITES.has(fn), find, day: dayView,
+const WRITES = new Set(['platsave', 'platdel', 'plateat', 'add', 'edit', 'del', 'save', 'hide', 'water', 'savemeal', 'delmeal', 'setgoal', 'setprefs', 'apply', 'coursesadd', 'coursesok', 'coursesclear', 'fuelact', 'fuelset', 'fuelpro']);
+Object.assign(N, { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => WRITES.has(fn), fuelReminders, fuelSig: () => JSON.stringify([fuelOn, S().fuel || 0, (S().water || {})[key(Date.now())] || 0, S().nprefs || 0]), find, day: dayView,
   // l'accueil et la recherche rapide lisent les mêmes chiffres
   full() { const d = dayView(Date.now()); return { kcal: d.kcal, p: d.p, g: d.g, l: d.l, tk: d.tk, tp: d.tp, tg: d.tg, tl: d.tl, water: d.water, rows: d.meals.flatMap(m => m.rows.map(r => ({ n: r.n, e: r.e, g: r.w, kcal: r.kcal, m: m.k }))) }; },
   today() { const d = dayView(Date.now()); return { kcal: d.kcal, p: d.p, tk: d.tk, tp: d.tp }; } });

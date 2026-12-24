@@ -61,6 +61,8 @@ function reminders() {
     if (idle.getTime() > Date.now() && !out.some(o => o.id.startsWith('plan-') && o.at < idle.getTime())) out.push({ id: 'idle', at: idle.getTime(), title: '👋 Ça fait 4 jours', body: 'Une petite séance, même courte ? Ton corps te dira merci.' }); }
   // pesée le lundi à 8 h
   if (R.weigh) { const mon = new Date(y, m, d + ((8 - now.getDay()) % 7 || 7), 8, 0); out.push({ id: 'weigh', at: mon.getTime(), title: '⚖️ Pesée de la semaine', body: 'Au réveil, avant le petit-déjeuner : c\'est le plus fiable.' }); }
+  // collations, protéines et eau (Premium)
+  try { out.push(...(window.NUTRI?.fuelReminders?.() || [])); } catch (_) { }
   return out;
 }
 
@@ -983,7 +985,7 @@ function sync() {
   refreshScreen();
   const s = JSON.stringify(wristState());
   if (s !== lastState) { lastState = s; transmit(JSON.parse(s)); }
-  const S = C().S(), sig = JSON.stringify([S.plans, S.program.map(p => p.id + p.name), S.log.length, !!S.draft, S.set.goal, new Date().toDateString()]);
+  const S = C().S(), sig = JSON.stringify([S.plans, S.program.map(p => p.id + p.name), S.log.length, !!S.draft, S.set.goal, new Date().toDateString(), window.NUTRI?.fuelSig?.() || '']);
   if (sig !== lastRem || Date.now() - remAt > 6 * 36e5) { lastRem = sig; remAt = Date.now(); post('reminders', { items: reminders() }); }
 }
 
@@ -1003,6 +1005,16 @@ function action(id, a) {
   }
   post('ack', { id });
   sync();
+}
+
+/* Bouton d'une notification (collation, eau) : l'iPhone garde l'action jusqu'à cet accusé de réception. */
+function fuel(m) {
+  const id = String(m?.id || ''); if (!id) return;
+  if (seen.includes(id)) { post('ack', { id }); return; }
+  if (!C() || document.body?.dataset?.view === 'auth') return;   // pas encore connecté : l'iPhone réessaiera
+  try { window.NUTRI.call('fuelact', m); } catch (_) { return; }
+  seen.push(id); seen.splice(0, Math.max(0, seen.length - 60)); try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch (_) { }
+  post('ack', { id }); C().render(); sync();
 }
 
 function html() {
@@ -1093,7 +1105,7 @@ async function watchImage(id, color) {
   const d = await draw('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), BUST[m] ? 129 : 192, 200, false);
   return d ? { d, photo: false } : null;
 }
-window.CARNET_NATIVE = { thumbnail, watchImage, templateEditor, action, receive, command, health };
+window.CARNET_NATIVE = { thumbnail, watchImage, templateEditor, action, fuel, receive, command, health };
 if (on) {
   document.documentElement.classList.add('native');
   const sheet = document.getElementById('sheet');

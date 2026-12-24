@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        Notifier.registerActions()
         Notifier.requestPermission()
         PhoneWatchLink.shared.activate()
         _ = NativeBridge.shared   // crée la vue web tout de suite (utile si la montre réveille l'app)
@@ -44,6 +45,23 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         notification.request.identifier == Notifier.restId ? [] : [.banner, .sound]
+    }
+
+    // Un bouton de notification, ou la notification elle-même. iOS peut lancer l'app en arrière-plan pour ça : l'action est gardée jusqu'à ce que le moteur l'ait appliquée.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let content = response.notification.request.content, k = content.userInfo["k"] as? String ?? "", day = content.userInfo["day"] as? String ?? ""
+        if ["FUEL", "EAU"].contains(content.categoryIdentifier) {
+            switch response.actionIdentifier {
+            case "take", "skip": NativeBridge.shared.fuel(["a": response.actionIdentifier, "k": k, "day": day])
+            case "later": Notifier.snooze(content); NativeBridge.shared.fuel(["a": "later", "k": k, "day": day])
+            case "sip1": NativeBridge.shared.fuel(["a": "drink", "n": 1])
+            case "sip2": NativeBridge.shared.fuel(["a": "drink", "n": 2])
+            case UNNotificationDefaultActionIdentifier: Fuel.shared.open(k)
+            default: break
+            }
+        }
+        completionHandler()
     }
 }
 

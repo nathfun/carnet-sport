@@ -53,6 +53,14 @@ struct V3Layer: View {
             }
         }
     }
+    /// L'écran est libre pour la fenêtre des collations et de l'eau : sur l'accueil, ou partout si la personne vient de toucher la notification.
+    func fuelFree(_ asked: Bool) -> Bool {
+        guard let d = store.data, !showWorkout, !webOnly, tour.index == nil, launch == 0, coachUI.ended == nil, !coachUI.intro else { return false }
+        if asked { return true }
+        // La présentation de Premium passe d'abord.
+        if !d.user.handle.isEmpty, !V3Hints.shared.seen("premium") { return false }
+        return tab == "home" && (paths["home"] ?? []).isEmpty && !ui.session.active && Date().timeIntervalSince(shownAt) > 1
+    }
     func goCal() { programSeg = 1; paths["program"] = []; tab = "program"; ui.command("view", "program") }
     func goPerf(_ c: Int) { perfCat = c; progressSeg = 1; tab = "progress"; ui.command("view", "progress") }
     func path(_ t: String) -> Binding<[V3Route]> { Binding(get: { paths[t] ?? [] }, set: { paths[t] = $0 }) }
@@ -112,6 +120,7 @@ struct V3Layer: View {
         }
         .overlay { if tour.index != nil && !showWorkout { V3TourOverlay() } }
         .modifier(CoachHost(workout: showWorkout, offer: { offerIntro($0) }))
+        .modifier(FuelHost(free: { fuelFree($0) }))
         .onChange(of: tour.index) { _, i in
             guard let i else { return }
             let t = V3Tour.steps[i].tab

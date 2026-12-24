@@ -143,7 +143,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             let items = (body["items"] as? [[String: Any]]) ?? []
             Notifier.setReminders(items)
         case "ack":
-            if let id = body["id"] as? String { pending.removeAll { $0.id == id } }
+            if let id = body["id"] as? String { pending.removeAll { $0.id == id }; fuelDone(id) }
         case "test":
             Notifier.test()
         default: break
@@ -190,6 +190,39 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     func flush() {
         guard pageReady else { return }
         for p in pending { run(id: p.id, action: p.action) }
+        for a in fuelQueue { invoke("fuel", a) }
+    }
+
+    // MARK: réponses aux notifications (collation, eau)
+
+    /// Gardées sur l'iPhone jusqu'à l'accusé de réception : une app fermée ou sans réseau ne perd rien.
+    private var fuelQueue: [[String: Any]] {
+        get { UserDefaults.standard.array(forKey: "fuelQueue") as? [[String: Any]] ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "fuelQueue") }
+    }
+    private var fuelTasks: [String: UIBackgroundTaskIdentifier] = [:]
+
+    func fuel(_ action: [String: Any]) {
+        let id = UUID().uuidString
+        var a = action
+        a["id"] = id
+        a["at"] = Date().timeIntervalSince1970 * 1000
+        fuelQueue = Array((fuelQueue + [a]).suffix(30))
+        // Du temps en arrière-plan : si iOS vient de lancer l'app, la page doit d'abord se charger.
+        fuelTasks[id] = UIApplication.shared.beginBackgroundTask { [weak self] in self?.fuelEnd(id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.fuelEnd(id) }
+        invoke("fuel", a)
+    }
+    private func fuelDone(_ id: String) {
+        guard fuelQueue.contains(where: { $0["id"] as? String == id }) else { return }
+        fuelQueue.removeAll { $0["id"] as? String == id }
+        Task { @MainActor in Nut.shared.rev += 1; await Fuel.shared.load() }
+        // Une seconde de plus, pour que l'app web finisse d'enregistrer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.fuelEnd(id) }
+    }
+    private func fuelEnd(_ id: String) {
+        guard let t = fuelTasks.removeValue(forKey: id) else { return }
+        UIApplication.shared.endBackgroundTask(t)
     }
 
     private func run(id: String, action: String) {

@@ -287,6 +287,7 @@ struct V3Home: View {
         if pro.unlocked, let c = coach {
             CoachDayCard(c: c, brief: ready, why: { brief = ready }, push: push, detail: { detail = IDBox(id: $0) }).v3Arrive()
         }
+        V3FuelSection(stamp: stamp, push: push)
         if waiting != nil {
             V3Hint(key: "barre", title: "Ta séance, c'est cette barre", text: "Une plaque de chaque côté pour chaque exercice. Elles sont vides au départ et se remplissent à chaque série validée.")
         }

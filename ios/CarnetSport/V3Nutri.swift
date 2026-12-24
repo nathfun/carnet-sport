@@ -140,6 +140,7 @@ struct V3NutritionPage: View {
             if let d {
                 if !d.set { start }
                 if let tr = d.train { training(tr, d.more) }
+                V3FuelLink().v3Card(22)
                 meals(d)
                 water(d)
                 more
