@@ -9,10 +9,12 @@ directory = "public"
 binding = "ASSETS"
 not_found_handling = "none"
 
-# Serveur de TEST. Passer aux vrais comptes = changer ces deux lignes, avec l'accord de Nathan.
+# Serveur PROCHES : les vrais comptes de l'app (accord de Nathan, 25/12/2026). Retour au serveur de test : -proches devient -dev, deux fois.
 [[services]]
 binding = "API"
-service = "carnet-sport-sync-dev"
+service = "carnet-sport-sync-proches"
 
 [vars]
-API_URL = "https://carnet-sport-sync-dev.__SUB__.workers.dev"
+# Connexion Google : "1" une fois le serveur mis à jour (route /auth/web et SITE), avec DATA_GOOGLE dans source/build.py.
+GOOGLE = "0"
+API_URL = "https://carnet-sport-sync-proches.__SUB__.workers.dev"

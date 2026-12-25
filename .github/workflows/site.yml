@@ -1,6 +1,6 @@
 name: Mettre le site en ligne (adresse provisoire)
-# Site de Braize sur Cloudflare, caché des moteurs de recherche, relié au serveur de TEST.
-# Ne touche ni à GitHub Pages, ni au serveur Proches.
+# Site de Braize sur Cloudflare, caché des moteurs de recherche, relié aux vrais comptes (serveur Proches).
+# Ne touche ni à GitHub Pages, ni au code ou aux réglages du serveur Proches.
 on:
   workflow_dispatch:
   push:
@@ -20,6 +20,12 @@ jobs:
         with: { node-version: 22 }
       - name: Tests
         run: node ../tests/site.mjs
+      # Le nom de l'éditeur vient des textes légaux de l'app : une seule source, rien d'écrit en double dans le dépôt.
+      - name: Nom de l'éditeur
+        run: |
+          N=$(grep -oP 'éditée par \K[^,<]+(?=, à titre personnel)' ../worker/legal.js | head -1); [ -n "$N" ] || { echo "::error::Nom de l'éditeur introuvable"; exit 1; }
+          N="$N" perl -pi -e 's{<span data-editeur>[^<]*</span>}{$ENV{N}, à titre personnel}g' public/index.html
+          if grep -q 'data-editeur' public/index.html; then echo "::error::Nom non posé"; exit 1; fi
       - name: Installer wrangler
         run: npm i -g wrangler@4
       - name: Déployer
@@ -43,7 +49,7 @@ jobs:
           voir "compte sans connexion" 401 "$SITE/api/me"
           voir "route d'administration fermée" 404 "$SITE/api/admin/accounts"
           voir "demande venue d'un autre site" 403 -X POST -H 'Origin: https://exemple.com' -d '{}' "$SITE/api/auth/login"
-          voir "mauvais mot de passe, lu par le serveur de test" 401 -X POST -H "Origin: $SITE" -H 'Content-Type: application/json' -d '{"u":"personne-ici","pass":"mauvais-essai"}' "$SITE/api/auth/login"
-          voir "départ vers Google" 302 "$SITE/api/google"
-          grep -qi '^location: https://accounts.google.com/' /tmp/h && echo "SITE ok   Google branché" || echo "SITE NON  Google : pas de départ"
+          voir "mauvais mot de passe, lu par le serveur des comptes" 401 -X POST -H "Origin: $SITE" -H 'Content-Type: application/json' -d '{"u":"personne-ici","pass":"mauvais-essai"}' "$SITE/api/auth/login"
+          voir "pages légales" 200 "$SITE/"
+          grep -q 'data-editeur' /tmp/r && { echo "SITE NON  nom de l'éditeur absent"; R=1; } || echo "SITE ok   nom de l'éditeur affiché"
           exit $R

@@ -20,6 +20,7 @@ export default {
 
     // ---- Google : le retour ne vaut que dans le navigateur qui a commencé ----
     if (p === '/google' && req.method === 'GET') {
+      if (env.GOOGLE !== '1') return aller('/?e=google#connexion');
       const n = hex(crypto.getRandomValues(new Uint8Array(32))), h = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(n)));
       const r = await appel('/auth/google/start?web=' + h), l = r.headers.get('Location') || '';
       return l.startsWith('https://accounts.google.com/') ? aller(l, [poser(NON, n, 600, 'Lax')]) : aller('/?e=google#connexion');

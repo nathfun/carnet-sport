@@ -1,7 +1,7 @@
 // Le vrai compte, seulement sur le site en ligne (data-site="1"). Dans la maquette, ce fichier ne fait rien.
 // Le serveur garde les données de l'app telles quelles. Ici on en montre une partie, et on ne renvoie que ce qui a changé :
 // séances (program), semaine (plans) et réglages (set). Tout le reste repart sans être touché.
-B.ligne=document.documentElement.dataset.site=='1';
+B.ligne=document.documentElement.dataset.site=='1';B.google=document.documentElement.dataset.google=='1';
 if(B.ligne){
 const {$,parId,S,dis}=B,exemple=B.garde,DRAP='braize-co',copie=x=>JSON.parse(JSON.stringify(x)),pareil=(a,b)=>JSON.stringify(a)==JSON.stringify(b),num=v=>parseFloat(String(v??'').replace(',','.'))||0;
 let R=null,rev=0,dep={},sale=new Set,t=0,envoi=null,priv=null;
@@ -62,6 +62,7 @@ B.compte={api,post,ouvre,envoyer,
  records:()=>{const m=new Map;for(const l of B.compte.log())for(const e of liste(l.ex))for(const x of liste(e.sets)){const kg=num(x.kg),r=parseInt(x.r)||0;if(x.t=='e'||kg<=0)continue;let q=m.get(e.id);if(!q)m.set(e.id,q={id:e.id,n:e.n,kg:0,r:0,e1:0,t:0,sem:new Map});q.e1=Math.max(q.e1,r<=1?kg:kg*(1+Math.min(r,12)/30));if(kg>q.kg||kg==q.kg&&r>q.r){q.kg=kg;q.r=r;q.t=l.start}const w=lundi(l.start),p=q.sem.get(w);if(!p||kg>p[0]||kg==p[0]&&r>p[1])q.sem.set(w,[kg,r])}return[...m.values()]}};
 const confirme=()=>{const a=confirme.vu;confirme.vu=1;if(!a)dis('Un changement n’est pas encore enregistré. Touche encore pour quitter quand même.');return a};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(sale.size)envoyer()}else B.compte.frais()});
+setInterval(()=>{if(!document.hidden&&document.body.dataset.p=='espace')B.compte.frais()},60000);
 addEventListener('beforeunload',e=>{if(sale.size||envoi)e.preventDefault()});
 // ---- au chargement ----
 const u=new URLSearchParams(location.search);B.souci={google:'Google n’a pas abouti. Réessaie.',pass:'Cette adresse Google a déjà un compte Braize avec un mot de passe. Connecte-toi avec lui.',pseudo:'Aucun compte Braize ne correspond à cette adresse Google. Crée-le d’abord dans l’app.'}[u.get('e')]||'';

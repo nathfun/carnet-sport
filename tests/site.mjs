@@ -9,7 +9,7 @@ const b64 = x => Buffer.from(x).toString('base64url'), PORT = +process.env.PORT 
 let google = {}; const vrai = globalThis.fetch;
 globalThis.fetch = async (u, o) => String(u).includes('oauth2.googleapis.com') ? Response.json({ id_token: 'x.' + b64(JSON.stringify(google)) + '.x' }) : PORT ? new Response('{}') : vrai(u, o);
 const env = { KV, DEV: '1', SYNC_KEY: 'k'.repeat(24), GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'y', SITE: O }, ctx = { waitUntil() { } };
-const senv = { API_URL: 'https://api.dev', API: { fetch: r => SERVEUR.fetch(r, env, ctx) } };
+const senv = { API_URL: 'https://api.dev', GOOGLE: '1', API: { fetch: r => SERVEUR.fetch(r, env, ctx) } };
 const site = (p, { m = 'GET', b, co = '', origine = O } = {}) => SITE.fetch(new Request(O + p, { method: m, redirect: 'manual', headers: { Origin: origine, Cookie: co, 'CF-Connecting-IP': '3.3.3.3' }, body: b ? JSON.stringify(b) : undefined }), senv);
 const cookie = r => r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
 const direct = (p, m, b, t) => SERVEUR.fetch(new Request('https://api.dev' + p, { method: m, headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '4.4.4.4', ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: b ? JSON.stringify(b) : undefined, redirect: 'manual' }), env, ctx);
@@ -49,6 +49,10 @@ const TY = { html: 'text/html; charset=utf-8', js: 'text/javascript', jpg: 'imag
 http.createServer(async (q, s) => {
   const p = q.url.split('?')[0];
   if (p === '/_etat') { if (q.method === 'POST') { const c = JSON.parse(store.get('st:camille.d')); c.rev++; c.data.log.push({ id: 'iphone', name: 'Depuis l’iPhone', start: now, end: now, ex: [], vol: 0 }); store.set('st:camille.d', JSON.stringify(c)); } return s.end(store.get('st:camille.d') || 'null'); }
+  /* le vrai sync.js de l'app, dans une page, relié au même serveur */
+  if (p === '/_app') { s.writeHead(200, { 'Content-Type': 'text/html' }); return s.end('<meta charset=utf-8><body><script>localStorage.setItem("carnet-sync", localStorage.getItem("carnet-sync") || JSON.stringify({ url: "' + O + '/_srv", token: "' + T + '", user: { u: "camille.d" } })); let S = JSON.parse(localStorage.getItem("app") || \'{"log":[],"set":{},"program":[]}\'); window.CARNET = { S: () => S, save() { SYNC.track(S); localStorage.setItem("app", JSON.stringify(S)); }, render() { }, toast() { }, media: { ready: async () => { }, tx: async f => { const q = { result: [] }; f({ getAll: () => q, raw: {} }, true); setTimeout(() => q.onsuccess && q.onsuccess()); return true; } } };</script><script src="/_sync.js"></script>'); }
+  if (p === '/_sync.js') { s.writeHead(200, { 'Content-Type': 'text/javascript' }); return s.end(readFileSync(new URL('../sync.js', import.meta.url))); }
+  if (p.startsWith('/_srv/')) { const b = []; for await (const c of q) b.push(c); const r = await SERVEUR.fetch(new Request('https://api.dev' + q.url.slice(5), { method: q.method, headers: q.headers, body: b.length ? Buffer.concat(b) : undefined }), env, ctx); s.writeHead(r.status, { 'Content-Type': 'application/json' }); return s.end(Buffer.from(await r.arrayBuffer())); }
   if (p.startsWith('/api/')) { const b = []; for await (const c of q) b.push(c); const r = await SITE.fetch(new Request(O + q.url, { method: q.method, headers: { ...q.headers, 'CF-Connecting-IP': '5.5.5.5' }, body: b.length ? Buffer.concat(b) : undefined }), senv); s.writeHead(r.status, [...r.headers].filter(x => x[0] !== 'set-cookie').flat().concat(r.headers.getSetCookie().flatMap(c => ['Set-Cookie', c]))); return s.end(Buffer.from(await r.arrayBuffer())); }
   const f = D + (p === '/' ? '/index.html' : p); if (!existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { ...H, 'Content-Type': TY[f.split('.').pop()] || 'text/plain' }); s.end(readFileSync(f));
 }).listen(PORT, () => console.log('ouvert sur ' + O));
