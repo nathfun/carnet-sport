@@ -353,7 +353,8 @@ final class V3Store: ObservableObject {
     }
     /// Demande la démonstration d'un exercice (photo, GIF ou vidéo) à la vue web, au plus toutes les 4 s.
     func ask(_ id: String) {
-        guard media[id] == nil, videos[id] == nil, Date().timeIntervalSince(lastAsk[id] ?? .distantPast) > 4 else { return }
+        // Inutile de charger un GIF quand le dessin de l'app le remplace.
+        guard !V3DemoChoice.shared.drawn(id), media[id] == nil, videos[id] == nil, Date().timeIntervalSince(lastAsk[id] ?? .distantPast) > 4 else { return }
         lastAsk[id] = Date()
         PhoneUI.shared.command("media", id)
     }

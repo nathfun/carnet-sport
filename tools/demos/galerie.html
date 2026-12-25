@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Démos d'exercices dessinées</title>
+<meta name="claude:search" content="57 exercices de musculation animés et dessinés par code avec un homme et deux femmes : pecs, épaules, dos, bras, jambes, abdos. Le muscle qui travaille est en rouge.">
+<style>
+:root{--bg:#f7f3ef;--card:#fffaf5;--txt:#241a22;--mut:#75666d;--line:#e7dcd3;--metal:#4a4049;--metal2:#7c707a;--metal3:#332b32;--sol:#e9ddd2;--acc:#c93a12;--pad:#6d616b}
+:root[data-theme=dark]{--bg:#0d0b0d;--card:#1a1618;--txt:#f6eeea;--mut:#a99ba1;--line:#332b30;--metal:#8d828b;--metal2:#b3a8b0;--metal3:#5f555d;--sol:#2b2427;--acc:#ff8a4a;--pad:#b3a8b0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 18px 40px}h1{font-size:26px;line-height:1.15;margin:0 0 6px;text-wrap:balance}p{margin:0;color:var(--mut)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin:22px 0}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}svg{display:block;width:100%}figcaption{padding:12px 18px 16px;border-top:1px solid var(--line)}figcaption b{display:block}figcaption span{color:var(--mut);font-size:15px}
+.c{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;font-weight:600;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:99px;min-height:44px;padding:0 18px;cursor:pointer}button[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.c{margin-top:16px}h2{font-size:21px;margin:34px 0 0;scroll-margin-top:12px}h2 small{color:var(--mut);font-weight:400;font-size:15px}nav a{color:var(--acc);font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 6px}nav a:focus-visible{outline:3px solid var(--acc);border-radius:8px}svg{aspect-ratio:400/375}
+</style></head><body><main>
+<h1>Tes exercices, dessinés par code</h1><p>Les 57 exercices de tes séances toutes prêtes. Le muscle qui travaille est en rouge.</p>
+<div class="c"><button id="play">Pause</button><button id="slow" aria-pressed="false">Ralenti</button><button id="dark" aria-pressed="false">Sombre</button></div>
+<nav class="c" id="n" aria-label="Groupes"></nav><div id="g"></div>
+</main><script src="dessin.js"></script><script src="corps.js"></script><script src="exos1.js"></script><script src="exos2.js"></script><script src="exos3.js"></script><script>
+{
+const $=i=>document.getElementById(i),ids=Object.keys(EX),vus=new Set(ids),root=document.documentElement;
+const svg=(id,k)=>`<svg viewBox="${EX[id].vb||VB}" id="${k==null?id:''}" role="img" aria-label="${EX[id].nom}">${k==null?'':pose(id,k,0,k>.2&&k<.8?1:0)}</svg>`;
+let t=0,last=0,run=!matchMedia('(prefers-reduced-motion: reduce)').matches,sp=1;
+const show=()=>vus.forEach(i=>$(i).innerHTML=drawAt(i,t));
+$('dark').onclick=e=>{const on=root.dataset.theme!='dark';root.dataset.theme=on?'dark':'light';$('dark').setAttribute('aria-pressed',on)};
+if(root.dataset.theme=='dark')$('dark').setAttribute('aria-pressed',true);else if(!root.dataset.theme&&!location.hash.includes('clair')&&matchMedia('(prefers-color-scheme: dark)').matches)$('dark').click();
+const m=location.hash.match(/^#planche-(\w+?)(-clair)?$/);
+if(m){document.querySelector('main').outerHTML='<div style="background:var(--card);display:grid;grid-template-columns:repeat(4,1fr)">'+m[1].split('_').map(id=>[.02,.35,.65,.98].map(k=>svg(id,k)).join('')).join('')+'</div>'}
+else{
+const par=GR.map((g,j)=>[g,j,ids.filter(i=>EX[i].gr==g)]);
+$('n').innerHTML=par.map(([g,j])=>`<a href="#g${j}">${g}</a>`).join('');
+$('g').innerHTML=par.map(([g,j,l])=>`<h2 id="g${j}">${g} <small>${l.length} exercices</small></h2><div class="g">${l.map(i=>`<figure>${svg(i)}<figcaption><b>${EX[i].nom}</b><span>${EX[i].mus}</span></figcaption></figure>`).join('')}</div>`).join('');
+$('play').onclick=()=>{run=!run;$('play').textContent=run?'Pause':'Lecture'};$('play').textContent=run?'Pause':'Lecture';
+$('slow').onclick=()=>{sp=sp==1?.35:1;$('slow').setAttribute('aria-pressed',sp!=1)};
+const tick=n=>{const d=Math.min(.05,(n-last)/1000);last=n;if(run){t+=d*sp;show()}requestAnimationFrame(tick)};show();const io=new IntersectionObserver(l=>l.forEach(e=>e.isIntersecting?vus.add(e.target.id):vus.delete(e.target.id)),{rootMargin:'80px'});ids.forEach(i=>io.observe($(i)));requestAnimationFrame(tick)}
+}
+</script></body></html>

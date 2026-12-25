@@ -43,7 +43,8 @@ private struct ExerciseImage: View {
     @ObservedObject private var store = WatchImages.shared
     var body: some View {
         Group {
-            if let i = store.items[id] {
+            if ExoDemos.shared.has(id) { ExoDemo(id: id, fps: 20) } // le même dessin animé que sur l'iPhone, gardé dans la montre
+            else if let i = store.items[id] {
                 if i.photo {
                     Image(uiImage: i.image).resizable().scaledToFill().frame(width: height * 0.84, height: height * 0.92)
                         .clipShape(RoundedRectangle(cornerRadius: height * 0.2, style: .continuous))
@@ -53,8 +54,8 @@ private struct ExerciseImage: View {
             }
         }
         .frame(height: height).accessibilityHidden(true)
-        .onAppear { store.load(id) }
-        .onChange(of: id) { _, v in store.load(v) }
+        .onAppear { if !ExoDemos.shared.has(id) { store.load(id) } }
+        .onChange(of: id) { _, v in if !ExoDemos.shared.has(v) { store.load(v) } }
     }
 }
 

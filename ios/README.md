@@ -50,4 +50,5 @@ Avec le compte développeur payant (99 €/an), elle tient 1 an.
 - `CarnetWidget/` : l'affichage de la Live Activity (écran verrouillé, Dynamic Island).
 - `CarnetWatch/` : l'app montre (SwiftUI).
 - `Shared/` : l'état de séance échangé entre l'app web, l'iPhone et la montre.
+- `Shared/ExoDemo.swift` et `Shared/Demos/demos.bin` : les démonstrations dessinées des exercices, les mêmes sur l'iPhone et la montre. Les dessins sont dans `tools/demos/` ; après une modification, lance `python3 tools/demos/demos.py`.
 - Côté site, `native.js` envoie l'état de la séance à l'iPhone et reçoit les boutons de la montre. Sur l'ordi ou dans Safari, il ne fait rien.

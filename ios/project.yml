@@ -190,6 +190,9 @@ targets:
       - WidgetShared/Brief.swift
       - path: Shared/WorkoutState.swift
       - path: Shared/Liquid.swift
+      # Démonstrations dessinées des exercices, les mêmes que sur l'iPhone.
+      - path: Shared/ExoDemo.swift
+      - path: Shared/Demos
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.carnetsport.watchkitapp

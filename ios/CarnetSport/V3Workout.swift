@@ -11,6 +11,7 @@ struct V3Workout: View {
     @Binding var pull: CGFloat
     @ObservedObject var ui = PhoneUI.shared
     @ObservedObject var store = V3Store.shared
+    @ObservedObject var choice = V3DemoChoice.shared
     /// Démonstration en grand, ou en vignette à côté du nom (le choix est retenu).
     @AppStorage("demoBig") private var demoBig = false
     @Namespace private var glass
@@ -184,7 +185,8 @@ struct V3Workout: View {
     }
 
     @ViewBuilder private func demo(_ body: CGFloat) -> some View {
-        if let url = store.videos[w.ex.id] { LoopingVideo(url: url) }
+        if choice.drawn(w.ex.id) { ExoDemo(id: w.ex.id, light: V3C.light).padding(body > 100 ? 8 : 2) }
+        else if let url = store.videos[w.ex.id] { LoopingVideo(url: url) }
         else if let img = store.media[w.ex.id] { AnimatedImage(image: img, data: store.animData[w.ex.id]) }
         else { BodyPair(muscles: w.ex.muscles, height: body) }
     }

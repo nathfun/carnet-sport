@@ -2,21 +2,35 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
-/// Démonstration d'un exercice : vidéo, GIF ou photo s'il y en a une, sinon le mannequin.
+/// Quelle démonstration montrer : le dessin de l'app, sauf si la personne a choisi son propre GIF (ou sa photo) pour cet exercice.
+final class V3DemoChoice: ObservableObject {
+    static let shared = V3DemoChoice()
+    @Published private(set) var mine = Set(UserDefaults.standard.stringArray(forKey: "demoMine") ?? [])
+    func drawn(_ id: String) -> Bool { ExoDemos.shared.has(id) && !mine.contains(id) }
+    func use(mine on: Bool, _ id: String) {
+        if on { mine.insert(id) } else { mine.remove(id) }
+        UserDefaults.standard.set(Array(mine), forKey: "demoMine")
+    }
+}
+
+/// Démonstration d'un exercice : le dessin de l'app, sinon la vidéo, le GIF ou la photo ajoutés, sinon le mannequin.
 struct V3ExMedia: View {
     let id: String
     let muscle: String
     var bodyHeight: CGFloat = 110
     @ObservedObject var store = V3Store.shared
+    @ObservedObject var choice = V3DemoChoice.shared
     var body: some View {
         ZStack {
             LinearGradient(colors: V3C.mediaBG, startPoint: .top, endPoint: .bottom)
-            if let url = store.videos[id] { LoopingVideo(url: url) }
+            if choice.drawn(id) { ExoDemo(id: id, light: V3C.light).padding(bodyHeight > 150 ? 12 : 4) }
+            else if let url = store.videos[id] { LoopingVideo(url: url) }
             else if let img = store.media[id] { AnimatedImage(image: img, data: store.animData[id]) }
             else { BodyPair(muscles: muscle.isEmpty ? [] : [muscle], height: bodyHeight) }
         }
-        .onAppear { if store.mediaIDs.contains(id) { store.ask(id) } }
-        .onChange(of: store.mediaIDs) { _, ids in if ids.contains(id) { store.ask(id) } }
+        .onAppear { if store.mediaIDs.contains(id), !choice.drawn(id) { store.ask(id) } }
+        .onChange(of: store.mediaIDs) { _, ids in if ids.contains(id), !choice.drawn(id) { store.ask(id) } }
+        .onChange(of: choice.mine) { if !choice.drawn(id) { store.ask(id) } }
     }
 }
 
@@ -24,7 +38,8 @@ struct V3ExMedia: View {
 struct V3ExCard: View {
     let e: V3.LibEx
     @ObservedObject var store = V3Store.shared
-    var hasDemo: Bool { store.media[e.id] != nil || store.videos[e.id] != nil }
+    @ObservedObject var choice = V3DemoChoice.shared
+    var hasDemo: Bool { choice.drawn(e.id) || store.media[e.id] != nil || store.videos[e.id] != nil }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             V3ExMedia(id: e.id, muscle: e.zone, bodyHeight: 92)
@@ -49,6 +64,7 @@ struct V3ExerciseSheet: View {
     let e: V3.LibEx
     @ObservedObject var store = V3Store.shared
     @ObservedObject var ui = PhoneUI.shared
+    @ObservedObject var choice = V3DemoChoice.shared
     @State private var item: PhotosPickerItem?
     @State private var note = ""
     @State private var noteLoaded = false
@@ -58,7 +74,8 @@ struct V3ExerciseSheet: View {
     @FocusState private var noteFocus: Bool
     @Environment(\.dismiss) private var dismiss
     var info: V3.ExInfo? { store.exinfo[e.id] }
-    var hasDemo: Bool { store.media[e.id] != nil || store.videos[e.id] != nil }
+    /// Un GIF, une photo ou une vidéo ajoutés par la personne.
+    var hasDemo: Bool { store.media[e.id] != nil || store.videos[e.id] != nil || store.mediaIDs.contains(e.id) }
 
     var body: some View {
         NavigationStack {
@@ -108,7 +125,7 @@ struct V3ExerciseSheet: View {
             }
         }
         .preferredColorScheme(V3C.scheme)
-        .onAppear { if let g = info?.guide { note = g; noteLoaded = true }; ui.command("exinfo", e.id); store.ask(e.id) }
+        .onAppear { if let g = info?.guide { note = g; noteLoaded = true }; ui.command("exinfo", e.id); ui.command("medialist"); store.ask(e.id) }
         .onChange(of: info?.guide) { _, g in if !noteLoaded, let g { note = g; noteLoaded = true } }
         .onChange(of: item) { _, it in if let it { load(it) } }
         .onDisappear { saveNote() }
@@ -125,7 +142,12 @@ struct V3ExerciseSheet: View {
             PhotosPicker(selection: $item, matching: .any(of: [.images, .videos])) {
                 Label(hasDemo ? "Remplacer le GIF ou la photo" : "Ajouter un GIF, une photo ou une vidéo", systemImage: "photo.badge.plus")
             }
-            if hasDemo { Button(role: .destructive) { ui.command("delmedia", e.id) } label: { Label("Retirer la démo", systemImage: "trash") } }
+            if hasDemo, ExoDemos.shared.has(e.id) {
+                Button { Haptic.select(); choice.use(mine: choice.drawn(e.id), e.id) } label: {
+                    Label(choice.drawn(e.id) ? "Afficher mon GIF ou ma photo" : "Afficher le dessin de l'app", systemImage: choice.drawn(e.id) ? "photo" : "figure.strengthtraining.traditional")
+                }
+            }
+            if hasDemo { Button(role: .destructive) { choice.use(mine: false, e.id); ui.command("delmedia", e.id) } label: { Label("Retirer mon GIF ou ma photo", systemImage: "trash") } }
         } label: {
             Image(systemName: hasDemo ? "ellipsis" : "photo.badge.plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 42, height: 42).v3Glass(Circle(), interactive: true)
@@ -195,6 +217,7 @@ struct V3ExerciseSheet: View {
             let url = "data:\(mime);base64," + data.base64EncodedString()
             await MainActor.run {
                 store.media[e.id] = nil; store.videos[e.id] = nil
+                choice.use(mine: true, e.id)
                 ui.command("addmedia", e.id, extra: ["data": url, "type": mime])
                 Haptic.note(.success)
             }
