@@ -93,7 +93,10 @@ struct V3AccountPage: View {
         }
         .alert("Invitation impossible", isPresented: Binding(get: { !inviteError.isEmpty }, set: { if !$0 { inviteError = "" } })) { Button("OK") {} } message: { Text(inviteError) }
         .confirmationDialog("Te déconnecter de cet appareil ?", isPresented: $confirmLogout, titleVisibility: .visible) {
-            Button("Me déconnecter", role: .destructive) { ui.command("acctdo", "logout") }
+            Button("Me déconnecter", role: .destructive) {
+                UserDefaults.standard.set(false, forKey: "introSeen")   // la personne suivante voit la première ouverture
+                ui.command("acctdo", "logout")
+            }
         } message: { Text("Tes données sont retirées de cet iPhone. Elles restent sur ton compte.") }
         .confirmationDialog("Déconnecter Strava ?", isPresented: $confirmStrava, titleVisibility: .visible) {
             Button("Déconnecter", role: .destructive) { busy = "strava"; ui.command("acctdo", "sunlink") }

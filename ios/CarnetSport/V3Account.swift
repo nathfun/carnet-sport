@@ -123,7 +123,7 @@ struct V3DataSection: View {
             do {
                 _ = try await Social.shared.call("/me/delete", "POST", ["confirm": "SUPPRIMER"])
                 ProfilePhoto.shared.remove(); AccountSwitch.erase()
-                for k in ["socGymAsked", "tourDone", "welcomePending", "avatarSent", "signupYear", "signupSex"] { UserDefaults.standard.removeObject(forKey: k) }
+                for k in ["socGymAsked", "tourDone", "welcomePending", "avatarSent", "signupYear", "signupSex", "introSeen"] { UserDefaults.standard.removeObject(forKey: k) }
                 Social.shared.reset()
                 PhoneUI.shared.command("wipeall")
                 Haptic.note(.success)
