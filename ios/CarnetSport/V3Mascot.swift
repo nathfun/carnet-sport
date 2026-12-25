@@ -20,7 +20,11 @@ enum V3Mood {
     case attentive
     /// Jour de repos ou aucune semaine en cours.
     case repos
+    /// On vient de la toucher : elle rit une seconde.
+    case rit
 
+    /// Ce que devient l'expression quand on la touche. Elle ne rit ni d'une douleur, ni en pleine réflexion, ni dans son sommeil.
+    fileprivate var touched: V3Mood { self == .present || self == .salut || self == .parle ? .rit : self }
     fileprivate var pose: MascotPose {
         var p = MascotPose()
         switch self {
@@ -34,6 +38,7 @@ enum V3Mood {
             p[.lid] = 0; p[.lidCurve] = -6; p[.browY] = -4; p[.mouthW] = 11; p[.mouthOpen] = 14
             p[.bar] = 1; p[.barY] = -26; p[.handL] = 1; p[.handLX] = -47; p[.handLY] = -26; p[.handR] = 1; p[.handRX] = 47; p[.handRY] = -26
         case .attentive: p[.browY] = -1; p[.browTilt] = -14; p[.mouthW] = 5; p[.mouthCurve] = 1.5; p[.mouthOpen] = 1; p[.pupilX] = 0; p[.pupilY] = 2
+        case .rit: p[.lid] = 0; p[.lidCurve] = -6; p[.browY] = -3; p[.mouthW] = 10; p[.mouthOpen] = 11
         case .repos: p[.lid] = 0; p[.lidCurve] = 4; p[.browY] = 3; p[.mouthW] = 4; p[.mouthCurve] = 3; p[.mouthOpen] = 1; p[.squash] = 0.94
         }
         return p
@@ -70,6 +75,9 @@ private final class MascotRig {
     private var pose: MascotPose, speed = MascotPose.still
     private var mood: V3Mood, hop = 0.0, hopSpeed = 0.0
     private var last: Double?
+    /// Un toucher attend la prochaine image, puis la flamme frétille à partir de `shaken`.
+    private var poked = false, shaken = -10.0
+    func poke() { poked = true }
     private let phase = Double.random(in: 0...6)
     init(_ m: V3Mood) { mood = m; pose = m.pose }
 
@@ -120,20 +128,23 @@ private final class MascotRig {
     /// `scene` a déjà son origine au centre de la flamme et la bonne échelle. `t` vaut nil quand rien ne doit bouger.
     func draw(_ scene: GraphicsContext, t: Double?, mood next: V3Mood, look: MascotLook, plates: Int, rod: Color) {
         advance(t ?? 0, next, still: t == nil)
+        if poked, let t { poked = false; shaken = t; hopSpeed = mood.calm ? 1.5 : 3 }
         let p = pose, move = t == nil ? 0.0 : 1.0, now = t ?? 0, slow = mood == .repos
         let u = now * (slow ? 0.45 : 1) + phase
         let breath: Double = move * sin(u * 2.1) * 0.014, flat: Double = p[.squash]
         let sy: Double = flat * (1 + breath + hop * 0.16)
         let sx: Double = (1 + (1 - flat) * 0.6) * (1 - breath - hop * 0.12)
         let float: Double = move * (2.5 - 2.5 * cos(u * 2.1)), up: Double = max(0, hop) * 8
+        // Un balancement rapide autour de la base, qui s'éteint en une seconde.
+        let since = now - shaken, wiggle: Double = move > 0 && since < 1.4 ? sin(since * 30) * exp(-since * 4) : 0
         var all = scene
         all.translateBy(x: 0, y: -float - up)
 
         if p[.bar] > 0.01 { bar(all, p, plates, rod) }
 
         var b = all
-        b.translateBy(x: 0, y: 58); b.rotate(by: .degrees(p[.lean])); b.scaleBy(x: sx, y: sy); b.translateBy(x: 0, y: -58)
-        b.fill(Self.body(u, move: move, amp: slow ? 16 : 30), with: .linearGradient(Gradient(colors: [look.top, look.middle, look.bottom]), startPoint: CGPoint(x: -23, y: -57), endPoint: CGPoint(x: 23, y: 57)))
+        b.translateBy(x: 0, y: 58); b.rotate(by: .degrees(p[.lean] + wiggle * 10)); b.scaleBy(x: sx, y: sy); b.translateBy(x: 0, y: -58)
+        b.fill(Self.body(u, move: move, amp: (slow ? 16 : 30) + abs(wiggle) * 50), with: .linearGradient(Gradient(colors: [look.top, look.middle, look.bottom]), startPoint: CGPoint(x: -23, y: -57), endPoint: CGPoint(x: 23, y: 57)))
         b.stroke(Self.shine, with: .color(.white.opacity(0.5)), style: Self.round(4))
         face(b, p, now, move)
 
@@ -206,6 +217,8 @@ struct V3Mascot: View {
     var frozen = false
     @State private var rig: MascotRig
     @State private var seen = true
+    @State private var touched = false
+    @State private var calmer: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     init(mood: V3Mood = .present, height: CGFloat = 96, look: MascotLook = .feu, arms: Bool = false, plates: Int = 2, frozen: Bool = false) {
@@ -214,7 +227,7 @@ struct V3Mascot: View {
     }
     var body: some View {
         // 122 unités de haut à l'écran ; la toile déborde un peu pour les rebonds et la pointe.
-        let k = height / 122, still = frozen || reduce
+        let k = height / 122, still = reduce || (frozen && !touched)
         Color.clear.frame(width: (arms ? 252 : 86) * k, height: height)
             .overlay {
                 Group {
@@ -222,11 +235,23 @@ struct V3Mascot: View {
                     else { TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !seen)) { c in canvas(c.date.timeIntervalSinceReferenceDate, k) } }
                 }.frame(width: (arms ? 252 : 104) * k, height: 164 * k)
             }
-            .modifier(MascotSeen(seen: $seen, on: !still))
-            .allowsHitTesting(false).accessibilityHidden(true)
+            .modifier(MascotSeen(seen: $seen, on: !frozen && !reduce))
+            .overlay {
+                Color.clear.frame(width: max(44, 86 * k), height: max(44, height)).contentShape(Rectangle()).onTapGesture { tickle() }
+            }
+            .accessibilityHidden(true)
+    }
+    /// Elle frétille sous le doigt. Avec « Réduire les animations », seule son expression change.
+    private func tickle() {
+        Haptic.hit(.soft); rig.poke(); touched = true
+        calmer?.cancel()
+        calmer = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_300_000_000)
+            if !Task.isCancelled { touched = false }
+        }
     }
     private func canvas(_ t: Double?, _ k: CGFloat) -> some View {
-        let rig = self.rig, mood = self.mood, look = self.look, plates = self.plates, rod = V3C.ink.opacity(0.85)
+        let rig = self.rig, mood = touched ? self.mood.touched : self.mood, look = self.look, plates = self.plates, rod = V3C.ink.opacity(0.85)
         return Canvas { ctx, size in
             var c = ctx
             c.translateBy(x: size.width / 2, y: size.height / 2); c.scaleBy(x: k, y: k)

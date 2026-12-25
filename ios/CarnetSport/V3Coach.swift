@@ -142,8 +142,8 @@ struct CoachDayCard: View {
     var body: some View {
         VStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
-                Button { Haptic.select(); push(.flame) } label: { V3FlameLine(home: home, rest: rest) }.buttonStyle(V3PressStyle())
-                    .accessibilityHint("Ouvre le calendrier de ta flamme").tourAnchor("flame").id("flame")
+                V3FlameLine(home: home, rest: rest) { push(.flame) }
+                    .tourAnchor("flame").id("flame")
                 V3Divider(inset: 18)
                 Button { Haptic.select(); push(.coach) } label: { head }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre le suivi du coach")
                 if let b = brief {

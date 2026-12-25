@@ -273,6 +273,8 @@ struct V3Flame: View {
     var base: CGFloat = 50
     var mood: V3Mood = .present
     private var size: CGFloat { weeks >= 6 ? base * 1.25 : weeks >= 3 ? base : base * 0.66 }
+    /// Le côté du carré qu'elle occupe.
+    var side: CGFloat { size * 1.3 }
     var body: some View {
         V3Mascot(mood: weeks > 0 ? mood : .repos, height: size * 1.3, look: .weeks(weeks))
             .background {
@@ -281,7 +283,7 @@ struct V3Flame: View {
                         .frame(width: size * 1.5, height: size * 1.5)
                 }
             }
-            .frame(width: size * 1.3, height: size * 1.3)
+            .frame(width: side, height: side)
             .accessibilityElement().accessibilityLabel(weeks > 1 ? "\(weeks) semaines de suite" : weeks == 1 ? "1 semaine de suite" : "Flamme éteinte")
     }
 }

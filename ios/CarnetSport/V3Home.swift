@@ -341,8 +341,8 @@ struct V3Home: View {
         week.tourAnchor("week").id("week").v3Arrive()
         // Avec le coach, la flamme est déjà en tête de sa carte : une seule par écran.
         if !(pro.unlocked && coach != nil) {
-            Button { Haptic.select(); push(.flame) } label: { V3FlameCard(home: d.home, rest: resting) }.buttonStyle(V3PressStyle())
-                .accessibilityHint("Ouvre le calendrier de ta flamme").tourAnchor("flame").id("flame").v3Arrive()
+            V3FlameCard(home: d.home, rest: resting) { push(.flame) }
+                .tourAnchor("flame").id("flame").v3Arrive()
         }
         V3VolumeChart(weeks: d.progress.weekly) { goTab("progress") }.v3Arrive()
         if !d.home.upcoming.isEmpty { upcoming.v3Arrive() }
@@ -461,10 +461,19 @@ struct V3FlameLine: View {
     let home: V3.Home
     /// Rien de prévu aujourd'hui : elle se repose.
     let rest: Bool
+    let open: () -> Void
     var body: some View {
+        // La flamme est posée sur le bouton, pas dedans : la toucher la fait frétiller, toucher le texte ouvre le calendrier.
+        let flame = V3Flame(weeks: home.flame, base: 60, mood: rest ? .repos : .present)
+        ZStack(alignment: .leading) {
+            Button { Haptic.select(); open() } label: { line(flame.side) }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre le calendrier de ta flamme")
+            flame.padding(.leading, 16).accessibilityHidden(true)
+        }
+    }
+    private func line(_ side: CGFloat) -> some View {
         let n = home.flame, left = max(home.goal, 1) - home.sessions
-        HStack(spacing: 16) {
-            V3Flame(weeks: n, base: 60, mood: rest ? .repos : .present).accessibilityHidden(true)
+        return HStack(spacing: 16) {
+            Color.clear.frame(width: side, height: side)
             VStack(alignment: .leading, spacing: 2) {
                 Text(n > 0 ? "\(n) semaine\(n > 1 ? "s" : "")" : "C'est parti").font(.title2.weight(.bold)).contentTransition(.numericText())
                 Text(n > 0 ? (left <= 0 ? "de suite · cette semaine est validée" : "de suite · encore \(left) séance\(left > 1 ? "s" : "") pour la garder") : "Ta flamme s'allume dès ta première semaine validée")
@@ -482,8 +491,9 @@ struct V3FlameLine: View {
 struct V3FlameCard: View {
     let home: V3.Home
     let rest: Bool
+    let open: () -> Void
     var body: some View {
-        V3FlameLine(home: home, rest: rest)
+        V3FlameLine(home: home, rest: rest, open: open)
             .background(LinearGradient(colors: [V3C.accent.opacity(0.22), .clear], startPoint: .topLeading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .v3Card()
     }
