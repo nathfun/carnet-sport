@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Démos d'exercices dessinées</title>
-<meta name="claude:search" content="57 exercices de musculation animés et dessinés par code avec un homme et deux femmes : pecs, épaules, dos, bras, jambes, abdos. Le muscle qui travaille est en rouge.">
+<meta name="claude:search" content="491 exercices de sport animés et dessinés par code avec un homme et deux femmes : musculation, cardio, mobilité. Le muscle qui travaille est en rouge.">
 <style>
 :root{--bg:#f7f3ef;--card:#fffaf5;--txt:#241a22;--mut:#75666d;--line:#e7dcd3;--metal:#4a4049;--metal2:#7c707a;--metal3:#332b32;--sol:#e9ddd2;--acc:#c93a12;--pad:#6d616b}
 :root[data-theme=dark]{--bg:#0d0b0d;--card:#1a1618;--txt:#f6eeea;--mut:#a99ba1;--line:#332b30;--metal:#8d828b;--metal2:#b3a8b0;--metal3:#5f555d;--sol:#2b2427;--acc:#ff8a4a;--pad:#b3a8b0}
@@ -11,12 +11,13 @@ figure{margin:0;background:var(--card);border:1px solid var(--line);border-radiu
 .c{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;font-weight:600;color:var(--txt);background:var(--card);border:1px solid var(--line);border-radius:99px;min-height:44px;padding:0 18px;cursor:pointer}button[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .c{margin-top:16px}h2{font-size:21px;margin:34px 0 0;scroll-margin-top:12px}h2 small{color:var(--mut);font-weight:400;font-size:15px}nav a{color:var(--acc);font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 6px}nav a:focus-visible{outline:3px solid var(--acc);border-radius:8px}svg{aspect-ratio:400/375}
 </style></head><body><main>
-<h1>Tes exercices, dessinés par code</h1><p>Les 57 exercices de tes séances toutes prêtes. Le muscle qui travaille est en rouge.</p>
+<h1>Tes exercices, dessinés par code</h1><p>Les 491 exercices de l'app. Le muscle qui travaille est en rouge.</p>
 <div class="c"><button id="play">Pause</button><button id="slow" aria-pressed="false">Ralenti</button><button id="dark" aria-pressed="false">Sombre</button></div>
 <nav class="c" id="n" aria-label="Groupes"></nav><div id="g"></div>
-</main><script src="dessin.js"></script><script src="corps.js"></script><script src="exos1.js"></script><script src="exos2.js"></script><script src="exos3.js"></script><script>
+</main><script src="dessin.js"></script><script src="corps.js"></script><script src="outils.js"></script><script src="exos1.js"></script><script src="exos2.js"></script><script src="exos3.js"></script><script src="exos4.js"></script><script src="exos5.js"></script><script src="exos6.js"></script><script src="exos7.js"></script><script src="../../library.js"></script><script>
 {
-const $=i=>document.getElementById(i),ids=Object.keys(EX),vus=new Set(ids),root=document.documentElement;
+GR.length=0;GR.push(...MUSCLES);for(const{id,n,m}of LIBRARY){const e=EX[id];if(!e)continue;e.nom=n;e.mus=m;e.gr=m}
+const $=i=>document.getElementById(i),ids=Object.keys(EX),vus=new Set,root=document.documentElement;
 const svg=(id,k)=>`<svg viewBox="${EX[id].vb||VB}" id="${k==null?id:''}" role="img" aria-label="${EX[id].nom}">${k==null?'':pose(id,k,0,k>.2&&k<.8?1:0)}</svg>`;
 let t=0,last=0,run=!matchMedia('(prefers-reduced-motion: reduce)').matches,sp=1;
 const show=()=>vus.forEach(i=>$(i).innerHTML=drawAt(i,t));

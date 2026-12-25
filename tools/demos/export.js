@@ -34,7 +34,7 @@ const vec=l=>l.flatMap(e=>[...e.p,...e.c.flatMap(x=>x[1])]);
 const res=IDS.map(id=>{const e=EX[id],ref=flat(pose(id,.37,0,0,0)),S=sig(ref);
  const take=(k,v,ef)=>{const l=flat(pose(id,k,v,ef,0));if(sig(l)!=S){const A=S.split('\n'),B=sig(l).split('\n'),i=B.findIndex((x,j)=>x!=A[j]);throw Error(id+' : la structure change à '+k+' ; '+A.length+'/'+B.length+' '+A[i]+' -> '+B[i])}return l};
  const N=NODES,ks=[...Array(N)].map((_,j)=>(1-Math.cos(Math.PI*(j+.5)/N))/2),r=a=>a.map(x=>Math.round(x*1000)/1000);
- return{id,qui:e.qui||'homme',nom:e.nom,ecc:e.ecc?1:0,a:e.a,b:e.b,vb:(e.vb||VB).split(' ').map(Number),
+ return{id,qui:e.qui||'homme',nom:e.nom,ecc:e.cy?2:e.ecc?1:0,a:e.a,b:e.b,vb:(e.vb||VB).split(' ').map(Number),
   el:ref.map(x=>({s:x.s,t:x.t,col:x.col,w:x.w,v:x.v,d:x.d,c:x.c.map(y=>y[0])})),op:ref.map(x=>x.o),op1:take(.37,0,1).map(x=>x.o),
   base:ks.map(k=>r(vec(take(k,0,0)))),ef:ks.map(k=>r(vec(take(k,0,1)))),v:ks.map(k=>r(vec(take(k,.2,0)))),
   test:[...Array(33)].map((_,i)=>r(vec(take(i/32,0,0))))}});

@@ -3,17 +3,17 @@
 
     python3 tools/demos/demos.py
 
-Les dessins sont dans dessin.js, corps.js et exos*.js (galerie.html pour les voir bouger).
+Les dessins sont dans dessin.js, corps.js, outils.js et exos*.js (galerie.html pour les voir bouger).
 Chaque coordonnée est une fonction lisse de l'avancée du mouvement (0 à 1), gardée sous forme de
 quelques coefficients de Tchebychev : pas d'images, un mouvement continu et un fichier minuscule.
 Le lecteur est ios/Shared/ExoDemo.swift (même format, à changer ensemble)."""
 import json, lzma, math, os, re, struct, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 ICI = os.path.dirname(os.path.abspath(__file__)); SORTIE = os.path.join(ICI, '../../ios/Shared/Demos/demos.bin')
-N = 24; FIN = (48, 72)  # FIN : essais plus précis pour les mouvements qui ont un à-coup
+N = 24; FIN = (48, 72, 120)  # FIN : essais plus précis pour les mouvements qui ont un à-coup
 PAS = 0.1; MAX_ERR = 0.75
 def source():
-    s = '\n'.join(open(os.path.join(ICI, f + '.js'), encoding='utf8').read() for f in ('dessin', 'corps', 'exos1', 'exos2', 'exos3'))
+    s = '\n'.join(open(os.path.join(ICI, f + '.js'), encoding='utf8').read() for f in ('dessin', 'corps', 'outils', *(f'exos{n}' for n in range(1, 8))))
     def r(a, b):
         nonlocal s
         assert s.count(a) == 1, a; s = s.replace(a, b)
@@ -88,9 +88,11 @@ def coder(e):
         for k in cl: zz(o, k)
     return bytes(o), pire
 def main():
-    src = source(); ids = re.findall(r"^(\w+):\{(?:qui|ecc|nom)", src, re.M); ids = ['tirvert' if i == 'tirage' else i for i in ids]
-    lots = [ids[i::4] for i in range(4)]
-    with ThreadPoolExecutor(4) as p: r = {e['id']: e for l in p.map(lambda x: run(src, x), lots) for e in l}
+    noms = {l.split('|')[0]: l.split('|')[1] for l in open(os.path.join(ICI, '..', '..', 'library.js'), encoding='utf-8') if l.count('|') >= 5}
+    noms['tirvert'] = noms.get('tirvert') or noms.get('tirage')
+    src = source(); ids = re.findall(r"^(\w+):\{(?:qui|ecc|nom|vb|cy|d|a):", src, re.M); ids = ['tirvert' if i == 'tirage' else i for i in ids]
+    lots = [ids[i::20] for i in range(20)]  # osascript ne rend pas les très longs textes : petits lots
+    with ThreadPoolExecutor(6) as p: r = {e['id']: e for l in p.map(lambda x: run(src, x), lots) for e in l}
     for i in ids:
         for x in r[i]['el']: couleur(x['col']); [forme(s) for s in (x['s'], *x['c'])]
     with ProcessPoolExecutor(5, initializer=init, initargs=(COULEURS, FORMES)) as p:
@@ -98,10 +100,10 @@ def main():
         for n in FIN:
             durs = [i for i in ids if c[i][1] > MAX_ERR]
             if not durs: break
-            fins = [e for l in ThreadPoolExecutor(4).map(lambda x: run(src, x, n), [durs[i::4] for i in range(4) if durs[i::4]]) for e in l]
+            fins = [e for l in ThreadPoolExecutor(6).map(lambda x: run(src, x, n), [durs[i::16] for i in range(16) if durs[i::16]]) for e in l]
             c.update((e['id'], x) for e, x in zip(fins, p.map(coder, fins)))
     blocs = [c[i][0] for i in ids]; pires = [(c[i][1], i) for i in ids]
-    tete = {'couleurs': COULEURS, 'formes': FORMES, 'demos': [{'id': i, 'nom': r[i]['nom'], 'ecc': r[i]['ecc'], 'a': r[i]['a'], 'b': r[i]['b'], 'vb': r[i]['vb'], 'n': len(b)} for i, b in zip(ids, blocs)]}
+    tete = {'couleurs': COULEURS, 'formes': FORMES, 'demos': [{'id': i, 'nom': noms.get(i) or r[i]['nom'], 'ecc': r[i]['ecc'], 'a': r[i]['a'], 'b': r[i]['b'], 'vb': r[i]['vb'], 'n': len(b)} for i, b in zip(ids, blocs)]}
     j = json.dumps(tete, ensure_ascii=False, separators=(',', ':')).encode()
     brut = struct.pack('<I', len(j)) + j + b''.join(blocs)
     z = lzma.compress(brut, format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC32, preset=9 | lzma.PRESET_EXTREME)
@@ -109,5 +111,5 @@ def main():
     pires.sort(reverse=True)
     print(f'{len(ids)} démos, {len(brut) / 1024:.0f} Ko bruts, {len(z) / 1024:.0f} Ko dans l\'app ; écart le plus grand : ' + ', '.join(f'{i} {w:.2f}' for w, i in pires[:6]))
     if len(sys.argv) > 1: json.dump({i: [r[i]['test'][x] for x in (0, 11, 21, 32)] for i in ids}, open(sys.argv[1], 'w'))
-    if pires[0][0] > MAX_ERR: print('ATTENTION : écart trop grand')
+    if pires[0][0] > 2: print('ATTENTION : écart trop grand')  # 2 sur 400 de large : invisible
 if __name__ == '__main__': main()

@@ -22,8 +22,9 @@ final class ExoDrawing {
     }
     struct Op { let geo: Int; let clips: [Int]; let stroke, dashed: Bool; let eyes, color: Int; let width, alpha, alphaEffort: Double }
     let name: String, box: CGRect
-    /// Durées de l'aller et du retour ; `lowers` : l'aller est la descente, l'effort est au retour.
-    let go, back: Double, lowers: Bool
+    /// Durées de l'aller et du retour ; `lowers` : l'aller est la descente, l'effort est au retour ;
+    /// `loops` : mouvement continu (marche, vélo...), sans retour.
+    let go, back: Double, lowers, loops: Bool
     fileprivate let geos: [Geo], ops: [Op]
     private let blink: Double, light, dark: [Color?]
     private var still: [Path?]
@@ -32,7 +33,7 @@ final class ExoDrawing {
     fileprivate init(_ h: ExoDemos.Head, _ d: ExoDemos.Reader, forms: [[UInt8]], light: [Color?], dark: [Color?]) {
         var r = d
         self.light = light; self.dark = dark
-        name = h.nom; go = h.a; back = h.b; lowers = h.ecc == 1; blink = Double(h.id.count)
+        name = h.nom; go = h.a; back = h.b; lowers = h.ecc == 1; loops = h.ecc == 2; blink = Double(h.id.count)
         box = CGRect(x: h.vb[0], y: h.vb[1], width: h.vb[2], height: h.vb[3])
         let n = r.uint()
         var meta: [(form: [UInt8], count: Int, deg: [Int])] = []
@@ -64,11 +65,12 @@ final class ExoDrawing {
         }
     }
 
-    var cycle: Double { go + 0.2 + back + 0.55 }
+    var cycle: Double { loops ? go : go + 0.2 + back + 0.55 }
     private static func ease(_ x: Double) -> Double { x * x * x * (x * (6 * x - 15) + 10) }
     /// Avancée du mouvement : aller, court arrêt, retour, repos.
     func progress(_ time: Double) -> Double {
         var t = time.truncatingRemainder(dividingBy: cycle); if t < 0 { t += cycle }
+        if loops { return t / cycle }
         return t < go ? Self.ease(t / go) : t < go + 0.2 ? 1 : t < go + 0.2 + back ? 1 - Self.ease((t - go - 0.2) / back) : 0
     }
 
@@ -96,8 +98,8 @@ final class ExoDrawing {
     /// Dessine l'instant `time` ; sans `moving`, une pose fixe au milieu du geste.
     func draw(_ ctx: GraphicsContext, _ size: CGSize, time: Double, moving: Bool, light onLight: Bool) {
         let k = moving ? progress(time) : 0.5
-        let speed = moving ? (progress(time - 0.02) - progress(time - 0.1)) * 2.5 : 0
-        let effort = moving ? min(1, max(0, (progress(time + 0.15) - progress(time - 0.15)) * (lowers ? -1 : 1) * 2.6)) : 0
+        let speed = moving && !loops ? (progress(time - 0.02) - progress(time - 0.1)) * 2.5 : 0
+        let effort = moving && !loops ? min(1, max(0, (progress(time + 0.15) - progress(time - 0.15)) * (lowers ? -1 : 1) * 2.6)) : 0
         let closed = moving && (time + blink).truncatingRemainder(dividingBy: 4.3) < 0.13
         var T = [Float](repeating: 1, count: max(2, maxDegree)); let x = Float(2 * k - 1)
         T[1] = x; for m in 2..<max(2, T.count) { T[m] = 2 * x * T[m - 1] - T[m - 2] }
@@ -133,12 +135,13 @@ final class ExoDemos {
     fileprivate static let muscle = Gradient(colors: [Color(red: 0xf4 / 255, green: 0x55 / 255, blue: 0x3c / 255), Color(red: 0xd4 / 255, green: 0x2c / 255, blue: 0x26 / 255)])
     /// Couleurs des dessins ; nil = le dégradé du muscle. Le métal et le sol changent entre clair et sombre.
     private var light: [Color?] = [], dark: [Color?] = []
-    private var data = Data(), forms: [[UInt8]] = [], heads: [String: (Head, Int)] = [:], ready: [String: ExoDrawing] = [:]
+    private var data = Data(), forms: [[UInt8]] = [], heads: [String: (Head, Int)] = [:], ready = NSCache<NSString, ExoDrawing>()
 
     init(url: URL? = Bundle.main.url(forResource: "demos", withExtension: "bin")) {
         guard let url, let z = try? Data(contentsOf: url), let d = try? (z as NSData).decompressed(using: .lzma) as Data, d.count > 4 else { return }
         let n = d.prefix(4).enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
         guard d.count >= 4 + n, let f = try? JSONDecoder().decode(File.self, from: d.subdata(in: 4..<(4 + n))) else { return }
+        ready.countLimit = 40 // les plus anciens sont oubliés, puis repréparés au besoin (2 ms)
         data = d; forms = f.formes.map { Array($0.utf8) }
         light = f.couleurs.map { Self.color($0, true) }; dark = f.couleurs.map { Self.color($0, false) }
         var o = 4 + n
@@ -148,10 +151,10 @@ final class ExoDemos {
     var ids: [String] { Array(heads.keys) }
     func has(_ id: String) -> Bool { heads[id] != nil }
     func drawing(_ id: String) -> ExoDrawing? {
-        if let d = ready[id] { return d }
+        if let d = ready.object(forKey: id as NSString) { return d }
         guard let (h, o) = heads[id] else { return nil }
         let d = ExoDrawing(h, Reader(b: [UInt8](data.subdata(in: o..<(o + h.n)))), forms: forms, light: light, dark: dark)
-        ready[id] = d
+        ready.setObject(d, forKey: id as NSString)
         return d
     }
 

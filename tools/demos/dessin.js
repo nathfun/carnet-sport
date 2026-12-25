@@ -120,10 +120,10 @@ mchest:{nom:'Chest press assis (machine)',mus:'Pectoraux',a:1.1,b:1.4,d(k,v){
 };
 // ---- rythme : aller, court arrêt, retour, repos ----
 const ease=x=>x*x*x*(x*(6*x-15)+10);
-const cycle=e=>e.a+.2+e.b+.55;
-const pos=(e,t)=>{const T=cycle(e);t=((t%T)+T)%T;return t<e.a?ease(t/e.a):t<e.a+.2?1:t<e.a+.2+e.b?1-ease((t-e.a-.2)/e.b):0};
+const cycle=e=>e.cy?e.a:e.a+.2+e.b+.55; // cy : mouvement continu (marche, vélo...), k tourne de 0 à 1 et recommence
+const pos=(e,t)=>{const T=cycle(e);t=((t%T)+T)%T;return e.cy?t/T:t<e.a?ease(t/e.a):t<e.a+.2?1:t<e.a+.2+e.b?1-ease((t-e.a-.2)/e.b):0};
 // l'effort se lit sur le visage pendant la phase dure du mouvement ; les yeux clignent de temps en temps
 const pose=(id,k,v=0,ef=0,cl=0)=>{const e=EX[id];H={...LOOK[e.qui||'homme'],ef,cl,v};NOW=id;return defs+e.d(k,v)};
-const drawAt=(id,t)=>{const e=EX[id],k=pos(e,t),v=(pos(e,t-.02)-pos(e,t-.1))*2.5,d=(pos(e,t+.15)-pos(e,t-.15))*(e.ecc?-1:1);return pose(id,k,v,Math.max(0,Math.min(1,d*2.6)),(t+id.length)%4.3<.13?1:0)};
+const drawAt=(id,t)=>{const e=EX[id],k=pos(e,t),v=e.cy?0:(pos(e,t-.02)-pos(e,t-.1))*2.5,d=e.cy?0:(pos(e,t+.15)-pos(e,t-.15))*(e.ecc?-1:1);return pose(id,k,v,Math.max(0,Math.min(1,d*2.6)),(t+id.length)%4.3<.13?1:0)};
 // cadre par défaut ; un exercice peut avoir le sien (vb)
 const VB='-200 -190 400 375';
