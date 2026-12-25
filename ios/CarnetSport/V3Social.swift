@@ -22,7 +22,7 @@ struct SMe: Decodable {
     }
 }
 struct SSet: Decodable, Hashable { var kg: Double?; var r: Double?; var t: String? }
-struct SExo: Decodable, Hashable { var n: String; var best: String?; var sets: Int?; var s: [SSet]? }
+struct SExo: Decodable, Hashable { var i: String?; var n: String; var best: String?; var sets: Int?; var s: [SSet]? }
 struct SAct: Decodable, Identifiable, Hashable {
     var id: String; var kind: String; var name: String; var start: Double; var end: Double?
     var nex: Int?; var nsets: Int?; var feel: String?; var exos: [SExo]?; var vol: Double?; var prs: [String]?
@@ -31,7 +31,7 @@ struct SAct: Decodable, Identifiable, Hashable {
     var owner: String; var ownerName: String?; var likes: Int?; var liked: Bool?; var comments: Int?
     var key: String { owner + "/" + id }
 }
-struct SComment: Decodable, Identifiable, Hashable { var id: String; var u: String; var name: String; var t: Double; var txt: String; var edited: Double? }
+struct SComment: Decodable, Identifiable, Hashable { var id: String; var u: String; var name: String; var t: Double; var txt: String; var edited: Double?; var re: String? }
 struct SActDetail: Decodable { var act: SAct; var likes: [String]; var liked: Bool; var comments: [SComment] }
 struct SReact: Decodable { var likes: Int; var liked: Bool; var comments: [SComment] }
 struct SStats: Decodable { var gym: Int?; var run: Double?; var bike: Double?; var n: Int? }
@@ -39,7 +39,7 @@ struct SProfile: Decodable {
     var u: String; var name: String; var bio: String?; var vis: String?; var rel: String?; var visible: Bool?
     var since: Double?; var gym: SGym?; var friends: Int?; var followers: Int?; var stats: SStats?; var acts: [SAct]?
 }
-struct SNotif: Decodable, Hashable { var type: String; var from: String?; var fromName: String?; var t: Double; var act: String?; var actName: String?; var txt: String?; var fresh: Bool? }
+struct SNotif: Decodable, Hashable { var type: String; var from: String?; var fromName: String?; var t: Double; var act: String?; var actName: String?; var own: String?; var txt: String?; var fresh: Bool? }
 struct SGymRes: Decodable { var gym: SGym?; var people: [SPerson] }
 struct SRankRow: Decodable, Hashable { var u: String; var name: String; var vol: Double; var n: Int; var me: Bool }
 struct SRank: Decodable { var gym: SGym?; var rows: [SRankRow] }
@@ -51,6 +51,8 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
     struct SMine { let on: Bool; let count: Int; let at: Date }
     /// Mes réactions récentes, par séance.
     @Published private(set) var reacts: [String: SMine] = [:]
+    /// Commentaires déjà lus, par séance : la carte du fil et la page montrent toujours la même chose.
+    @Published var talks: [String: [SComment]] = [:]
     private var liking: Set<String> = []
     @Published var me: SMe?
     @Published var gymPeople: [SPerson] = []
@@ -67,7 +69,7 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
     @Published var avatars: [String: UIImage] = [:]
     @Published var pros: Set<String> = []
     private var asked: Set<String> = []
-    func reset() { feed = []; end = false; moreFailed = false; feedTurn += 1; me = nil; gymPeople = []; notifs = []; loaded = false; avatars = [:]; pros = []; asked = [] }
+    func reset() { feed = []; talks = [:]; end = false; moreFailed = false; feedTurn += 1; me = nil; gymPeople = []; notifs = []; loaded = false; avatars = [:]; pros = []; asked = [] }
     /// Photo de profil d'une autre personne (une fois par session, puis en cache).
     func loadAvatar(_ u: String) {
         guard !u.isEmpty, !asked.contains(u) else { return }
@@ -298,6 +300,10 @@ struct SFeedSection: View {
     @ObservedObject private var s = Social.shared
     @State private var filter = 0
     @State private var askGym = false
+    @State private var opened: SOpened?
+    @Namespace private var zoom
+    /// Le serveur sait comparer dès qu'il donne l'identifiant des exercices.
+    private var versus: Bool { s.feed.contains { $0.exos?.first?.i != nil } }
     private var shown: [SAct] {
         guard let m = s.me else { return s.feed }
         let fr = Set(m.friends.map(\.u)), fo = Set(m.following.map(\.u)), gy = Set(s.gymPeople.map(\.u))
@@ -347,13 +353,15 @@ struct SFeedSection: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     let list = shown, near = list.dropLast(4).last?.key
                     ForEach(list, id: \.key) { a in
-                        SFeedCard(a: a, mine: a.owner == d.user.handle).onAppear { if a.key == near { Task { await s.more() } } }
+                        SFeedCard(a: a, mine: a.owner == d.user.handle, open: sZooms ? { opened = SOpened(owner: a.owner, id: a.id) } : nil)
+                            .sZoomFrom(a.key, zoom).onAppear { if a.key == near { Task { await s.more() } } }
                     }
                     if s.loaded, !s.feed.isEmpty { bottom(list.isEmpty) }
                 }
             }
             .task { if !s.loaded { await s.refresh() } }
             .onChange(of: s.loaded, initial: true) { _, l in if l, s.me != nil, s.me?.privacy.gym == nil, !UserDefaults.standard.bool(forKey: "socGymAsked") { askGym = true } }
+            .fullScreenCover(item: $opened) { SActCover(a: $0, ns: zoom) }
             .sheet(isPresented: $askGym) {
                 SGymPicker(current: nil, onboarding: true) { g in
                     UserDefaults.standard.set(true, forKey: "socGymAsked")
@@ -404,6 +412,14 @@ extension SFeedSection {
                         }.frame(width: 68)
                     }.buttonStyle(V3PressStyle()).accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
                         .accessibilityLabel(hot == nil ? "Profil de \(p.name)" : "\(p.name), dernière séance : \(hot?.name ?? "")")
+                }
+                if versus {
+                    NavigationLink(value: V3Route.versus("", "")) {
+                        VStack(spacing: 6) {
+                            Image(systemName: "chart.line.uptrend.xyaxis").font(.system(size: 20, weight: .semibold)).foregroundStyle(V3C.accentSoft).frame(width: 56, height: 56).background(V3C.fill, in: Circle()).padding(4)
+                            Text("Comparer").font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        }.frame(width: 68)
+                    }.buttonStyle(V3PressStyle()).accessibilityLabel("Se comparer entre amis")
                 }
                 NavigationLink(value: V3Route.socFriends(0)) {
                     VStack(spacing: 6) {
@@ -457,26 +473,43 @@ struct SActFigures: View {
 struct SFeedCard: View {
     let a: SAct
     var mine = false
+    /// Ouvre la séance depuis la place exacte de la carte. Sans ça, la page glisse comme les autres.
+    var open: (() -> Void)?
     @ObservedObject private var s = Social.shared
+    @State private var talk = false
+    @State private var loading = false
+    private var said: Int { s.talks[a.key]?.count ?? a.comments ?? 0 }
     private var on: Bool { s.reacts[a.key]?.on ?? (a.liked == true) }
     private var count: Int { s.reacts[a.key]?.count ?? a.likes ?? 0 }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            NavigationLink(value: V3Route.socAct(a.owner, a.id)) { content.contentShape(Rectangle()) }.buttonStyle(V3PressStyle())
+            if let open { Button { Haptic.hit(.light); open() } label: { content.contentShape(Rectangle()) }.buttonStyle(V3PressStyle()) }
+            else { NavigationLink(value: V3Route.socAct(a.owner, a.id)) { content.contentShape(Rectangle()) }.buttonStyle(V3PressStyle()) }
             HStack(spacing: 8) {
                 Button { Task { await s.like(owner: a.owner, id: a.id, on: on, count: count) } } label: {
-                    Label("\(count)", systemImage: on ? "hands.clap.fill" : "hands.clap").symbolEffect(.bounce, value: on)
-                        .font(.subheadline.weight(.semibold)).monospacedDigit().padding(.horizontal, 16).frame(height: 44)
-                        .foregroundStyle(on ? V3C.accentSoft : V3C.ink)
-                        .background(on ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule())
+                    SClap(on: on, count: count).padding(.horizontal, 16).frame(height: 44)
+                        .background(on ? AnyShapeStyle(V3C.accent.opacity(0.22)) : AnyShapeStyle(V3C.fill), in: Capsule()).animation(V3Motion.touch, value: on)
                 }.buttonStyle(.plain).disabled(mine).accessibilityLabel(on ? "Retirer ma réaction" : "Réagir").accessibilityValue("\(count) réaction\(count > 1 ? "s" : "")")
-                NavigationLink(value: V3Route.socAct(a.owner, a.id)) {
-                    Label((a.comments ?? 0) > 0 ? "\(a.comments ?? 0)" : "Commenter", systemImage: "bubble.left").font(.subheadline.weight(.semibold)).monospacedDigit().padding(.horizontal, 16).frame(height: 44)
-                        .foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule())
-                }.buttonStyle(.plain).accessibilityLabel("\(a.comments ?? 0) commentaire\((a.comments ?? 0) > 1 ? "s" : "")")
+                Button(action: unfold) {
+                    HStack(spacing: 7) { Image(systemName: talk ? "bubble.left.fill" : "bubble.left").contentTransition(.symbolEffect(.replace)); Text(said > 0 ? "\(said)" : "Commenter").monospacedDigit().contentTransition(.numericText()) }
+                        .font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 44).foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule()).opacity(loading ? 0.55 : 1)
+                }.buttonStyle(V3PressStyle()).disabled(loading).accessibilityLabel("\(said) commentaire\(said > 1 ? "s" : "")").accessibilityHint(talk ? "Replie les commentaires" : "Déplie les commentaires")
                 Spacer()
             }
-        }.padding(18).v3Card()
+            if talk { SInlineTalk(a: a, me: V3Store.shared.data?.user.handle ?? "").transition(.opacity.combined(with: .offset(y: -14))) }
+        }.padding(18).clipped().v3Card()
+    }
+    /// Les commentaires sont lus d'abord, puis la carte s'ouvre d'un seul geste, à la bonne hauteur.
+    private func unfold() {
+        Haptic.select()
+        if talk { withAnimation(V3Motion.pass) { talk = false }; return }
+        guard said > 0 else { withAnimation(V3Motion.pass) { talk = true }; return }
+        withAnimation(V3Motion.touch) { loading = true }
+        Task { @MainActor in
+            let ok = await s.loadTalk(a.owner, a.id)
+            withAnimation(V3Motion.pass) { loading = false; talk = ok || s.talks[a.key] != nil }
+            if !talk { Haptic.note(.error) }
+        }
     }
     @ViewBuilder var content: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -552,15 +585,17 @@ struct SActPage: View {
     @ObservedObject private var social = Social.shared
     @State private var det: SActDetail?
     @State private var err: String?
-    @State private var txt = ""
-    @State private var sending = false
-    @State private var editing: SComment?
-    @State private var editTxt = ""
+    @State private var to: SComment?
+    @State private var writing = false
+    @State private var redo = false
+    @State private var card = false
     @State private var report: SReportTarget?
-    @State private var sendErr = ""
     @State private var mineEdit = false
+    @Environment(\.v3Cover) private var cover
     @FocusState private var focus: Bool
     private var me: String { store.data?.user.handle ?? "" }
+    private func talk(_ det: SActDetail) -> [SComment] { social.talks[det.act.key] ?? det.comments }
+    private func canRedo(_ a: SAct) -> Bool { a.kind == "gym" && a.owner != me && !(a.exos ?? []).isEmpty }
     private func on(_ det: SActDetail) -> Bool { social.reacts[det.act.key]?.on ?? det.liked }
     private func count(_ det: SActDetail) -> Int { social.reacts[det.act.key]?.count ?? det.likes.count }
     /// Les prénoms viennent du serveur ; le mien suit ma réaction sans attendre.
@@ -597,6 +632,11 @@ struct SActPage: View {
                 if a.owner == me {
                     Button { mineEdit = true } label: { Label((a.txt ?? "").isEmpty && (a.ph ?? []).isEmpty ? "Ajouter des photos et un texte" : "Modifier ma publication", systemImage: "camera").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46) }
                         .buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
+                    if a.kind == "gym" {
+                        Button { card = true } label: { Label("Partager une carte", systemImage: "square.and.arrow.up").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46) }
+                            .buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
+                        V3StravaLine(id: a.id)
+                    }
                 }
                 if let f = a.feel, !f.isEmpty { Text("« \(f) »").foregroundStyle(.secondary) }
                 if let p = a.prs, !p.isEmpty {
@@ -609,49 +649,20 @@ struct SActPage: View {
                         Spacer()
                     }.padding(16).background(LinearGradient(colors: [V3C.accent.opacity(0.28), V3C.card], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                 }
-                ForEach(Array((a.exos ?? []).enumerated()), id: \.offset) { _, e in
-                    VStack(alignment: .leading, spacing: 8) {
-                        V3Header(e.n)
-                        V3Group {
-                            let sets = e.s ?? []
-                            if sets.isEmpty { Text("\(e.sets ?? 0) séries").foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
-                            ForEach(Array(sets.enumerated()), id: \.offset) { i, st in
-                                if i > 0 { V3Divider() }
-                                HStack {
-                                    Text("\(i + 1)").v3Rounded(15).foregroundStyle(.secondary).frame(width: 24, alignment: .leading)
-                                    Text((st.kg ?? 0) > 0 ? "\(SFmt.kg(st.kg)) kg × \(Int(st.r ?? 0))" : "Poids du corps × \(Int(st.r ?? 0))").v3Rounded(16)
-                                    Spacer()
-                                    if st.t == "d" { Text("Dégressive").font(.caption).foregroundStyle(.secondary) }
-                                }.padding(.horizontal, 16).frame(minHeight: 44)
-                            }
-                        }
-                    }
-                }
-                V3Header("\(count(det)) réaction\(count(det) > 1 ? "s" : "") · \(det.comments.count) commentaire\(det.comments.count > 1 ? "s" : "")")
-                if !names(det).isEmpty { Text(symbol: "hands.clap.fill", names(det).joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16) }
-                if !det.comments.isEmpty {
+                if let ex = a.exos, !ex.isEmpty {
                     V3Group {
-                        ForEach(Array(det.comments.enumerated()), id: \.element.id) { i, c in
-                            if i > 0 { V3Divider(inset: 58) }
-                            HStack(alignment: .top, spacing: 12) {
-                                if c.u == me { V3Avatar(name: c.name, size: 30) } else { SAvatar(name: c.name, size: 30, u: c.u) }
-                                VStack(alignment: .leading, spacing: 3) {
-                                    (Text(c.name).bold() + Text("  " + c.txt)).font(.subheadline)
-                                    Text(SFmt.ago(c.t) + (c.edited != nil ? " · modifié" : "")).font(.caption).foregroundStyle(.tertiary)
-                                }
-                                Spacer(minLength: 0)
-                                Group {
-                                    Menu {
-                                        if c.u == me { Button { editing = c; editTxt = c.txt } label: { Label("Modifier", systemImage: "pencil") } }
-                                        if c.u != me { Button { report = SReportTarget(u: c.u, name: c.name, type: "comment", owner: owner, id: id, cid: c.id) } label: { Label("Signaler", systemImage: "flag") } }
-                                        if c.u == me || a.owner == me { Button(role: .destructive) { del(c) } label: { Label("Supprimer", systemImage: "trash") } }
-                                    } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(Rectangle()) }
-                                    .accessibilityLabel("Options du commentaire")
-                                }
-                            }.padding(.horizontal, 16).padding(.vertical, 12)
+                        ForEach(Array(ex.enumerated()), id: \.offset) { i, e in
+                            if i > 0 { V3Divider() }
+                            if let k = e.i, !k.isEmpty, a.owner != me, (e.s ?? []).contains(where: { ($0.kg ?? 0) > 0 }) {
+                                NavigationLink(value: V3Route.versus(a.owner, k)) { exoRow(e, true) }.buttonStyle(V3PressStyle()).accessibilityHint("Se comparer sur cet exercice")
+                            } else { exoRow(e, false) }
                         }
                     }
                 }
+                let said = talk(det)
+                V3Header("\(count(det)) réaction\(count(det) > 1 ? "s" : "") · \(said.count) commentaire\(said.count > 1 ? "s" : "")")
+                if !names(det).isEmpty { Text(symbol: "hands.clap.fill", names(det).joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 16) }
+                if !said.isEmpty { STalkList(owner: owner, id: id, me: me, comments: said) { write($0) }.padding(16).v3Card() }
             } else if let err {
                 Text(err).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40)
             } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
@@ -669,56 +680,64 @@ struct SActPage: View {
         .sheet(isPresented: $mineEdit, onDismiss: { Task { try? await Task.sleep(nanoseconds: 3_500_000_000); await load() } }) {
             if let a = det?.act { SActEditor(id: a.id, name: a.name, pub: ActPub(txt: a.txt ?? "", ph: a.ph ?? []), hide: false) }
         }
-        .alert("Commentaire refusé", isPresented: Binding(get: { !sendErr.isEmpty }, set: { if !$0 { sendErr = "" } })) { Button("OK", role: .cancel) {} } message: { Text(sendErr) }
-        .alert("Modifier le commentaire", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            TextField("Commentaire", text: $editTxt)
-            Button("Annuler", role: .cancel) { editing = nil }
-            Button("Enregistrer") { if let c = editing { saveEdit(c) }; editing = nil }
+        .sheet(isPresented: $redo) { if let a = det?.act { SRedoSheet(a: a, start: begin) } }
+        .sheet(isPresented: $card) { SShareCards(id: id) }
+    }
+    /// La feuille se referme, puis la page ouverte depuis le fil, puis la séance démarre.
+    private func begin(_ sid: String) {
+        let close = cover
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            if let close { close(); try? await Task.sleep(nanoseconds: 550_000_000) }
+            PhoneUI.shared.command("start", sid)
         }
     }
-    /// Réagir et commenter restent sous le pouce, même en bas d'une longue séance.
+    private func write(_ c: SComment? = nil) {
+        withAnimation(V3Motion.pass) { to = c; writing = true }
+        // Le champ doit exister avant de recevoir le clavier.
+        Task { @MainActor in try? await Task.sleep(nanoseconds: 60_000_000); focus = true }
+    }
+    /// L'exercice, toutes ses séries dessous, et la meilleure charge à droite.
+    private func exoRow(_ e: SExo, _ link: Bool) -> some View {
+        let sets = e.s ?? [], top = sets.max { ($0.kg ?? 0, $0.r ?? 0) < ($1.kg ?? 0, $1.r ?? 0) }
+        let n = e.sets ?? 0, all = sets.map { SFmt.set($0) + ($0.t == "d" ? " (dégressive)" : "") }.joined(separator: "   ")
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Text(e.n).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
+                    if det?.act.prs?.contains(e.n) == true { Image(systemName: "trophy.fill").font(.caption).foregroundStyle(.yellow).accessibilityLabel("Record") }
+                }
+                Text(sets.isEmpty ? "\(n) série\(n > 1 ? "s" : "")" : all)
+                    .font(.subheadline).monospacedDigit().foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            }.fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 6)
+            if let top, (top.kg ?? 0) > 0 { Text("\(SFmt.kg(top.kg)) kg").v3Rounded(18, .bold).fixedSize() }
+            if link { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+        }.foregroundStyle(V3C.ink).padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 62).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+    /// Réagir, commenter et refaire restent sous le pouce, même en bas d'une longue séance.
     @ViewBuilder private var bar: some View {
         if let det {
             V3GlassGroup { HStack(alignment: .bottom, spacing: 10) {
                 if owner != me {
                     Button { Task { await social.like(owner: owner, id: id, on: on(det), count: count(det)) } } label: {
-                        Label("\(count(det))", systemImage: on(det) ? "hands.clap.fill" : "hands.clap").symbolEffect(.bounce, value: on(det)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                            .padding(.horizontal, 16).frame(height: 48).foregroundStyle(on(det) ? V3C.accentSoft : V3C.ink)
+                        SClap(on: on(det), count: count(det)).padding(.horizontal, 16).frame(height: 50)
                     }.buttonStyle(.plain).v3Glass(Capsule(), tint: on(det) ? V3C.accent.opacity(0.3) : nil, interactive: true).accessibilityLabel(on(det) ? "Retirer ma réaction" : "Réagir").accessibilityValue("\(count(det)) réactions")
                 }
-                TextField("Ajouter un commentaire", text: $txt, axis: .vertical).lineLimit(1...4).focused($focus)
-                    .padding(.horizontal, 16).padding(.vertical, 13).v3Glass(RoundedRectangle(cornerRadius: 24, style: .continuous), interactive: true).submitLabel(.send).onSubmit(send)
-                if !txt.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 48, height: 48).background(V3C.accent, in: Circle()) }
-                        .buttonStyle(.plain).disabled(sending).accessibilityLabel("Envoyer")
+                if canRedo(det.act) && !writing {
+                    V3RoundButton(symbol: "bubble.left", size: 50, tint: V3C.ink) { Haptic.select(); write() }.accessibilityLabel("Commenter").transition(.opacity)
+                    Button("Refaire cette séance") { Haptic.hit(.light); redo = true }.buttonStyle(V3PrimaryStyle(height: 50)).transition(.opacity)
+                } else {
+                    STalkField(owner: owner, id: id, to: $to, glass: true, focus: $focus) { withAnimation(V3Motion.pass) { to = nil; writing = false } }.transition(.opacity)
                 }
             } }.padding(.horizontal, 16).padding(.vertical, 8).foregroundStyle(V3C.ink)
         }
     }
-    func saveEdit(_ c: SComment) {
-        let t = editTxt.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty, t != c.txt else { return }
-        Task {
-            do { let r = try await Social.shared.get(SReact.self, "/social/editcomment", "POST", ["owner": owner, "id": id, "cid": c.id, "txt": t]); det?.comments = r.comments }
-            catch { sendErr = error.localizedDescription }
-        }
-    }
     func load() async {
-        do { let d = try await Social.shared.get(SActDetail.self, "/social/act/\(owner)/\(id)"); social.settle([d.act.key]); det = d } catch { err = error.localizedDescription }
-    }
-    func send() {
-        let t = txt.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }
-        sending = true
-        Task {
-            do {
-                let r = try await Social.shared.get(SReact.self, "/social/comment", "POST", ["owner": owner, "id": id, "txt": t])
-                det?.comments = r.comments; txt = ""; focus = false
-                if let i = Social.shared.feed.firstIndex(where: { $0.owner == owner && $0.id == id }) { Social.shared.feed[i].comments = r.comments.count }
-            } catch { sendErr = error.localizedDescription }
-            sending = false
-        }
-    }
-    func del(_ c: SComment) {
-        Task { if let r = try? await Social.shared.get(SReact.self, "/social/uncomment", "POST", ["owner": owner, "id": id, "cid": c.id]) { det?.comments = r.comments } }
+        do {
+            let d = try await Social.shared.get(SActDetail.self, "/social/act/\(owner)/\(id)")
+            social.settle([d.act.key]); social.keep(owner, id, d.comments); det = d
+        } catch { err = error.localizedDescription }
     }
 }
 
@@ -1091,7 +1110,9 @@ struct SPersonPage: View {
                 if r == "following" { pill("Suivi", filled: false) { go("unfollow") } } else { pill("Suivre", filled: true) { go("follow") } }
             }
             switch r {
-            case "friend": Menu { Button("Retirer de mes amis", role: .destructive) { go("remove") } } label: { pillLabel("Amis", filled: false) }
+            case "friend":
+                if (p.acts ?? []).contains(where: { $0.exos?.first?.i != nil }) { NavigationLink(value: V3Route.versus(p.u, "")) { pillLabel("Se comparer", filled: true) }.buttonStyle(.plain) }
+                Menu { Button("Retirer de mes amis", role: .destructive) { go("remove") } } label: { pillLabel("Amis", filled: false) }
             case "out": pill("Demande envoyée", filled: false) { go("cancel") }
             case "in": pill("Accepter la demande", filled: true) { go("accept") }
             default: pill("Ajouter en ami", filled: p.vis != "public") { go("request") }
@@ -1323,7 +1344,7 @@ struct SNotifsPage: View {
                     V3Group {
                         ForEach(Array(s.notifs.enumerated()), id: \.offset) { i, n in
                             if i > 0 { V3Divider(inset: 64) }
-                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment") ? V3Route.socAct(V3Store.shared.data?.user.handle ?? "", n.act!) : n.type == "dish" ? V3Route.recipes : n.type == "removed" ? V3Route.legal : n.type == "feedback" ? V3Route.feedbacks : V3Route.person(n.from ?? "")) {
+                            NavigationLink(value: n.act != nil && (n.type == "like" || n.type == "comment" || n.type == "reply") ? V3Route.socAct(n.own ?? V3Store.shared.data?.user.handle ?? "", n.act!) : n.type == "dish" ? V3Route.recipes : n.type == "removed" ? V3Route.legal : n.type == "feedback" ? V3Route.feedbacks : V3Route.person(n.from ?? "")) {
                                 HStack(alignment: .top, spacing: 12) {
                                     SAvatar(name: n.fromName ?? n.from ?? "?", size: 36, u: n.from)
                                     VStack(alignment: .leading, spacing: 2) {
@@ -1374,6 +1395,7 @@ struct SNotifsPage: View {
         case "accept": s = "**\(who)** a accepté ta demande d'ami"
         case "like": s = "**\(who)** a réagi à ta séance \(n.actName ?? "")"
         case "comment": s = "**\(who)** a commenté \(n.actName ?? "ta séance") : « \(n.txt ?? "") »"
+        case "reply": s = "**\(who)** a répondu à ton commentaire : « \(n.txt ?? "") »"
         case "follow": s = "**\(who)** s'est abonné à toi"
         case "dish": s = "**\(who)** aime ton plat \(n.actName ?? "")"
         case "removed": s = "Une publication a été retirée (\(n.actName ?? "")). Motif : \(n.txt ?? ""). Tu peux contester : voir les conditions."

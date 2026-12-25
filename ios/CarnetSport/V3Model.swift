@@ -214,7 +214,7 @@ final class V3Store: ObservableObject {
     @Published var mediaIDs: Set<String> = []
     /// Données brutes des GIF animés, lus à la bonne vitesse par AnimatedImage.
     var animData: [String: Data] = [:]
-    struct StravaSt: Decodable { let configured, connected: Bool; let name: String; let err: Bool }
+    struct StravaSt: Decodable { let configured, connected: Bool; let name: String; let err: Bool; var solo, write, up, auto: Bool? }
     struct Acct: Decodable { let on: Bool; let name, u: String; let admin: Bool; let last: Double; var strava: StravaSt?; let obj, gym, spotify: String; let deload: Int; let cardio, embedded: Bool }
     struct CalIn: Codable, Equatable { var sex, neat: String; var sess, min: Int; var int, goal: String; var meals: Int; var bf: Double }
     struct CalB: Decodable { let w, h: Double; let age: Int }

@@ -86,6 +86,10 @@ targets:
         buildPhase: resources
       - path: ../solo.js
         buildPhase: resources
+      - path: ../strava.js
+        buildPhase: resources
+      - path: ../ami.js
+        buildPhase: resources
       - path: ../plan.js
         buildPhase: resources
       - path: ../push.js

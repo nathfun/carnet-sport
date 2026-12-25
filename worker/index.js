@@ -36,6 +36,39 @@ async function stravaToken(env, u) {
   const n = await r.json(); await env.KV.put(svKey(u), JSON.stringify({ ...t, access_token: n.access_token, refresh_token: n.refresh_token, expires_at: n.expires_at }));
   return n.access_token;
 }
+/* ---------- séances de muscu envoyées vers Strava ----------
+   La séance arrive déjà au format de Strava. Une clé « sup:<pseudo>:<séance> » retient l'envoi : la même séance ne part jamais deux fois. */
+const canWrite = t => /activity:write/.test((t && t.scope) || '');
+const upState = j => { const dup = String(j.error || '').match(/duplicate of[^0-9]*(\d+)/i); return j.activity_id ? { act: j.activity_id } : dup ? { act: +dup[1] } : j.error ? { error: 'Strava a refusé la séance. Réessaie plus tard.' } : null; };
+async function stravaPush(env, u, b, pause = 1500) {
+  const id = String(b.id || ''), d = b.data || {}, k = 'sup:' + u + ':' + id;
+  if (!/^[A-Za-z0-9_.-]{1,60}$/.test(id) || !Array.isArray(d.sets) || !d.sets.length || d.sets.length > 400 || !d.start_time) return { s: 400, error: 'Séance illisible.' };
+  const t = await env.KV.get(svKey(u), 'json'); if (!t || !canWrite(t)) return { s: 403, auth: true, error: 'Autorise d\'abord Braize à publier sur Strava.' };
+  const old = await env.KV.get(k, 'json') || {}; if (old.act) return { s: 200, ok: true, act: old.act };
+  const tok = await stravaToken(env, u); if (!tok) return { s: 502, error: 'Strava ne répond pas. Réessaie dans un moment.' };
+  const H = { Authorization: 'Bearer ' + tok }, keep = o => env.KV.put(k, JSON.stringify(o), { expirationTtl: 400 * 86400 });
+  const fail = r => r.status === 401 || r.status === 403 ? { s: 403, auth: true, error: 'Strava demande une nouvelle autorisation.' } : { s: 502, error: r.status === 429 ? 'Strava reçoit trop de demandes. Réessaie dans un quart d\'heure.' : 'Strava ne répond pas. Réessaie dans un moment.' };
+  let up = old.up;
+  if (!up) {
+    const f = new FormData(), ext = 'braize_' + id;
+    f.append('data_type', 'json'); f.append('sport_type', 'WeightTraining'); f.append('external_id', ext); f.append('name', String(b.name || 'Musculation').slice(0, 100)); f.append('description', String(b.description || '').slice(0, 2500));
+    f.append('file', new Blob([JSON.stringify(d)], { type: 'application/json' }), ext + '.json');
+    const r = await fetch('https://www.strava.com/api/v3/uploads', { method: 'POST', headers: H, body: f }).catch(() => ({ status: 0 })), j = r.json ? await r.json().catch(() => ({})) : {}, e = upState(j);
+    if (e && e.act) { await keep(e); return { s: 200, ok: true, act: e.act }; }
+    if (!r.ok || !j.id) return r.status === 400 ? { s: 400, error: 'Strava a refusé la séance.' } : fail(r);
+    up = j.id_str || String(j.id); await keep({ up });
+  }
+  // Strava prépare l'activité en quelques secondes. Si c'est plus long, l'app redemandera, sans nouvel envoi.
+  for (let i = 0; i < 4; i++) {
+    await new Promise(r => setTimeout(r, pause));
+    const r = await fetch('https://www.strava.com/api/v3/uploads/' + up, { headers: H }).catch(() => ({ status: 0 })); if (!r.ok) return fail(r);
+    const e = upState(await r.json().catch(() => ({}))); if (!e) continue;
+    if (e.act) { await keep(e); return { s: 200, ok: true, act: e.act }; }
+    await env.KV.delete(k); return { s: 400, error: e.error };
+  }
+  return { s: 202, wait: true };
+}
+const SOLO_ORIGIN = /^https:\/\/carnet-sport-sync\.[a-z0-9-]+\.workers\.dev$/;
 function toEntry(a) {
   const kind = RUN.includes(a.sport_type || a.type) ? 'run' : BIKE.includes(a.sport_type || a.type) ? 'bike' : null;
   if (!kind || !a.distance) return null;
@@ -66,6 +99,11 @@ async function fetchActivity(env, u, id) {
 async function solo(env, user, path) {
   if (!env.SOLO || !env.SYNC_KEY || !user || !user.admin) return null;
   try { const r = await env.SOLO.fetch('https://solo.internal' + path, { headers: { Authorization: 'Bearer ' + env.SYNC_KEY } }); return r.ok ? await r.json() : null; } catch (_) { return null; }
+}
+/* Envoyer une séance ou renouveler l'autorisation : même serveur solo, même réserve à l'administrateur. */
+async function soloPost(env, user, path, b) {
+  if (!env.SOLO || !env.SYNC_KEY || !user || !user.admin) return null;
+  try { const r = await env.SOLO.fetch('https://solo.internal' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + env.SYNC_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return { s: r.status, j: await r.json().catch(() => ({})) }; } catch (_) { return null; }
 }
 async function soloPull(env, user, me) {
   const s = await solo(env, user, '/state'), L = s && s.data && s.data.log; if (!Array.isArray(L)) return -1;
@@ -209,7 +247,7 @@ async function deleteAccount(env, u) {
   await wipeCoach(env, u);
   { let cursor; do { const r = await env.KV.list({ prefix: 'fb:', cursor }); for (const k of r.keys) { const x = await env.KV.get(k.name, 'json'); if (x && x.u === u) await env.KV.delete(k.name); } cursor = r.list_complete ? null : r.cursor; } while (cursor); }
   await env.KV.delete('du:' + u); await delPrefix(env, 'ph:' + u + ':'); await delPrefix(env, 'rc:dish:' + u + ':'); await delPrefix(env, 'rc:act:' + u + ':');
-  await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':');
+  await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':'); await delPrefix(env, 'sup:' + u + ':');
   const ux = (await getUser(env, u)) || { u }; if (ux.apple && ux.apple.rt) await appleCall(env, '/auth/revoke', ux.apple.aud, { token: ux.apple.rt, token_type_hint: 'refresh_token' });
   if (ux.premium && ux.premium.tx) { const k = 'tx:' + ux.premium.tx, x = await env.KV.get(k, 'json'); if (x && x.u === u) { delete x.u; await env.KV.put(k, JSON.stringify(x)); } }
   await dropAccount(env, ux);
@@ -331,7 +369,7 @@ function summary(l, sh, stripped = false) {
   const o = { id: l.id, kind: k, name: String(l.name || '').slice(0, 80), start: l.start, end: l.end };
   if (k === 'gym') {
     const ex = l.ex || [], sets = ex.reduce((a, e) => a + (e.sets || []).filter(x => x.t !== 'e').length, 0);
-    Object.assign(o, { nex: ex.length, nsets: sets, feel: l.feel || '', exos: ex.slice(0, 15).map(e => { const w = (e.sets || []).filter(x => x.t !== 'e'); const b = w.reduce((m, x) => (+String(x.kg).replace(',', '.') || 0) > m.kg ? { kg: +String(x.kg).replace(',', '.') || 0, r: x.r } : m, { kg: 0, r: 0 }); return sh.loads ? { n: e.n, best: b.kg ? b.kg + ' kg × ' + (b.r || '?') : '', sets: w.length, s: w.slice(0, 12).map(x => ({ kg: +String(x.kg || 0).replace(',', '.') || 0, r: +x.r || 0, t: x.t || '' })) } : { n: e.n, sets: w.length }; }) });
+    Object.assign(o, { nex: ex.length, nsets: sets, feel: l.feel || '', exos: ex.slice(0, 15).map(e => { const w = (e.sets || []).filter(x => x.t !== 'e'); const b = w.reduce((m, x) => (+String(x.kg).replace(',', '.') || 0) > m.kg ? { kg: +String(x.kg).replace(',', '.') || 0, r: x.r } : m, { kg: 0, r: 0 }); return sh.loads ? { i: String(e.id || ''), n: e.n, best: b.kg ? b.kg + ' kg × ' + (b.r || '?') : '', sets: w.length, s: w.slice(0, 12).map(x => ({ kg: +String(x.kg || 0).replace(',', '.') || 0, r: +x.r || 0, t: x.t || '' })) } : { i: String(e.id || ''), n: e.n, sets: w.length }; }) });
     if (sh.loads) o.vol = Math.round(l.vol || 0); if (sh.prs) o.prs = (l.prs || []).slice(0, 6);
   } else Object.assign(o, { km: l.km, sec: l.sec, pace: l.pace || null, kmh: l.kmh || null, elev: l.elev || 0, src: l.src || '' });
   // texte et photos ajoutés exprès pour le fil (la note privée de la séance n'est jamais envoyée)
@@ -488,7 +526,7 @@ export default {
       if (!r.ok) return page('Erreur Strava', r.status === 403 ? 'Strava refuse ce compte : l\'application Strava de Nathan n\'accepte pas encore d\'autres comptes (limite d\'athlètes).' : 'La connexion a échoué, réessaie dans un instant.');
       const t = await r.json();
       if (t.athlete && t.athlete.id) { const prev = await env.KV.get('sa:' + t.athlete.id); if (prev && prev !== su) return page('Compte Strava déjà utilisé', 'Ce compte Strava est déjà relié à un autre profil.'); await env.KV.put('sa:' + t.athlete.id, su); }
-      await env.KV.put(svKey(su), JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: t.expires_at, athlete_id: t.athlete && t.athlete.id, name: t.athlete ? (t.athlete.firstname || '') + ' ' + (t.athlete.lastname || '') : '' }));
+      await env.KV.put(svKey(su), JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: t.expires_at, scope: url.searchParams.get('scope') || '', athlete_id: t.athlete && t.athlete.id, name: t.athlete ? (t.athlete.firstname || '') + ' ' + (t.athlete.lastname || '') : '' }));
       const hook = await ensureWebhook(env, url.origin);
       const n = await backfill(env, su);
       return page('Strava connecté ✓', `${n > 0 ? n + ' sortie(s) ajoutée(s). ' : ''}${hook ? 'Tes prochaines courses et sorties vélo arriveront toutes seules dans l\'app.' : 'Les nouvelles sorties seront récupérées à chaque ouverture de l\'app.'}`);
@@ -772,6 +810,31 @@ export default {
       rows.sort((a, b) => b.vol - a.vol);
       return json(req, { gym: mine, rows: rows.slice(0, 50) });
     }
+    /* Entre amis : la meilleure charge de chaque semaine, sur 12 semaines, pour les exercices que plusieurs font.
+       Seulement les amis qui montrent leurs charges et acceptent les classements. */
+    if (p === '/social/versus' && req.method === 'GET') {
+      const F = await getF(env, me), want = String(url.searchParams.get('ex') || '').slice(0, 60), d = new Date(), day = (d.getUTCDay() + 6) % 7, next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 7), W = 7 * 864e5;
+      const E = new Map(), todo = [me, ...F.friends.slice(0, 60)];
+      await Promise.all(Array.from({ length: 8 }, async () => {
+        for (let u; (u = todo.shift());) {
+          const pv = await getPriv(env, u);
+          if (u !== me && (!pv.share.loads || !pv.share.rank || !pv.share.gym || !(await canSee(env, me, u, pv)))) continue;
+          const st = await env.KV.get(stKey(u), 'json'), name = await nameOf(env, u), mine = new Map();
+          for (const l of (st && st.data && st.data.log) || []) {
+            const w = 11 - Math.floor((next - 1 - l.start) / W); if (kindOf(l) !== 'gym' || (l.hide && u !== me) || w < 0 || w > 11) continue;
+            for (const e of l.ex || []) for (const s of e.sets || []) {
+              const kg = +String(s.kg || 0).replace(',', '.') || 0, r = +s.r || 0; if (s.t === 'e' || !(kg > 0) || !(r > 0) || !e.id) continue;
+              const id = String(e.id); let m = mine.get(id); if (!m) mine.set(id, m = { u, name, me: u === me, n: String(e.n || ''), kg: 0, r: 0, w: Array(12).fill(0) });
+              m.w[w] = Math.max(m.w[w], kg); if (kg > m.kg || (kg === m.kg && r > m.r)) { m.kg = kg; m.r = r; }
+            }
+          }
+          for (const [id, m] of mine) { const x = E.get(id) || { i: id, n: m.n, rows: [] }; if (m.me) x.n = m.n; delete m.n; x.rows.push(m); E.set(id, x); }
+        }
+      }));
+      const all = [...E.values()].filter(x => x.i === want || (x.rows.length > 1 && x.rows.some(r => r.me)));
+      all.sort((a, b) => (b.i === want) - (a.i === want) || b.rows.length - a.rows.length || a.n.localeCompare(b.n, 'fr'));
+      return json(req, { exs: all.slice(0, 12).map(x => ({ ...x, rows: x.rows.sort((a, b) => b.kg - a.kg) })), friends: F.friends.length });
+    }
     if ((p === '/social/follow' || p === '/social/unfollow') && req.method === 'POST') {
       const o = String(body.u || '').toLowerCase().replace(/^@/, ''); if (o === me || !(await getUser(env, o))) return json(req, { error: 'Pseudo introuvable.' }, 404);
       const A = await getF(env, me), B = await getF(env, o);
@@ -859,7 +922,12 @@ export default {
       const a = (await actsOf(env, o, 500)).find(x => x.id === id); if (!a) return json(req, { error: 'Activité introuvable.' }, 404);
       const k = 'r:' + o + ':' + id, r = (await env.KV.get(k, 'json')) || { likes: [], comments: [] };
       if (p === '/social/like') { if (r.likes.includes(me)) r.likes = without(r.likes, me); else { r.likes.push(me); await mark(env, me, k); await notify(env, o, { type: 'like', from: me, fromName: user.name, act: id, actName: a.name }); } }
-      else if (p === '/social/comment') { const txt = String(body.txt || '').trim().slice(0, 500); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); if (bad(txt)) return json(req, { error: 'Ce commentaire contient des mots interdits.' }, 400); if (await limited(env, 'com:' + me, 30, 600)) return json(req, { error: 'Doucement ! Réessaie dans quelques minutes.' }, 429); await mark(env, me, k); r.comments.push({ id: rnd(6), u: me, name: user.name, t: Date.now(), txt }); await notify(env, o, { type: 'comment', from: me, fromName: user.name, act: id, actName: a.name, txt: txt.slice(0, 80) }); }
+      else if (p === '/social/comment') { const txt = String(body.txt || '').trim().slice(0, 500); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); if (bad(txt)) return json(req, { error: 'Ce commentaire contient des mots interdits.' }, 400); if (await limited(env, 'com:' + me, 30, 600)) return json(req, { error: 'Doucement ! Réessaie dans quelques minutes.' }, 429); await mark(env, me, k);
+        // Une réponse se range toujours sous le premier commentaire de l'échange : un seul niveau, lisible sur un téléphone.
+        const to = r.comments.find(x => x.id === body.re), F0 = to && await getF(env, me), re = to && !cut(F0, to.u) ? to.re || to.id : '';
+        r.comments.push({ id: rnd(6), u: me, name: user.name, t: Date.now(), txt, ...(re ? { re } : {}) });
+        if (re && to.u !== o && to.u !== me && await canSee(env, to.u, o)) await notify(env, to.u, { type: 'reply', from: me, fromName: user.name, own: o, act: id, actName: a.name, txt: txt.slice(0, 80) });
+        await notify(env, o, { type: 'comment', from: me, fromName: user.name, act: id, actName: a.name, txt: txt.slice(0, 80) }); }
       else if (p === '/social/editcomment') { const c = r.comments.find(x => x.id === body.cid); const txt = String(body.txt || '').trim().slice(0, 500);
         if (!c || c.u !== me) return json(req, { error: 'Tu ne peux modifier que tes commentaires.' }, 403); if (!txt) return json(req, { error: 'Commentaire vide.' }, 400); if (bad(txt)) return json(req, { error: 'Ce commentaire contient des mots interdits.' }, 400); c.txt = txt; c.edited = Date.now(); }
       else { const c = r.comments.find(x => x.id === body.cid); if (!c || (c.u !== me && o !== me)) return json(req, { error: 'Impossible.' }, 403); r.comments = r.comments.filter(x => x.id !== body.cid); }
@@ -1020,15 +1088,25 @@ export default {
     // ---- Strava : routes de l'app ----
     if (p === '/strava/status' && req.method === 'GET') {
       const t = await env.KV.get(svKey(me), 'json');
-      if (!t) { const s = await solo(env, user, '/strava/status'); if (s && s.connected) return json(req, { configured: true, connected: true, solo: true, name: s.name || '', last: s.last || 0 }); }
-      return json(req, { configured: !!(env.STRAVA_CLIENT_ID && env.STRAVA_CLIENT_SECRET), connected: !!t, name: t ? t.name : '', last: t ? t.last || 0 : 0 });
+      if (!t) { const s = await solo(env, user, '/strava/status'); if (s && s.connected) return json(req, { configured: true, connected: true, solo: true, name: s.name || '', last: s.last || 0, write: !!s.write, up: s.write !== undefined }); }
+      return json(req, { configured: !!(env.STRAVA_CLIENT_ID && env.STRAVA_CLIENT_SECRET), connected: !!t, name: t ? t.name : '', last: t ? t.last || 0 : 0, write: canWrite(t), up: true });
     }
     if (p === '/strava/link' && req.method === 'POST') {
       if (!user.admin) return json(req, { error: 'Tes sorties arrivent par Apple Santé.' }, 403);
-      if (!env.STRAVA_CLIENT_ID) return json(req, { error: 'Strava pas configuré sur le serveur' }, 400);
-      const st = crypto.randomUUID(); await env.KV.put('stravastate:' + st, me, { expirationTtl: 900 });
-      const q = new URLSearchParams({ client_id: env.STRAVA_CLIENT_ID, redirect_uri: url.origin + '/strava/callback', response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:read_all', state: st });
+      if (!env.STRAVA_CLIENT_ID) {
+        const s = await solo(env, user, '/strava/status'); if (s && s.write === undefined) return json(req, { error: 'Le serveur Strava doit d\'abord être mis à jour.' }, 503);
+        const r = await soloPost(env, user, '/strava/link', { write: !!body.write, origin: url.origin.replace(/\/\/carnet-sport-sync-(proches|dev)\./, '//carnet-sport-sync.') }); if (r && r.j.url) return json(req, r.j);
+        return json(req, { error: 'Strava pas configuré sur le serveur' }, 400);
+      }
+      // Appelé par le serveur Proches, l'adresse vue ici n'est pas la vraie : il la donne, et seule celle de ce serveur est acceptée.
+      const st = crypto.randomUUID(), home = SOLO_ORIGIN.test(body.origin || '') ? body.origin : url.origin; await env.KV.put('stravastate:' + st, me, { expirationTtl: 900 });
+      const q = new URLSearchParams({ client_id: env.STRAVA_CLIENT_ID, redirect_uri: home + '/strava/callback', response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:read_all' + (body.write ? ',activity:write' : ''), state: st });
       return json(req, { url: 'https://www.strava.com/oauth/authorize?' + q });
+    }
+    if (p === '/strava/push' && req.method === 'POST') {
+      if (!user.admin) return json(req, { error: 'Réservé à l\'administrateur.' }, 403);
+      if (!(await env.KV.get(svKey(me)))) { const r = await soloPost(env, user, '/strava/push', body); if (r) return r.s === 404 ? json(req, { error: 'Le serveur Strava doit d\'abord être mis à jour.' }, 503) : json(req, r.j, r.s); }
+      const r = await stravaPush(env, me, body, env.STRAVA_PAUSE != null ? +env.STRAVA_PAUSE : 1500), { s, ...o } = r; return json(req, o, s);
     }
     if (p === '/strava/pull' && req.method === 'POST') {
       const t = await env.KV.get(svKey(me), 'json');

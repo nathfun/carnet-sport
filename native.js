@@ -267,7 +267,7 @@ function perfViews(){
 async function sendAcct(){ const c=C(), S=c.S(), Y=window.SYNC, on=!!Y?.on?.(), cf=Y?.cfg?.()||{}, u=cf.user||{}, P=window.PROFILE; let st=null;
   if(on){ try{ st=await (await Y.api('/strava/status')).json(); }catch(_){ st={err:true}; } }
   post('acct',{on,name:String(u.name||u.u||''),u:String(u.u||''),admin:!!u.admin,last:+cf.last||0,
-    strava:st?{configured:!!st.configured,connected:!!st.connected,name:String(st.name||'').trim(),err:!!st.err}:null,
+    strava:st?{configured:!!st.configured,connected:!!st.connected,name:String(st.name||'').trim(),err:!!st.err,solo:!!st.solo,write:!!st.write,up:!!st.up,auto:!!S.set.stravaEnvoi}:null,
     obj:String(S.set.obj||''),gym:String(S.set.gym||''),spotify:String(S.set.spotify||''),deload:+(window.DELOAD?.cfg?.().every||7),
     cardio:!!(P?.has?.('run')||P?.has?.('bike')),embedded:location.protocol==='file:'}); }
 function sendCal(){ const c=C(), S=c.S(), b=c.body(); S.tools ||= {};
@@ -579,7 +579,7 @@ function command(m) {
       sub:kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg · ${Math.round(((l.end||l.start)-l.start)/6e4)} min${l.prs?.length?' · '+l.prs.length+' PR':''}`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km${l.sec?' · '+Math.round(l.sec/60)+' min':''}`}));
     post('history',{list:L}); return; }
   /* Nutrition V3 : une question, une réponse (voir API dans nutri2.js). */
-  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('solo')?window.SOLO:fn.startsWith('salle')?window.SALLE:fn.startsWith('coachia')?window.COACHIA:fn.startsWith('coach')?window.COACH:fn.startsWith('forme')?window.FORME:window.NUTRI, no=e=>post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}), yes=data=>{ post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }, data=M.call(fn,m.a);
+  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('solo')?window.SOLO:fn.startsWith('strava')?window.STRAVA:fn.startsWith('ami')?window.AMI:fn.startsWith('salle')?window.SALLE:fn.startsWith('coachia')?window.COACHIA:fn.startsWith('coach')?window.COACH:fn.startsWith('forme')?window.FORME:window.NUTRI, no=e=>post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}), yes=data=>{ post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }, data=M.call(fn,m.a);
     if(typeof data?.then==='function') data.then(yes).catch(no); else yes(data); }catch(e){ post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}); } return; }
   if(m.op==='nsearch'){ post('nsearch',{list:window.NUTRI?.search?.(m.value)||[]}); return; }
   if(m.op==='eat'){ const g=Math.round(+m.g); if(g>0&&g<3000) window.NUTRI?.add?.(String(m.value),g); c.render(); sync(); return; }
@@ -607,6 +607,7 @@ function command(m) {
         else if(a==='spull'){ cf.strava=true; Y.saveCfg(); await Y.run({loud:true}); }
         else if(a==='sunlink'){ await Y.post('/strava/unlink'); cf.strava=false; Y.saveCfg(); c.toast('Strava déconnecté'); }
         else if(a==='slink'){ const j=await Y.post('/strava/link'); if(j.url){ location.href=j.url; return; } }
+        else if(a==='swrite'){ const j=await Y.post('/strava/link',{write:true}); if(j.url){ S.set.stravaEnvoi=true; S.set.stravaDepuis=Date.now(); c.save(); location.href=j.url; return; } }
         else if(a==='invite'){ press({sync:'invite'}); }
         else if(a==='login'){ Y.setLocal(false); c.render(); sync(); return; }
         else if(a==='logout'){ await Y.run(); try{ await Y.api('/auth/logout',{method:'POST'}); }catch(_){} await Y.wipe(); return; }
@@ -739,7 +740,7 @@ document.addEventListener('click',ev=>{
   if (ev.target.closest('[data-view]')) { classic=false; queueMicrotask(refreshScreen); }
 });
 
-window.__onSaved = e => { if(e && (e.ex||[]).length && e.start) post('workoutSaved',{start:+e.start,end:+(e.end||Date.now()),kg:+(C().body().w||70)}); };
+window.__onSaved = e => { window.STRAVA?.saved(e); if(e && (e.ex||[]).length && e.start) post('workoutSaved',{start:+e.start,end:+(e.end||Date.now()),kg:+(C().body().w||70)}); };
 /* Les paquets envoyés par l'app passent l'un après l'autre. */
 let healthTurn=Promise.resolve();
 const health=p=>(healthTurn=healthTurn.then(()=>healthRun(p)).catch(()=>{}));

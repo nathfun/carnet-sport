@@ -6,6 +6,7 @@ enum V3Route: Hashable {
     case calendar, flame, perf, succes, settings, chargeMax, chronos, nutrition, compare, history, pace, photos
     case model(String), modelEdit(String), exercises, exercise(String), appearance, account, calories, coach, generator, backup, security, accounts
     case socProfile, person(String), socFriends(Int), socPrivacy, socAct(String, String), socNotifs, legal, socBlocked, socReports, premium
+    case versus(String, String)
     case scanner, recipes, nutGoal, nutReview, nutTrain, nutPrefs, salle, coachMe, coachWeek(Double), feedback, feedbacks, fuel
     case recovery, fitness, effort, proteins, progressions, progression(String), forecast(String)
 }
@@ -66,6 +67,7 @@ struct V3RouteView: View {
                 case .socFriends(let t): SFriendsPage(tab: t)
                 case .socPrivacy: SPrivacyPage()
                 case .socAct(let o, let id): SActPage(owner: o, id: id)
+                case .versus(let u, let ex): SVersusPage(u: u, ex: ex)
                 case .socNotifs: SNotifsPage()
                 case .legal: V3LegalPage()
                 case .socBlocked: SBlockedPage()

@@ -367,6 +367,7 @@ struct V3EndSheet: View {
     @State private var ate = false
     @State private var shown = false
     @State private var publish = false
+    @State private var share = false
     @State private var buy = false
     @State private var error = ""
     /// Sans Premium : l'analyse offerte et l'offre.
@@ -395,12 +396,14 @@ struct V3EndSheet: View {
                     if !d.prs.isEmpty && (hero == nil || d.prs.count > 1) { note("trophy.fill", d.prs.count > 1 ? "\(d.prs.count) nouveaux records" : "Nouveau record", d.prs.joined(separator: ", ")) }
                     note("flame.fill", d.flame > 0 ? "\(d.flame) semaine\(d.flame > 1 ? "s" : "") de suite" : "Ta flamme se prépare", d.week ? "Cette semaine est validée." : "Continue cette semaine pour la garder.")
                     if !d.badges.isEmpty { note("medal.fill", d.badges.count > 1 ? "\(d.badges.count) badges débloqués" : "Badge débloqué", d.badges.joined(separator: ", ")) }
+                    if test.isEmpty { V3StravaLine(id: id) }
                     feeling(d)
                     if pro.unlocked { if me?.after != false && d.sets > 0 { CoachDayBody(id: id, stamp: feel, patient: feel.isEmpty, plain: true) } }
                     if let m = d.meal { meal(m) }
                     if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
                     VStack(spacing: 10) {
                         Button("Terminer") { dismiss() }.buttonStyle(V3PrimaryStyle(height: 54))
+                        if test.isEmpty && d.sets > 0 { Button { share = true } label: { Label("Partager ma séance", systemImage: "square.and.arrow.up") }.buttonStyle(CoachSoftButton()) }
                         Button { publish = true } label: { Label("Ajouter des photos et un texte", systemImage: "photo.on.rectangle") }.buttonStyle(CoachSoftButton())
                     }.padding(.top, 4)
                 }.padding(.horizontal, 16).padding(.bottom, 30)
@@ -415,6 +418,7 @@ struct V3EndSheet: View {
             await propose()
         }
         .onDisappear { V3Stage.loads = [] }
+        .sheet(isPresented: $share) { SShareCards(id: id) }
         .sheet(isPresented: $publish) { SActEditor(id: id, name: d?.name ?? "Séance", pub: ActPub(txt: "", ph: []), hide: false) }
         .sheet(isPresented: $buy) { if let t = pitch { V3Paywall(title: t) } else { V3Paywall() } }
     }

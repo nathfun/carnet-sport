@@ -65,6 +65,8 @@ struct V3AccountPage: View {
     @State private var busy = ""
     @State private var confirmLogout = false
     @State private var confirmStrava = false
+    @State private var sendGym: Bool?
+    @Environment(\.scenePhase) private var phase
     @State private var inviteText: String?
     @State private var inviteError = ""
     var a: V3Store.Acct? { store.acct }
@@ -74,6 +76,8 @@ struct V3AccountPage: View {
             if let a { content(a) } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
         }
         .onAppear { ui.command("acct") }
+        // Au retour de Strava, l'autorisation vient de changer.
+        .onChange(of: phase) { _, p in if p == .active { ui.command("acct") } }
         .onDisappear {
             guard let a = store.acct, loaded else { return }
             for (k, v, old) in [("obj", obj, a.obj), ("gym", gym, a.gym)] where v != old { ui.command("setpref", v, extra: ["key": k]) }
@@ -144,7 +148,7 @@ struct V3AccountPage: View {
             V3DataSection(admin: a.admin)
         }
         // Strava : réservé à l'administrateur (l'API Strava n'accepte que quelques comptes). Les autres passent par Apple Santé.
-        if a.cardio && a.admin && !AppMode.proches {
+        if a.admin && (a.strava?.connected == true || (a.cardio && !AppMode.proches)) {
             V3Header("Strava")
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
@@ -159,9 +163,11 @@ struct V3AccountPage: View {
                         HStack(spacing: 10) {
                             Button { act("spull") } label: { Label(busy == "spull" ? "Récupération…" : "Récupérer maintenant", systemImage: "arrow.down.circle").frame(maxWidth: .infinity).frame(height: 42) }
                                 .buttonStyle(.plain).font(.subheadline.weight(.semibold)).v3Glass(Capsule(), interactive: true)
-                            Button { confirmStrava = true } label: { Text("Déconnecter").frame(height: 42).padding(.horizontal, 16) }
-                                .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.red).v3Glass(Capsule(), interactive: true)
+                            if s.solo != true { Button { confirmStrava = true } label: { Text("Déconnecter").frame(height: 42).padding(.horizontal, 16) }
+                                .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.red).v3Glass(Capsule(), interactive: true) }
                         }
+                        V3Divider(inset: 0)
+                        stravaSend(s)
                     } else {
                         Button { open("acct:slink") } label: { Text("Connecter Strava").font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
                             .buttonStyle(.plain).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule())
@@ -191,6 +197,25 @@ struct V3AccountPage: View {
             .font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
     }
 
+    /// Envoyer ses séances de muscu : Strava demande une autorisation à part, une seule fois.
+    @ViewBuilder func stravaSend(_ s: V3Store.StravaSt) -> some View {
+        if s.up != true {
+            Text("L'envoi de tes séances de muscu arrive avec la prochaine mise à jour du serveur Strava.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        } else if s.write == true {
+            Toggle(isOn: Binding(get: { sendGym ?? (s.auto == true) }, set: { v in
+                sendGym = v; Haptic.select()
+                Task { if !(await Nut.shared.act("stravaauto", ["on": v])) { sendGym = nil }; ui.command("acct") }
+            })) {
+                VStack(alignment: .leading, spacing: 2) { Text("Envoyer mes séances de muscu").font(.body.weight(.semibold)); Text("À la fin de chaque séance, avec tous les exercices et toutes les séries.").font(.footnote).foregroundStyle(.secondary) }
+            }.tint(V3C.accent)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Tes séances de muscu peuvent partir sur Strava, exercices et séries compris. Strava te demande ton accord une fois.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button { act("swrite") } label: { Text("Autoriser l'envoi").font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
+                    .buttonStyle(.plain).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule())
+            }
+        }
+    }
     func stravaTitle(_ a: V3Store.Acct) -> String {
         guard a.on else { return "Strava" }
         guard let s = a.strava else { return "Vérification…" }
