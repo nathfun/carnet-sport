@@ -32,4 +32,16 @@ A = app([{ id: 'r1', kind: 'run', km: 5, sec: 1500, start: now - 9 * DAY }, { id
 let e = 0; for (const fn of ['constructor', 'coachzz', '__proto__']) try { A.c(fn); } catch (_) { e++; } try { A.c('coachday', { id: 'zz' }); } catch (_) { e++; } ok('demandes invalides refusées', e === 4, e);
 const big = app(Array.from({ length: 700 }, (_, i) => seance(700 - i, [[60, 8], [60, 8], [60, 8]])), prog(), 'a'), t0 = performance.now(); big.c('coachhome'); big.c('coachfollow'); const ms = performance.now() - t0; ok('rapide avec 700 séances (' + Math.round(ms) + ' ms)', ms < 1500, ms);
 ok('rien n\'est écrit en lecture', !big.S._n && !big.S.coach);
+{ // sans Premium : 3 analyses offertes, puis une proposition par semaine au plus
+  const L = [seance(40, [[24, 10]]), seance(30, [[24, 10]]), seance(20, [[24, 8]]), seance(12, [[26, 8], [26, 7]], { prs: ['Développé couché'] }), seance(8, [[26, 8]]), seance(5, [[28, 6]], { prs: ['Développé couché'] }), seance(1, [[28, 6]])], X = app(L, prog()), e = i => X.c('coachend', { id: L[i].id });
+  ok('nouveau compte : 3 analyses offertes', e(0).left === 3 && !e(0).used && e(0).offer === '', e(0));
+  ok('record avec une analyse en réserve : aucune offre', e(3).rec.kg === 26 && e(3).rec.old === 24 && e(3).rec.r === 8 && e(3).rec.e === 33 && e(3).rec.oe === 32 && e(3).offer === '', e(3));
+  X.c('coachfree', { id: L[0].id, use: true }); X.c('coachfree', { id: L[0].id, use: true }); ok('la même séance ne compte qu\'une fois', e(0).left === 2 && e(0).used, e(0)); ok('regarder ne consomme rien', X.c('coachfree', { id: L[1].id }).left === 2);
+  X.c('coachfree', { id: 'inconnue', use: true }); ok('séance inconnue : rien de consommé', e(1).left === 2); X.c('coachfree', { id: L[1].id, use: true }); X.c('coachfree', { id: L[2].id, use: true }); X.c('coachfree', { id: L[3].id, use: true });
+  ok('pas de 4e analyse', e(3).left === 0 && !e(3).used, X.S.offert); ok('une analyse offerte reste lisible', e(1).used && e(1).offer === ''); ok('offre après un record', e(3).offer === 'record'); ok('sans record : une phrase, une fois', e(4).offer === 'after');
+  X.c('coachoffer', { id: L[3].id, k: 'record' }); ok('même séance rouverte : même offre', e(3).offer === 'record'); ok('une offre par semaine au plus', e(4).offer === '' && e(5).offer === '');
+  X.S.offert.at -= 8 * DAY; ok('la semaine suivante', e(5).offer === 'record' && e(4).offer === 'after'); X.c('coachoffer', { id: L[4].id, k: 'after' }); X.S.offert.at -= 8 * DAY; ok('la phrase de fin ne revient pas', e(6).offer === '' && e(5).offer === 'record', X.S.offert);
+  const was = JSON.stringify(X.S.offert); ok('essai : rien n\'est compté', X.c('coachend', { id: L[6].id, test: 'free' }).left === 3 && X.c('coachend', { id: L[5].id, test: 'record' }).offer === 'record' && JSON.stringify(X.S.offert) === was); const s = X.c('coachsamples'); ok('séances d\'essai trouvées', s.last === L[6].id && s.rec === L[5].id, s);
+  ok('écritures envoyées au serveur', X.w.COACH.writes('coachfree') && X.w.COACH.writes('coachoffer')); X.S.log[0].prs = ['Développé couché']; ok('premier record sans charge d\'avant', e(0).rec.old === 0 && e(0).rec.oe === 0, e(0).rec);
+}
 console.log(bad ? bad + ' échec(s)' : 'tout passe'); process.exit(bad ? 1 : 0);

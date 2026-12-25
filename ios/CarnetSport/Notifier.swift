@@ -10,6 +10,18 @@ enum Notifier {
         center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
+    /// Demande l'autorisation si iOS ne l'a pas encore posée, et dit si les notifications passent.
+    static func ask() async -> Bool { (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
+
+    /// Fin de l'essai Premium : une seule notification, avant le premier paiement. Sans date, elle est retirée.
+    static func trial(_ at: Date?, body: String = "") {
+        center.removePendingNotificationRequests(withIdentifiers: ["premium-essai"])
+        guard let at, at > Date() else { return }
+        let c = UNMutableNotificationContent()
+        c.title = "Ton essai Premium se termine dans 2 jours"; c.body = body; c.sound = .default
+        center.add(UNNotificationRequest(identifier: "premium-essai", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at), repeats: false)))
+    }
+
     static func scheduleRest(at date: Date, body: String) {
         let c = UNMutableNotificationContent()
         c.title = "Repos terminé"

@@ -41,6 +41,9 @@ struct CoachEnd: Decodable {
     struct Meal: Decodable { let i: Int; let n, items: String; let kcal, p: Double }
     let id, name: String; let min, sets, vol, diff: Int; let prs: [String]; let flame: Int; let week: Bool
     let feel: String; let feels, badges: [String]; var meal: Meal?
+    /// Sans Premium : le record en chiffres, les analyses offertes restantes, et l'offre à montrer (« record », « after » ou rien).
+    struct Rec: Decodable { let n: String; let kg, old: Double; let r, e, oe: Int }
+    var rec: Rec?; var left: Int?; var used: Bool?; var offer: String?
 }
 
 /// Ouvre l'écran de fin quand une séance vient d'être enregistrée (iPhone ou montre).
@@ -280,7 +283,7 @@ struct CoachDayBody: View {
         .sheet(isPresented: $chat) { V3CoachChat(on: "day:" + id) }
         .sheet(isPresented: $consent) { V3CoachConsent() }
     }
-    func reload() async { if let v = await nut.get(CoachDay.self, "coachday", ["id": id]) { withAnimation(.easeOut(duration: 0.2)) { d = v } } }
+    func reload() async { if let v = await nut.get(CoachDay.self, "coachday", ["id": id]) { withAnimation(V3Motion.pass) { d = v } } }
     /// L'analyse calculée est déjà à l'écran : si l'IA ne répond pas, il ne manque rien.
     func write(_ asked: Bool) async {
         guard ai.st?.ok == true, !writing, let v = d, v.ia != true, asked || Date().timeIntervalSince1970 * 1000 - v.at < 2.2 * 86_400_000 else { return }
@@ -353,6 +356,8 @@ struct CoachDayBody: View {
 
 struct V3EndSheet: View {
     let id: String
+    /// Essai par l'administrateur : « free », « after » ou « record ». Rien n'est compté.
+    var test = ""
     @ObservedObject private var nut = Nut.shared
     @ObservedObject private var pro = Premium.shared
     @Environment(\.dismiss) private var dismiss
@@ -364,6 +369,15 @@ struct V3EndSheet: View {
     @State private var publish = false
     @State private var buy = false
     @State private var error = ""
+    /// Sans Premium : l'analyse offerte et l'offre.
+    private enum Gift { case idle, reading, open }
+    @State private var gift = Gift.idle
+    @State private var left = 0
+    @State private var offer = ""
+    @State private var offerUp = false
+    @State private var talk: V3Mood?
+    /// Le grand écran de record ne concerne que la version où Premium se vend.
+    private var hero: CoachEnd.Rec? { AppMode.free ? nil : d?.rec }
     var body: some View {
         ScrollView {
             if let d {
@@ -372,17 +386,17 @@ struct V3EndSheet: View {
                         Text("Séance terminée").font(.system(size: 32, weight: .heavy)).tracking(-0.5)
                         Text(d.name).font(.headline).foregroundStyle(.secondary)
                     }.padding(.top, 26)
-                    flame(d)
+                    if let r = hero { V3RecordHero(rec: r, plates: V3Stage.loads.count) } else { flame(d) }
                     HStack(spacing: 10) {
                         tile("\(d.min)", "min", "durée"); tile("\(d.sets)", "", d.sets > 1 ? "séries" : "série")
                         tile(Fmt.num(Double(d.vol), 0), "kg", d.diff == 0 ? "soulevés" : "\(d.diff > 0 ? "+" : "−")\(Fmt.num(Double(abs(d.diff)), 0)) kg")
                     }
-                    if !d.prs.isEmpty { note("trophy.fill", d.prs.count > 1 ? "\(d.prs.count) nouveaux records" : "Nouveau record", d.prs.joined(separator: ", ")) }
+                    if !pro.unlocked { coach(d) }
+                    if !d.prs.isEmpty && (hero == nil || d.prs.count > 1) { note("trophy.fill", d.prs.count > 1 ? "\(d.prs.count) nouveaux records" : "Nouveau record", d.prs.joined(separator: ", ")) }
                     note("flame.fill", d.flame > 0 ? "\(d.flame) semaine\(d.flame > 1 ? "s" : "") de suite" : "Ta flamme se prépare", d.week ? "Cette semaine est validée." : "Continue cette semaine pour la garder.")
                     if !d.badges.isEmpty { note("medal.fill", d.badges.count > 1 ? "\(d.badges.count) badges débloqués" : "Badge débloqué", d.badges.joined(separator: ", ")) }
                     feeling(d)
                     if pro.unlocked { if me?.after != false && d.sets > 0 { CoachDayBody(id: id, stamp: feel, patient: feel.isEmpty, plain: true) } }
-                    else { teaser }
                     if let m = d.meal { meal(m) }
                     if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
                     VStack(spacing: 10) {
@@ -395,25 +409,72 @@ struct V3EndSheet: View {
         }
         .scrollIndicators(.hidden).background(V3Background()).foregroundStyle(V3C.ink).preferredColorScheme(V3C.scheme)
         .task {
-            do { let v = try await nut.call(CoachEnd.self, "coachend", ["id": id]); feel = v.feel; d = v; Haptic.note(.success) }
+            do { let v = try await nut.call(CoachEnd.self, "coachend", ["id": id, "test": test]); feel = v.feel; left = v.left ?? 0; offer = v.offer ?? ""; gift = v.used == true ? .open : .idle; d = v; Haptic.note(.success) }
             catch { self.error = "Ta séance est bien enregistrée. Tu la retrouves dans ton historique." }
             me = await nut.get(CoachMe.self, "coachme")
+            await propose()
         }
         .onDisappear { V3Stage.loads = [] }
         .sheet(isPresented: $publish) { SActEditor(id: id, name: d?.name ?? "Séance", pub: ActPub(txt: "", ph: []), hide: false) }
-        .sheet(isPresented: $buy) { V3Paywall() }
+        .sheet(isPresented: $buy) { if let t = pitch { V3Paywall(title: t) } else { V3Paywall() } }
+    }
+
+    // MARK: Sans Premium
+
+    /// Une seule chose à la fois : l'analyse offerte, puis l'offre, sinon la ligne discrète.
+    @ViewBuilder private func coach(_ d: CoachEnd) -> some View {
+        if gift == .open {
+            VStack(alignment: .leading, spacing: 14) { CoachDayBody(id: id, stamp: feel, plain: true); if d.used != true { V3Pips(left: left).padding(.horizontal, 4) } }.transition(.opacity.combined(with: .offset(y: 24)))
+        } else if left > 0 && d.sets > 0 {
+            V3FreeCard(left: left, sets: d.sets, reading: gift == .reading) { analyse() }.transition(.opacity)
+        } else if offer == "record" || offer == "after", pro.monthly != nil || pro.yearly != nil {
+            // La place est déjà prise pendant que le record s'anime : la carte apparaît sans rien pousser.
+            V3OfferCard(title: offer == "record" ? "Et la prochaine fois ?" : "Braizy a suivi 3 de tes séances",
+                        text: offer == "record" ? "À partir de ce record, Braizy prépare tes charges pour chaque exercice." : "Avec Premium, il continue à chaque séance : tes charges avant, ses conseils pendant, son analyse après.",
+                        button: pro.trial ? "Essayer \(pro.trialDays) jours gratuits" : "Voir Premium") { buy = true } later: { withAnimation(V3Motion.pass) { offer = "" } }
+                .opacity(offerUp ? 1 : 0).offset(y: offerUp ? 0 : 50).allowsHitTesting(offerUp).accessibilityHidden(!offerUp).transition(.opacity)
+        } else { teaser.transition(.opacity) }
+    }
+    /// Le titre de la page Premium reprend ce que la personne vient de vivre.
+    private var pitch: String? {
+        guard !offer.isEmpty else { return nil }
+        if offer == "record", let r = d?.rec { return "\(Fmt.num(r.kg)) kg × \(r.r), c'est fait. Braizy prépare la suite." }
+        return offer == "after" ? "Braizy connaît déjà 3 de tes séances" : nil
+    }
+    private func analyse() {
+        guard gift == .idle else { return }
+        Haptic.select(); error = ""; talk = .pense; withAnimation(V3Motion.pass) { gift = .reading }
+        Task { @MainActor in
+            async let pause: ()? = try? Task.sleep(nanoseconds: 1_700_000_000)
+            let r = test.isEmpty ? await nut.get(CoachFree.self, "coachfree", ["id": id, "use": true]) : CoachFree(left: 2, used: true)
+            _ = await pause
+            guard let r, r.used else { talk = nil; withAnimation(V3Motion.pass) { gift = .idle }; error = "L'analyse n'a pas pu s'ouvrir. Réessaie."; return }
+            talk = .parle; Haptic.note(.success); withAnimation(V3Motion.pass) { gift = .open }
+            try? await Task.sleep(nanoseconds: 900_000_000); left = r.left
+            try? await Task.sleep(nanoseconds: 1_500_000_000); talk = nil
+        }
+    }
+    /// L'offre arrive après le record, jamais en même temps, et elle est comptée une fois affichée.
+    private func propose() async {
+        guard !pro.unlocked, !offer.isEmpty else { return }
+        if pro.monthly == nil && pro.yearly == nil { await pro.load() }
+        guard pro.monthly != nil || pro.yearly != nil else { return }
+        try? await Task.sleep(nanoseconds: offer == "record" ? 1_900_000_000 : 500_000_000)
+        guard !Task.isCancelled, !offer.isEmpty else { return }
+        withAnimation(V3Motion.pass) { offerUp = true }
+        if test.isEmpty { _ = await nut.get(NutOK.self, "coachoffer", ["id": id, "k": offer]) }
     }
     /// Un record, ou la séance qui valide la semaine : la flamme soulève la barre. Sinon, elle se tient au milieu de la barre remplie.
     @ViewBuilder private func flame(_ d: CoachEnd) -> some View {
         let h = V3Store.shared.data?.home, loads = V3Stage.loads
         if !d.prs.isEmpty || (d.week && h.map { $0.sessions == max($0.goal, 1) } == true) {
-            V3Mascot(mood: shown ? .fiere : .present, height: 138, arms: true, plates: loads.count)
+            V3Mascot(mood: talk ?? (shown ? .fiere : .present), height: 138, arms: true, plates: loads.count)
                 .frame(maxWidth: .infinity).padding(.top, 16).padding(.bottom, 4)
                 .task { try? await Task.sleep(nanoseconds: 350_000_000); shown = true }
         } else {
             ZStack {
                 if !loads.isEmpty { V3Barbell(loads: shown ? loads : loads.map { _ in 0 }, height: 96) }
-                V3Mascot(height: loads.isEmpty ? 104 : 84)
+                V3Mascot(mood: talk ?? .present, height: loads.isEmpty ? 104 : 84)
             }.frame(maxWidth: .infinity).padding(.vertical, 6).onAppear { shown = true }
         }
     }

@@ -1,7 +1,11 @@
 import SwiftUI
 import PhotosUI
 
-struct IDBox: Identifiable { let id: String }
+struct IDBox: Identifiable {
+    let id: String
+    /// Essai de l'écran de fin par l'administrateur.
+    var test = ""
+}
 
 // MARK: - Analyse d'une séance
 
@@ -12,6 +16,8 @@ struct V3AnalysisSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var publish = false
     @ObservedObject private var pro = Premium.shared
+    /// Une des 3 analyses offertes : elle reste lisible.
+    @State private var gift = false
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -24,7 +30,7 @@ struct V3AnalysisSheet: View {
                                 if let t = a.start { Text(Date(timeIntervalSince1970: t / 1000).formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "fr_FR")))).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
-                        if pro.unlocked && a.kind == "gym" { CoachDayBody(id: id) }
+                        if (pro.unlocked || gift) && a.kind == "gym" { CoachDayBody(id: id) }
                         if let t = a.pub?.txt, !t.isEmpty { Text(t).font(.body).fixedSize(horizontal: false, vertical: true) }
                         if let ph = a.pub?.ph, !ph.isEmpty { SPhotoStrip(u: store.data?.user.handle ?? "", ids: ph) }
                         Button { publish = true } label: {
@@ -74,6 +80,7 @@ struct V3AnalysisSheet: View {
         }
         .preferredColorScheme(V3C.scheme)
         .onAppear { ui.command("analysis", id) }
+        .task { if !pro.unlocked, let f = await Nut.shared.get(CoachFree.self, "coachfree", ["id": id]) { gift = f.used } }
         .sheet(isPresented: $publish) { if let a = store.analysis[id] { SActEditor(id: id, name: a.name ?? "Séance", pub: a.pub ?? ActPub(txt: "", ph: []), hide: a.hide ?? false) } }
     }
 }

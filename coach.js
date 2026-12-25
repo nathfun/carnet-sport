@@ -158,18 +158,45 @@ function act(a) { const s = S(), L = Array.isArray(a.list) ? a.list : []; let n 
 function take(sid) { const s = S(), p = s.program.find(x => String(x.id) === String(sid)); if (!p) throw new Error('Séance introuvable'); if (window.DELOAD?.active()) return { ok: true }; const c = { ...(s.coach || {}), next: { ...(s.coach?.next || {}) } }; let n = 0; for (const e of p.ex || []) { const x = nextOf(e.id, p.id); if (x?.down) { c.next[e.id] = { kg: x.kg, t: Date.now() }; n++; } } if (n) { s.coach = c; C().save(); } return { ok: true }; }
 /* ---------- fin de séance (pour tout le monde, avec ou sans Premium) ---------- */
 const FEEL = ['Épuisé', 'Difficile', 'Correct', 'En forme', 'Au top'];
-function end(id) {
+function end(id, test) {
   const s = S(), l = s.log.find(x => String(x.id) === String(id)); if (!l) throw new Error('Séance introuvable'); const prev = l.sid ? s.log.filter(x => x.sid === l.sid && x.start < l.start).at(-1) : null, st = C().streak?.() || { n: 0, ok: false }, won = +l.end - 6e4;
   const meal = (() => { try { return window.NUTRI?.afterWorkout() || null; } catch (_) { return null; } })();
-  return { id: String(l.id), name: String(l.name || 'Séance'), min: Math.max(1, Math.round((l.end - l.start) / 6e4)), sets: (l.ex || []).reduce((a, e) => a + work(e).length, 0), vol: Math.round(+l.vol || 0), diff: prev ? Math.round((+l.vol || 0) - (+prev.vol || 0)) : 0, prs: [...new Set(l.prs || [])].map(String), flame: +st.n || 0, week: !!st.ok, feel: String(l.feel || ''), feels: FEEL,
+  const rec = record(l);
+  return { rec, ...proposal(String(l.id), rec, ['free', 'after', 'record'].includes(test) ? test : ''), id: String(l.id), name: String(l.name || 'Séance'), min: Math.max(1, Math.round((l.end - l.start) / 6e4)), sets: (l.ex || []).reduce((a, e) => a + work(e).length, 0), vol: Math.round(+l.vol || 0), diff: prev ? Math.round((+l.vol || 0) - (+prev.vol || 0)) : 0, prs: [...new Set(l.prs || [])].map(String), flame: +st.n || 0, week: !!st.ok, feel: String(l.feel || ''), feels: FEEL,
     badges: (window.BADGES2 || []).filter(b => +(s.badges?.[b.id] || 0) >= Math.max(won, Date.now() - 12 * 36e5)).map(b => String(b.n)).slice(0, 4), meal: meal ? { i: +meal.i, n: String(meal.n), items: String(meal.items), kcal: +meal.kcal || 0, p: +meal.p || 0 } : null };
 }
+/* ---------- sans Premium : 3 analyses offertes, puis une proposition au bon moment ----------
+   L'analyse est calculée ici : l'offrir ne coûte rien. Le compte est rangé avec les données de la personne, donc il suit son compte.
+   Une proposition par semaine au plus, jamais tant qu'il reste une analyse offerte. */
+const GIFTS = 3, gifts = () => { const o = S().offert || {}; return { ids: Array.isArray(o.ids) ? o.ids.map(String) : [], at: +o.at || 0, on: String(o.on || ''), end: !!o.end }; };
+/* Le record le plus net de la séance : la charge la plus lourde, celle d'avant, et la force estimée. */
+function record(l) {
+  let m = null; const P = new Set((l.prs || []).map(String));
+  for (const e of l.ex || []) {
+    const w = work(e); if (!P.has(String(e.n)) || !w.length) continue; const kg = Math.max(...w.map(x => num(x.kg))), old = occur(e.id, l.start).flatMap(x => x.w), was = Math.max(0, ...old.map(x => num(x.kg))); if (!(kg > 0)) continue;
+    const g = was > 0 ? kg / was : 1, est = Math.round(e1(top(w))), before = old.length ? Math.round(e1(top(old))) : 0; if (!m || g > m.g) m = { g, n: short(e.n), kg: r1(kg), old: was > 0 && was < kg ? r1(was) : 0, r: Math.max(...w.filter(x => num(x.kg) === kg).map(x => num(x.r))), e: est, oe: before < est ? before : 0 };
+  }
+  if (m) delete m.g; return m;
+}
+function proposal(id, rec, test) {
+  if (test) return { left: test === 'free' ? GIFTS : 0, used: false, offer: test === 'free' ? '' : test };
+  const o = gifts(), used = o.ids.includes(id), left = Math.max(0, GIFTS - o.ids.length), ok = !used && !left && (o.on === id || Date.now() - o.at > 7 * DAY);
+  return { left, used, offer: !ok ? '' : rec ? 'record' : !o.end || o.on === id ? 'after' : '' };
+}
+function free(a) {
+  if (a.reset) { delete S().offert; C().save(); return { left: GIFTS, used: false }; }
+  const id = String(a.id), o = gifts(); if (a.use && !o.ids.includes(id) && o.ids.length < GIFTS && S().log.some(x => String(x.id) === id && kindOf(x) === 'gym')) { o.ids.push(id); S().offert = o; C().save(); }
+  return { left: Math.max(0, GIFTS - o.ids.length), used: o.ids.includes(id) };
+}
+function offered(a) { const o = gifts(); S().offert = { ...o, at: o.on === String(a.id) ? o.at : Date.now(), on: String(a.id), end: o.end || a.k === 'after' }; C().save(); return { ok: true }; }
+/* Pour revoir l'écran de fin depuis la page de test : la dernière séance, et la dernière avec un record. */
+const samples = () => { const G = gymLog(); return { last: String(G.at(-1)?.id || ''), rec: String(G.filter(l => record(l)).at(-1)?.id || '') }; };
 function feel(a) { const l = S().log.find(x => String(x.id) === String(a.id)); if (!l || !FEEL.includes(a.feel)) throw new Error('Demande invalide'); l.feel = a.feel; C().save(); return { ok: true }; }
 function eat(i) { const m = window.NUTRI?.afterWorkout(); if (!m || m.i !== +i) throw new Error('Repas introuvable'); window.NUTRI.ate(m.i); C().save(); return { ok: true }; }
 const me = () => { const c = cfg(); return { tone: c.tone, before: c.before, during: c.during, after: c.after, sunday: c.sunday, sens: c.sens, pref: c.pref, obj: String(S().set.obj || ''), salle: window.SALLE?.name?.() || '', goal: +S().set.goal || 1 }; };
 function setMe(a) { const s = S(), c = s.coach = { ...(s.coach || {}) }; for (const k of ['before', 'during', 'after', 'sunday']) if (typeof a[k] === 'boolean') c[k] = a[k]; if (['direct', 'doux', 'tech'].includes(a.tone)) c.tone = a.tone; for (const k of ['sens', 'pref']) if (typeof a[k] === 'string') c[k] = a[k].trim().slice(0, 160); if (typeof a.obj === 'string') { const t = a.obj.trim().slice(0, 200); if (t) s.set.obj = t; else delete s.set.obj; } C().save(); return me(); }
 function home() { const c = cfg(), G = gymLog(), l = G.at(-1), w = new Date().getDay(), t = w === 0 ? Date.now() : addD(monday(Date.now()), -7), wk = week(t); return { brief: c.before ? before() : null, last: l ? { id: String(l.id), t: S().coachIA?.day?.[String(l.id)]?.t || analyse(l).title, name: String(l.name || 'Séance'), at: +l.start } : null, week: c.sunday && (w === 0 || w <= 2) && (wk.sessions || wk.run || wk.bike) ? { at: wk.at, t: wk.title } : null }; }
-const API = { coachhome: home, coachday: a => dayView(a.id, a.raw), coachapply: a => apply(a.id), coachfollow: follow, coachweek: a => { const w = week(+a.t || Date.now()), x = S().coachIA?.week?.[String(w.at)]; return { ...w, ia: !!x, ...(x ? { title: x.t, text: x.x } : {}) }; }, coachdo: act, coachtake: a => take(a.sid), coachend: a => end(a.id), coachfeel: feel, coachmeal: a => eat(a.i), coachme: me, coachset: setMe, coachclear: () => { delete S().coach; C().save(); return me(); } };
-const W = new Set(['coachapply', 'coachdo', 'coachtake', 'coachfeel', 'coachmeal', 'coachset', 'coachclear']);
+const API = { coachhome: home, coachday: a => dayView(a.id, a.raw), coachapply: a => apply(a.id), coachfollow: follow, coachweek: a => { const w = week(+a.t || Date.now()), x = S().coachIA?.week?.[String(w.at)]; return { ...w, ia: !!x, ...(x ? { title: x.t, text: x.x } : {}) }; }, coachdo: act, coachtake: a => take(a.sid), coachend: a => end(a.id, a.test), coachfree: free, coachoffer: offered, coachsamples: samples, coachfeel: feel, coachmeal: a => eat(a.i), coachme: me, coachset: setMe, coachclear: () => { delete S().coach; C().save(); return me(); } };
+const W = new Set(['coachfree', 'coachoffer', 'coachapply', 'coachdo', 'coachtake', 'coachfeel', 'coachmeal', 'coachset', 'coachclear']);
 window.COACH = { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => W.has(fn), during, analyse, next: nextOf, load: id => { const c = cfg().next[id], l = occur(id).at(-1); return c && (!l || c.t > l.l.start) ? c.kg : null; } };
 }

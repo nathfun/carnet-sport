@@ -15,6 +15,10 @@ import StoreKit
     @Published var monthly: Product?
     @Published var yearly: Product?
     @Published var trial = false
+    /// Durée de l'essai réglée dans App Store Connect.
+    @Published var trialDays = 7
+    /// Fin de l'essai en cours, quand il va se transformer en abonnement payant.
+    @Published var trialEnd: Date?
     @Published var loading = true
     @Published var busy = false
     @Published var error = ""
@@ -51,7 +55,10 @@ import StoreKit
         if let list = try? await Product.products(for: [Self.monthlyID, Self.yearlyID]) {
             monthly = list.first { $0.id == Self.monthlyID }
             yearly = list.first { $0.id == Self.yearlyID }
-            if let s = yearly?.subscription, s.introductoryOffer != nil { trial = await s.isEligibleForIntroOffer } else { trial = false }
+            if let s = yearly?.subscription, let o = s.introductoryOffer, o.paymentMode == .freeTrial {
+                trialDays = o.period.value * (o.period.unit == .day ? 1 : o.period.unit == .week ? 7 : o.period.unit == .month ? 30 : 365)
+                trial = await s.isEligibleForIntroOffer
+            } else { trial = false }
         }
         loading = false
     }
@@ -70,6 +77,8 @@ import StoreKit
         for s in states {
             if case .verified(let i) = s.renewalInfo, i.currentProductID == plan { renews = i.willAutoRenew }
         }
+        trialEnd = found.flatMap { Self.onTrial($0) && renews ? $0.expirationDate : nil }
+        remind()
         // Le serveur vérifie l'achat, puis montre l'anneau aux autres.
         let who = handle
         guard !who.isEmpty else { return }
@@ -82,6 +91,15 @@ import StoreKit
         if UserDefaults.standard.dictionary(forKey: key) as? [String: Double] != new { objectWillChange.send(); UserDefaults.standard.set(new, forKey: key) }
         // Fin de l'abonnement : on revient à une couleur gratuite. Seulement après la réponse du serveur, qui peut avoir offert Premium.
         if !unlocked && V3C.palette.premium { UserDefaults.standard.set("orange", forKey: "v3Accent") }
+    }
+    private static func onTrial(_ t: StoreKit.Transaction) -> Bool {
+        if #available(iOS 17.2, *) { return t.offer?.type == .introductory && t.offer?.paymentMode == .freeTrial }
+        return t.offerType == .introductory
+    }
+    /// Promis sur la page d'abonnement : une notification avant le premier paiement. Retirée si la personne annule.
+    func remind() {
+        guard let end = trialEnd, let at = Calendar.current.date(byAdding: .day, value: -V3Trial.notice, to: end) else { Notifier.trial(nil); return }
+        Notifier.trial(at, body: "Premier paiement\(yearly.map { " de \($0.displayPrice)" } ?? "") le \(V3Trial.text(end)). Pour ne rien payer, annule au moins 24 heures avant dans les réglages de l'App Store.")
     }
     func buy(_ p: Product) async {
         busy = true; error = ""
@@ -171,6 +189,7 @@ struct V3ProGate<Content: View>: View {
     @ObservedObject private var pro = Premium.shared
     @State private var buy = false
     var body: some View {
+        Group {
         if pro.unlocked { content() }
         else {
             V3Page(title: title) {
@@ -180,8 +199,9 @@ struct V3ProGate<Content: View>: View {
                     Text(text).foregroundStyle(.secondary)
                     Button("Découvrir Premium") { buy = true }.buttonStyle(V3PrimaryStyle(height: 52)).padding(.top, 6)
                 }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
-            }.sheet(isPresented: $buy) { V3Paywall() }
+            }
         }
+        }.sheet(isPresented: $buy) { V3Paywall() } // posée dehors : elle reste ouverte quand l'achat débloque la page
     }
 }
 
@@ -199,90 +219,6 @@ struct V3GoldStyle: ButtonStyle {
             .frame(maxWidth: .infinity).frame(height: height).background(V3Gold.fill, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(V3Motion.touch, value: configuration.isPressed)
-    }
-}
-
-// MARK: - Page d'abonnement
-
-struct V3Paywall: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var pro = Premium.shared
-    @ObservedObject private var store = V3Store.shared
-    @State private var year = true
-    @State private var legal = false
-    private var chosen: Product? { year ? pro.yearly : pro.monthly }
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 22) {
-                HStack {
-                    V3RoundButton(symbol: "xmark", size: 40, tint: V3C.ink) { dismiss() }.accessibilityLabel("Fermer")
-                    Spacer()
-                    Button("Restaurer") { Task { await pro.restore() } }.foregroundStyle(.secondary).disabled(pro.busy)
-                }
-                VStack(spacing: 10) {
-                    V3Avatar(name: store.data?.user.name ?? "", size: 84, gold: true).padding(.bottom, 6)
-                    Text("Premium").font(.system(size: 36, weight: .heavy)).foregroundStyle(V3Gold.fill)
-                    Text("Un coach qui connaît chacune de tes séances.").font(.body).multilineTextAlignment(.center)
-                }
-                VStack(alignment: .leading, spacing: 16) {
-                    line("bubble.left", "Coach", "Il lit tes séances et te dit quoi changer")
-                    line("fork.knife", "Alimentation avancée", "Ta vraie dépense, tes repas autour des séances, et des rappels pour tes collations et ton eau")
-                    line("paintbrush", "Thèmes exclusifs", "Or et Carbone")
-                    line("star", "Anneau doré", "Autour de ta photo, visible par tes amis")
-                    V3ProStarLegend()
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
-                if pro.monthly == nil && pro.yearly == nil {
-                    if pro.loading { ProgressView().padding(.vertical, 30) }
-                    else {
-                        VStack(spacing: 10) {
-                            Text("Les abonnements ne sont pas disponibles pour le moment.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                            Button("Réessayer") { Task { await pro.load() } }.foregroundStyle(V3Gold.text)
-                        }.padding(18).frame(maxWidth: .infinity).v3Card()
-                    }
-                } else {
-                    VStack(spacing: 10) {
-                        if let y = pro.yearly { plan(true, "Annuel", pro.yearlyPerMonth.map { "Soit \($0) par mois" } ?? "", y.displayPrice, pro.saving.map { "\($0) % de moins" } ?? "") }
-                        if let m = pro.monthly { plan(false, "Mensuel", "", m.displayPrice, "") }
-                    }
-                    if let p = chosen {
-                        VStack(spacing: 10) {
-                            Button { Task { await pro.buy(p) } } label: {
-                                if pro.busy { ProgressView().tint(V3Gold.ink) } else { Text(year && pro.trial ? "Essayer 7 jours gratuits" : "S'abonner") }
-                            }.buttonStyle(V3GoldStyle()).disabled(pro.busy)
-                            Text("\(year && pro.trial ? "Puis " : "")\(p.displayPrice) par \(year ? "an" : "mois"), renouvelé automatiquement. Annulable à tout moment dans les réglages de l'App Store.")
-                                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        }
-                    }
-                }
-                if !pro.error.isEmpty { Text(pro.error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
-                Button("Conditions et confidentialité") { legal = true }.font(.footnote).foregroundStyle(.secondary)
-            }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 40)
-        }
-        .scrollIndicators(.hidden)
-        .background(V3Background())
-        .onChange(of: pro.active) { _, on in if on { dismiss() } }
-        .onAppear { if pro.yearly == nil && pro.monthly != nil { year = false } }
-        .sheet(isPresented: $legal) { NavigationStack { V3LegalPage().background(V3Background()).toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { legal = false } } } } }
-        .preferredColorScheme(V3C.scheme)
-    }
-    func line(_ i: String, _ t: String, _ s: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: i).font(.system(size: 20, weight: .medium)).foregroundStyle(V3Gold.text).frame(width: 28)
-            VStack(alignment: .leading, spacing: 1) { Text(t).font(.body.weight(.semibold)); Text(s).font(.subheadline).foregroundStyle(.secondary) }
-        }
-    }
-    func plan(_ y: Bool, _ t: String, _ sub: String, _ price: String, _ note: String) -> some View {
-        let on = year == y
-        return Button { Haptic.select(); year = y } label: {
-            HStack(spacing: 12) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 24)).foregroundStyle(on ? V3Gold.text : Color.secondary)
-                VStack(alignment: .leading, spacing: 2) { Text(t).font(.body.weight(.semibold)); if !sub.isEmpty { Text(sub).font(.subheadline).foregroundStyle(.secondary) } }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) { Text(price).v3Rounded(19, .bold); if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(V3Gold.text) } }
-            }.padding(.horizontal, 16).frame(minHeight: 66).foregroundStyle(V3C.ink)
-            .background(on ? V3Gold.mid.opacity(0.13) : Color.clear, in: RoundedRectangle(cornerRadius: 22, style: .continuous)).v3Card(22)
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(on ? V3Gold.mid : .clear, lineWidth: 1.5))
-        }.buttonStyle(V3PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -352,12 +288,25 @@ struct V3PremiumPage: View {
                 Toggle(isOn: Binding(get: { pro.asFree }, set: { pro.asFree = $0; Task { await pro.refresh() } })) {
                     VStack(alignment: .leading, spacing: 2) { Text("Voir l'app sans Premium").font(.callout.weight(.semibold)); Text("Comme quelqu'un qui n'est pas ou plus abonné. Un thème exclusif repasse à l'orange.").font(.footnote).foregroundStyle(.secondary) }
                 }.tint(V3C.accent).padding(16).v3Card(22)
+                if pro.asFree {
+                    V3Group {
+                        trial("L'analyse offerte", "free"); V3Divider()
+                        trial("Après les 3 analyses", "after"); V3Divider()
+                        trial("Après un record", "record")
+                    }
+                    Text("Ouvre l'écran de fin de ta dernière séance comme si tu y étais. Rien n'est compté.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                }
             }
         }
         .task { await pro.refresh() }
         .sheet(isPresented: $buy) { V3Paywall() }
         .manageSubscriptionsSheet(isPresented: $manage)
         .onChange(of: manage) { _, open in if !open { Task { await pro.refresh() } } }
+    }
+    private func trial(_ t: String, _ k: String) -> some View {
+        Button {
+            Task { if let s = await Nut.shared.get(CoachSamples.self, "coachsamples") { let id = k == "record" ? s.rec : s.last; if !id.isEmpty { CoachUI.shared.ended = IDBox(id: id, test: k) } else { pro.error = "Il faut d'abord une séance\(k == "record" ? " avec un record" : "")." } } }
+        } label: { V3Row(leading: V3ProStar(size: 20).frame(width: 26), title: t) }.buttonStyle(V3PressStyle())
     }
 }
 

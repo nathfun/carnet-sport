@@ -164,7 +164,7 @@ struct CoachHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background { Color.clear.fullScreenCover(isPresented: $coach.intro) { V3PremiumIntro() } }
-            .sheet(item: $coach.ended) { V3EndSheet(id: $0.id).presentationDragIndicator(.visible) }
+            .sheet(item: $coach.ended) { V3EndSheet(id: $0.id, test: $0.test).presentationDragIndicator(.visible) }
             .onAppear { offer(4) }
             .onChange(of: store.data?.user.handle ?? "") { _, u in if !u.isEmpty { Task { await pro.refresh() } } }
             .onChange(of: pro.unlocked) { _, on in if on { offer(1.6) } }

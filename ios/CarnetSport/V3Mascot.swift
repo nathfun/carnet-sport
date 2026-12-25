@@ -215,14 +215,16 @@ struct V3Mascot: View {
     var plates = 2
     /// Dessin fixe, pour les petites tailles et les listes.
     var frozen = false
+    /// Couleur de la barre, sinon celle du texte.
+    var rod: Color? = nil
     @State private var rig: MascotRig
     @State private var seen = true
     @State private var touched = false
     @State private var calmer: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduce
 
-    init(mood: V3Mood = .present, height: CGFloat = 96, look: MascotLook = .feu, arms: Bool = false, plates: Int = 2, frozen: Bool = false) {
-        self.mood = mood; self.height = height; self.look = look; self.arms = arms; self.plates = plates; self.frozen = frozen
+    init(mood: V3Mood = .present, height: CGFloat = 96, look: MascotLook = .feu, arms: Bool = false, plates: Int = 2, frozen: Bool = false, rod: Color? = nil) {
+        self.mood = mood; self.height = height; self.look = look; self.arms = arms; self.plates = plates; self.frozen = frozen; self.rod = rod
         _rig = State(initialValue: MascotRig(mood))
     }
     var body: some View {
@@ -232,7 +234,7 @@ struct V3Mascot: View {
             .overlay {
                 Group {
                     if still { canvas(nil, k) }
-                    else { TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !seen)) { c in canvas(c.date.timeIntervalSinceReferenceDate, k) } }
+                    else { TimelineView(.animation(minimumInterval: arms ? 1.0 / 60 : 1.0 / 30, paused: !seen)) { c in canvas(c.date.timeIntervalSinceReferenceDate, k) } }
                 }.frame(width: (arms ? 252 : 104) * k, height: 164 * k)
             }
             .modifier(MascotSeen(seen: $seen, on: !frozen && !reduce))
@@ -251,7 +253,7 @@ struct V3Mascot: View {
         }
     }
     private func canvas(_ t: Double?, _ k: CGFloat) -> some View {
-        let rig = self.rig, mood = touched ? self.mood.touched : self.mood, look = self.look, plates = self.plates, rod = V3C.ink.opacity(0.85)
+        let rig = self.rig, mood = touched ? self.mood.touched : self.mood, look = self.look, plates = self.plates, rod = self.rod ?? V3C.ink.opacity(0.85)
         return Canvas { ctx, size in
             var c = ctx
             c.translateBy(x: size.width / 2, y: size.height / 2); c.scaleBy(x: k, y: k)
