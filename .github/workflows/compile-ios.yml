@@ -2,6 +2,10 @@ name: Compiler l'app iPhone et montre
 # Vérifie que tout compile, sans signer ni publier. Seulement si le message du commit contient [compile].
 on:
   workflow_dispatch:
+    inputs:
+      seulement:
+        description: "Ne compiler que la version publique (public)"
+        default: ''
   push:
     branches: ['v2/**']
 jobs:
@@ -12,7 +16,10 @@ jobs:
     strategy:
       fail-fast: false
       # Les Mac avec Xcode 27 manquent souvent : macos-26 vérifie au moins le code Swift, sans la nouvelle icône (voir « sans icône » dans le journal).
-      matrix: { include: [{ os: xcode-27, spec: proches.yml, proj: AntaresProches, conf: Release }, { os: macos-26, spec: proches.yml, proj: AntaresProches, conf: Release }, { os: xcode-27, spec: solo.yml, proj: BraizeSolo, conf: Release }, { os: macos-26, spec: public.yml, proj: BraizePublic, conf: Release }] }
+      matrix:
+        include: >-
+          ${{ fromJSON(inputs.seulement == 'public' && '[{"os":"xcode-27","spec":"public.yml","proj":"BraizePublic","conf":"Release"}]'
+          || '[{"os":"xcode-27","spec":"proches.yml","proj":"AntaresProches","conf":"Release"},{"os":"macos-26","spec":"proches.yml","proj":"AntaresProches","conf":"Release"},{"os":"xcode-27","spec":"solo.yml","proj":"BraizeSolo","conf":"Release"},{"os":"xcode-27","spec":"public.yml","proj":"BraizePublic","conf":"Release"}]') }}
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4
