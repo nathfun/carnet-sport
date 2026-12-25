@@ -31,6 +31,39 @@ async function stravaToken(env, u) {
   const n = await r.json(); await env.KV.put(svKey(u), JSON.stringify({ ...t, access_token: n.access_token, refresh_token: n.refresh_token, expires_at: n.expires_at }));
   return n.access_token;
 }
+/* ---------- séances de muscu envoyées vers Strava ----------
+   La séance arrive déjà au format de Strava. Une clé « sup:<pseudo>:<séance> » retient l'envoi : la même séance ne part jamais deux fois. */
+const canWrite = t => /activity:write/.test((t && t.scope) || '');
+const upState = j => { const dup = String(j.error || '').match(/duplicate of[^0-9]*(\d+)/i); return j.activity_id ? { act: j.activity_id } : dup ? { act: +dup[1] } : j.error ? { error: 'Strava a refusé la séance. Réessaie plus tard.' } : null; };
+async function stravaPush(env, u, b, pause = 1500) {
+  const id = String(b.id || ''), d = b.data || {}, k = 'sup:' + u + ':' + id;
+  if (!/^[A-Za-z0-9_.-]{1,60}$/.test(id) || !Array.isArray(d.sets) || !d.sets.length || d.sets.length > 400 || !d.start_time) return { s: 400, error: 'Séance illisible.' };
+  const t = await env.KV.get(svKey(u), 'json'); if (!t || !canWrite(t)) return { s: 403, auth: true, error: 'Autorise d\'abord Braize à publier sur Strava.' };
+  const old = await env.KV.get(k, 'json') || {}; if (old.act) return { s: 200, ok: true, act: old.act };
+  const tok = await stravaToken(env, u); if (!tok) return { s: 502, error: 'Strava ne répond pas. Réessaie dans un moment.' };
+  const H = { Authorization: 'Bearer ' + tok }, keep = o => env.KV.put(k, JSON.stringify(o), { expirationTtl: 400 * 86400 });
+  const fail = r => r.status === 401 || r.status === 403 ? { s: 403, auth: true, error: 'Strava demande une nouvelle autorisation.' } : { s: 502, error: r.status === 429 ? 'Strava reçoit trop de demandes. Réessaie dans un quart d\'heure.' : 'Strava ne répond pas. Réessaie dans un moment.' };
+  let up = old.up;
+  if (!up) {
+    const f = new FormData(), ext = 'braize_' + id;
+    f.append('data_type', 'json'); f.append('sport_type', 'WeightTraining'); f.append('external_id', ext); f.append('name', String(b.name || 'Musculation').slice(0, 100)); f.append('description', String(b.description || '').slice(0, 2500));
+    f.append('file', new Blob([JSON.stringify(d)], { type: 'application/json' }), ext + '.json');
+    const r = await fetch('https://www.strava.com/api/v3/uploads', { method: 'POST', headers: H, body: f }).catch(() => ({ status: 0 })), j = r.json ? await r.json().catch(() => ({})) : {}, e = upState(j);
+    if (e && e.act) { await keep(e); return { s: 200, ok: true, act: e.act }; }
+    if (!r.ok || !j.id) return r.status === 400 ? { s: 400, error: 'Strava a refusé la séance.' } : fail(r);
+    up = j.id_str || String(j.id); await keep({ up });
+  }
+  // Strava prépare l'activité en quelques secondes. Si c'est plus long, l'app redemandera, sans nouvel envoi.
+  for (let i = 0; i < 4; i++) {
+    await new Promise(r => setTimeout(r, pause));
+    const r = await fetch('https://www.strava.com/api/v3/uploads/' + up, { headers: H }).catch(() => ({ status: 0 })); if (!r.ok) return fail(r);
+    const e = upState(await r.json().catch(() => ({}))); if (!e) continue;
+    if (e.act) { await keep(e); return { s: 200, ok: true, act: e.act }; }
+    await env.KV.delete(k); return { s: 400, error: e.error };
+  }
+  return { s: 202, wait: true };
+}
+const SOLO_ORIGIN = /^https:\/\/carnet-sport-sync\.[a-z0-9-]+\.workers\.dev$/;
 function toEntry(a) {
   const kind = RUN.includes(a.sport_type || a.type) ? 'run' : BIKE.includes(a.sport_type || a.type) ? 'bike' : null;
   if (!kind || !a.distance) return null;
@@ -264,7 +297,7 @@ export default {
       if (!r.ok) return page('Erreur Strava', r.status === 403 ? 'Strava refuse ce compte : l\'application Strava de Nathan n\'accepte pas encore d\'autres comptes (limite d\'athlètes).' : 'La connexion a échoué, réessaie dans un instant.');
       const t = await r.json();
       if (t.athlete && t.athlete.id) { const prev = await env.KV.get('sa:' + t.athlete.id); if (prev && prev !== su) return page('Compte Strava déjà utilisé', 'Ce compte Strava est déjà relié à un autre profil.'); await env.KV.put('sa:' + t.athlete.id, su); }
-      await env.KV.put(svKey(su), JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: t.expires_at, athlete_id: t.athlete && t.athlete.id, name: t.athlete ? (t.athlete.firstname || '') + ' ' + (t.athlete.lastname || '') : '' }));
+      await env.KV.put(svKey(su), JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: t.expires_at, scope: url.searchParams.get('scope') || '', athlete_id: t.athlete && t.athlete.id, name: t.athlete ? (t.athlete.firstname || '') + ' ' + (t.athlete.lastname || '') : '' }));
       const hook = await ensureWebhook(env, url.origin);
       const n = await backfill(env, su);
       return page('Strava connecté ✓', `${n > 0 ? n + ' sortie(s) ajoutée(s). ' : ''}${hook ? 'Tes prochaines courses et sorties vélo arriveront toutes seules dans l\'app.' : 'Les nouvelles sorties seront récupérées à chaque ouverture de l\'app.'}`);
@@ -437,13 +470,17 @@ export default {
     // ---- Strava : routes de l'app ----
     if (p === '/strava/status' && req.method === 'GET') {
       const t = await env.KV.get(svKey(me), 'json');
-      return json(req, { configured: !!(env.STRAVA_CLIENT_ID && env.STRAVA_CLIENT_SECRET), connected: !!t, name: t ? t.name : '', last: t ? t.last || 0 : 0 });
+      return json(req, { configured: !!(env.STRAVA_CLIENT_ID && env.STRAVA_CLIENT_SECRET), connected: !!t, name: t ? t.name : '', last: t ? t.last || 0 : 0, write: canWrite(t) });
     }
     if (p === '/strava/link' && req.method === 'POST') {
       if (!env.STRAVA_CLIENT_ID) return json(req, { error: 'Strava pas configuré sur le serveur' }, 400);
-      const st = crypto.randomUUID(); await env.KV.put('stravastate:' + st, me, { expirationTtl: 900 });
-      const q = new URLSearchParams({ client_id: env.STRAVA_CLIENT_ID, redirect_uri: url.origin + '/strava/callback', response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:read_all', state: st });
+      // Appelé par le serveur Proches, l'adresse vue ici n'est pas la vraie : il la donne, et seule celle de ce serveur est acceptée.
+      const st = crypto.randomUUID(), home = SOLO_ORIGIN.test(body.origin || '') ? body.origin : url.origin; await env.KV.put('stravastate:' + st, me, { expirationTtl: 900 });
+      const q = new URLSearchParams({ client_id: env.STRAVA_CLIENT_ID, redirect_uri: home + '/strava/callback', response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:read_all' + (body.write ? ',activity:write' : ''), state: st });
       return json(req, { url: 'https://www.strava.com/oauth/authorize?' + q });
+    }
+    if (p === '/strava/push' && req.method === 'POST') {
+      const r = await stravaPush(env, me, body, env.STRAVA_PAUSE != null ? +env.STRAVA_PAUSE : 1500), { s, ...o } = r; return json(req, o, s);
     }
     if (p === '/strava/pull' && req.method === 'POST') {
       const t = await env.KV.get(svKey(me), 'json'); if (!t) return json(req, { error: 'pas connecté' }, 400);
