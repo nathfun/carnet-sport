@@ -1,4 +1,4 @@
-# Projet Xcode de Carnet sport, généré par XcodeGen (dans ce dossier : `xcodegen`).
+# Projet Xcode de Braize, généré par XcodeGen (dans ce dossier : `xcodegen`).
 # Si Xcode dit que l'identifiant « com.nathfun… » est déjà pris, remplace com.nathfun partout dans ce fichier.
 name: CarnetSport
 options:
@@ -106,7 +106,7 @@ targets:
     info:
       path: CarnetSport/Info.plist
       properties:
-        CFBundleDisplayName: Antares
+        CFBundleDisplayName: Braize
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
@@ -171,7 +171,7 @@ targets:
     info:
       path: CarnetWidget/Info.plist
       properties:
-        CFBundleDisplayName: Antares
+        CFBundleDisplayName: Braize
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -203,7 +203,7 @@ targets:
     info:
       path: CarnetWatch/Info.plist
       properties:
-        CFBundleDisplayName: Antares
+        CFBundleDisplayName: Braize
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
@@ -237,7 +237,7 @@ targets:
     info:
       path: WatchWidget/Info.plist
       properties:
-        CFBundleDisplayName: Antares
+        CFBundleDisplayName: Braize
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

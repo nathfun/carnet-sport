@@ -198,7 +198,7 @@ struct V3AccountPage: View {
         return s.connected ? "Connecté" + (s.name.isEmpty ? "" : " · \(s.name)") : "Non connecté"
     }
     func stravaText(_ a: V3Store.Acct) -> String {
-        guard a.on else { return "Connecte-toi à ton compte Carnet pour relier Strava." }
+        guard a.on else { return "Connecte-toi à ton compte Braize pour relier Strava." }
         guard let s = a.strava else { return "" }
         if s.err { return "Réessaie dans un moment." }
         if !s.configured { return "Le serveur de cette version ne lit pas encore ton compte Strava." }

@@ -380,7 +380,7 @@ function coachPrompt(q) {
   const EXm = allEx();
   const recent = S.log.slice(-12).map(s => `- ${dateFr(s.start)} ${s.name} (${fmt((s.end - s.start) / 1000)}) : ` + (s.ex || []).map(e => `${e.n} ${setsTxt(e.sets)}`).join(' ; ') + (s.note ? ` | ressenti : ${s.note}` : '')).join('\n') || '- aucune séance enregistrée';
   const prog = S.program.map(s => `${s.name} : ` + s.ex.map(e => `${e.n} ${e.sets}×${e.reps}`).join(', ')).join('\n');
-  return `${window.PROFILE.me()} Je t'écris depuis mon appli Carnet sport.\n\nMon programme muscu :\n${prog}\n\nMes dernières séances :\n${recent}\n\nFlamme : ${streak().n} semaine(s) d'affilée.\n\nMa question : ${q}`;
+  return `${window.PROFILE.me()} Je t'écris depuis mon appli Braize.\n\nMon programme muscu :\n${prog}\n\nMes dernières séances :\n${recent}\n\nFlamme : ${streak().n} semaine(s) d'affilée.\n\nMa question : ${q}`;
 }
 const CAL0 = { age: 20, h: 176, w: 67, muscu: 4, dur: 75, run: 15, bike: 60, goal: 'recompo' };
 function calc(c) {
@@ -637,7 +637,7 @@ function settingsInner() {
   </div><div id="prefs-account" class="tcard preferences">${window.SYNC ? window.SYNC.html() : ''}
   ${window.PUSH ? window.PUSH.html() : ''}
   </div><div class="tcard preferences"><div class="sec">Aide</div><button class="wide" data-act="goto" data-v="guide">📖 Revoir le guide de l'app</button>
-  <div class="sec">Version</div>${location.protocol==='file:'?'<p class="tiny">Carnet Test · version embarquée. Mise à jour depuis Xcode.</p>':'<button class="wide" data-act="upd">Rechercher une mise à jour</button>'}
+  <div class="sec">Version</div>${location.protocol==='file:'?'<p class="tiny">Braize · version embarquée. Mise à jour depuis Xcode.</p>':'<button class="wide" data-act="upd">Rechercher une mise à jour</button>'}
   </div><div id="prefs-backup" class="tcard preferences"><div class="sec">Sauvegarde</div>
   <p class="tiny">Copie de secours manuelle, utile si la synchro n'est pas activée. Pour passer tes séances, guides, photos et vidéos d'un appareil à l'autre : Exporter ici, envoie le fichier (AirDrop, iCloud Drive), puis Importer sur l'autre. Ce qui existe déjà n'est pas dupliqué.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:8px 0"><input type="checkbox" id="expmedia" checked style="width:22px;min-height:22px"> Inclure mes photos et vidéos</label>
@@ -747,7 +747,7 @@ document.addEventListener('click', async ev => {
     case 'export': { b.disabled = true; b.textContent = 'Préparation…'; const withMedia = $('#expmedia')?.checked; const { text, count } = await backupText(withMedia);
       const blob = new Blob([text], { type: 'application/json' });
       const name = 'carnet-sport-' + new Date().toISOString().slice(0, 10) + '.json', file = new File([blob], name, { type: 'application/json' });
-      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Carnet sport' }); } else throw 0; } catch (e) { if (e && e.name === 'AbortError') { b.disabled = false; b.textContent = 'Exporter mes données'; break; } const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); l.remove(); }
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Braize' }); } else throw 0; } catch (e) { if (e && e.name === 'AbortError') { b.disabled = false; b.textContent = 'Exporter mes données'; break; } const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); l.remove(); }
       b.disabled = false; b.textContent = 'Exporter mes données'; toast(count ? `Exporté avec ${count} photo(s)/vidéo(s)` : 'Fichier exporté'); break; }
   }
 });
@@ -772,7 +772,7 @@ document.addEventListener('change', async ev => {
   if (t.dataset.add && t.files.length) { await idbReady; for (const f of t.files) { if (f.size > 200e6) { toast('Vidéo trop lourde (max 200 Mo)'); continue; } await mediaTx(st => st.add({ ex: t.dataset.add, blob: f, type: f.type || '' })); } fillMedia(t.dataset.add); fillGymMedia(t.dataset.add); toast('Ajouté à cet exercice'); }
   else if (t.dataset.act === 'chartsel') { chartId = t.value; drawChart(); }
   else if (t.id === 'impf' && t.files[0]) {
-    try { const n = await restoreText(await t.files[0].text()); if (n) toast(n + ' photo(s)/vidéo(s) importée(s)'); closeSheet(); render(); toast('Données importées'); } catch (e) { toast("Ce fichier n'est pas une sauvegarde Carnet sport"); }
+    try { const n = await restoreText(await t.files[0].text()); if (n) toast(n + ' photo(s)/vidéo(s) importée(s)'); closeSheet(); render(); toast('Données importées'); } catch (e) { toast("Ce fichier n'est pas une sauvegarde Braize"); }
   }
 });
 document.addEventListener('toggle', ev => { const d = ev.target; if (d.open && d.dataset && d.dataset.mfor) fillMedia(d.dataset.mfor); }, true);

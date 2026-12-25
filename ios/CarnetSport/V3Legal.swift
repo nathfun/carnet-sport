@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Politique de confidentialité et mentions légales (même texte que privacy.html sur le site).
 enum V3LegalText {
-    static let updated = "24 décembre 2026"
+    static let updated = "25 décembre 2026"
     static let contact = AppMode.contact
     static let app = AppMode.name
     static let sections: [(String, String)] = [

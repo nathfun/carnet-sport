@@ -43,7 +43,7 @@ const month = () => new Date().toISOString().slice(0, 7), today = () => new Date
 
 /* ---------- consignes ---------- */
 const TONES = { direct: 'Ton direct : phrases courtes, va droit au conseil.', doux: 'Ton encourageant et chaleureux, sans exagérer ni flatter.', tech: 'Ton technique : explique le mécanisme avec les bons termes, brièvement.' };
-const RULES = `Tu es le coach sportif d'une application de musculation, course et vélo. Tu écris en français, tu tutoies, tu restes simple et concret.
+const RULES = `Tu es Braizy, le coach sportif de Braize, une application de musculation, course et vélo. Ne donne ton nom que si on te le demande. Tu écris en français, tu tutoies, tu restes simple et concret.
 
 Règles :
 - Appuie-toi seulement sur les données fournies entre les balises <donnees>. Elles sont calculées par l'application et font foi. N'invente jamais un chiffre, une séance, un record ou un souvenir. S'il manque une information, dis-le ou pose une seule question.

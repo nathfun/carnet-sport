@@ -38,7 +38,7 @@ enum Notifier {
                 let date = Date(timeIntervalSince1970: at / 1000)
                 guard date > Date() else { continue }
                 let c = UNMutableNotificationContent()
-                c.title = it["title"] as? String ?? "Carnet"
+                c.title = it["title"] as? String ?? "Braize"
                 c.body = it["body"] as? String ?? ""
                 c.sound = .default
                 if let cat = it["cat"] as? String {

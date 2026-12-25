@@ -360,7 +360,7 @@ private final class CarnetAPI: NSObject, WKScriptMessageHandlerWithReply, URLSes
               let path = packet["path"] as? String, path.hasPrefix("/"), !path.hasPrefix("//"),
               let url = URL(string: Self.server + path), url.host == URL(string:Self.server)?.host,
               let method = packet["method"] as? String, ["GET","POST","PUT","DELETE"].contains(method)
-        else { replyHandler(nil,"Requête Carnet refusée."); return }
+        else { replyHandler(nil,"Requête refusée."); return }
         var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:45)
         request.httpMethod = method
         request.httpShouldHandleCookies = false
@@ -377,12 +377,12 @@ private final class CarnetAPI: NSObject, WKScriptMessageHandlerWithReply, URLSes
             do {
                 let (data,reply) = try await session.data(for:request,delegate:self)
                 guard let response = reply as? HTTPURLResponse, !(300..<400).contains(response.statusCode)
-                else { replyHandler(nil,"Réponse inattendue du serveur Carnet."); return }
+                else { replyHandler(nil,"Réponse inattendue du serveur."); return }
                 let mime = response.value(forHTTPHeaderField:"Content-Type") ?? "application/octet-stream"
                 let binary = !mime.lowercased().contains("json")
                 let body = binary ? data.base64EncodedString() : String(decoding:data,as:UTF8.self)
                 replyHandler(["status":response.statusCode,"type":mime,"binary":binary,"body":body],nil)
-            } catch { replyHandler(nil,"Serveur Carnet inaccessible. Vérifie ta connexion internet.") }
+            } catch { replyHandler(nil,"Serveur Braize inaccessible. Vérifie ta connexion internet.") }
         }
     }
 }

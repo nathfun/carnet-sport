@@ -151,7 +151,7 @@ struct Connections: View {
         center.removePendingNotificationRequests(withIdentifiers:[id])
         guard days>0 else {return}
         let content=UNMutableNotificationContent()
-        content.title="Carnet"; content.body=text
+        content.title="Braize"; content.body=text
         let trigger:UNNotificationTrigger = days==1 ? UNCalendarNotificationTrigger(dateMatching:DateComponents(hour:15,minute:0),repeats:true) : UNTimeIntervalNotificationTrigger(timeInterval:Double(days*86400),repeats:true)
         center.add(UNNotificationRequest(identifier:id,content:content,trigger:trigger))
     }

@@ -9,7 +9,7 @@ enum AppMode {
     static let proches = false
     #endif
     /// Le nom sous l'icône : le changer dans le projet suffit, tous les textes suivent.
-    static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Antares"
+    static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Braize"
     /// Adresse de contact, ajoutée à la compilation et jamais écrite dans le dépôt public.
     static let contact: String = {
         let c = Bundle.main.object(forInfoDictionaryKey: "CarnetContact") as? String ?? ""
@@ -129,7 +129,7 @@ struct V3DataSection: View {
             do {
                 let data = try await Social.shared.call("/me/export")
                 let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("antares-mes-donnees-\(f.string(from: Date())).json")
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("braize-mes-donnees-\(f.string(from: Date())).json")
                 let pretty = (try? JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: data), options: [.prettyPrinted, .sortedKeys])) ?? data
                 try pretty.write(to: url)
                 file = url

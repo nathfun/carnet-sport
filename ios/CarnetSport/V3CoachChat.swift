@@ -72,7 +72,7 @@ struct V3CoachChat: View {
                 else { chat }
             }
             .background(V3Background())
-            .navigationTitle("Coach").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Braizy").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
                 if !list.isEmpty { ToolbarItem(placement: .primaryAction) { Menu { Button(role: .destructive) { clear = true } label: { Label("Effacer la discussion et les textes", systemImage: "trash") } } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Plus d'options") } }
@@ -123,7 +123,7 @@ struct V3CoachChat: View {
                         if !m.acts.isEmpty { acts(m) }
                         if !m.me && k == list.count - 1 { reportButton(m) }
                     }
-                    if !sending.isEmpty { bubble(sending, me: true); Text("Ton coach réfléchit…").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
+                    if !sending.isEmpty { bubble(sending, me: true); Text("Braizy réfléchit…").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
                     if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(CoachC.watch).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true) }
                     Color.clear.frame(height: 1).id("fin")
                 }.padding(.horizontal, 16).padding(.vertical, 14)
@@ -159,7 +159,7 @@ struct V3CoachChat: View {
     var hello: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(on == "workout" ? "On adapte ta séance ?" : on.isEmpty ? "Je t'écoute" : "On parle de cette séance ?").font(.title2.weight(.bold))
-            Text("Je connais tes séances, tes charges et ton programme. Quand je propose un changement, c'est toi qui décides.").foregroundStyle(.secondary)
+            Text("Moi, c'est Braizy, ton coach IA. Je connais tes séances, tes charges et ton programme. Quand je propose un changement, c'est toi qui décides.").foregroundStyle(.secondary)
         }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
     }
     func bubble(_ t: String, me: Bool) -> some View {
@@ -168,7 +168,7 @@ struct V3CoachChat: View {
             Text(t).font(.callout).foregroundStyle(me ? .white : V3C.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 15).padding(.vertical, 11)
                 .background(me ? V3C.accent : V3C.fill, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: me ? 20 : 6, bottomTrailingRadius: me ? 6 : 20, topTrailingRadius: 20, style: .continuous))
-                .accessibilityLabel((me ? "Toi : " : "Coach : ") + t)
+                .accessibilityLabel((me ? "Toi : " : "Braizy : ") + t)
             if !me { Spacer(minLength: 34) }
         }
     }
@@ -195,7 +195,7 @@ struct V3CoachChat: View {
             }
             if let s = ai.st, s.tier == 2 { Text(s.usage).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 20) }
             V3GlassGroup { HStack(alignment: .bottom, spacing: 10) {
-                TextField("Écris à ton coach", text: $text, axis: .vertical).lineLimit(1...5).focused($focus).padding(.horizontal, 18).padding(.vertical, 13)
+                TextField("Écris à Braizy", text: $text, axis: .vertical).lineLimit(1...5).focused($focus).padding(.horizontal, 18).padding(.vertical, 13)
                     .onChange(of: text) { _, t in if t.count > 1000 { text = String(t.prefix(1000)) } }
                     .v3Glass(RoundedRectangle(cornerRadius: 24, style: .continuous), interactive: true)
                 Button { send() } label: { Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold)).foregroundStyle(.white).frame(width: 48, height: 48).v3Glass(Circle(), tint: V3C.accent, interactive: true) }

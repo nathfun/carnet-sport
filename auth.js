@@ -37,7 +37,7 @@ async function checkStatus() {
 
 function authHtml() {
   const old = SY().cfg().key, m = mode || ((old || openClaim) && claimable !== false ? 'claim' : invite ? 'register' : 'login');
-  const head = `<div class="au-logo">Carnet <b>sport</b></div>`;
+  const head = `<div class="au-logo">Braize</div>`;
   const msg = !navigator.onLine ? '<p class="au-err">📵 Pas de réseau. La toute première connexion sur cet appareil a besoin d\'internet (wifi ou 4G). Ensuite, l\'app marche hors ligne, même à la salle.</p>' : err ? `<p class="au-err">${esc(err)}</p>` : SY().cfg().expired ? '<p class="au-err">Ta session a expiré : reconnecte-toi.</p>' : '';
   if (m === 'claim') return `<div class="au">${head}<div class="au-card"><h1>Nouveau : les comptes</h1>
     <p class="small">L'app passe en comptes personnels pour que ta famille et tes amis aient chacun le leur. Crée le tien : <b>toutes tes données actuelles y seront rangées</b>, et tu seras l'administrateur.</p>${msg}

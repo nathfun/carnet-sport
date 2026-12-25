@@ -262,7 +262,7 @@ final class V3Store: ObservableObject {
         let text = (0..<n).map { backupParts[$0] ?? "" }.joined()
         backupParts = [:]
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("antares-\(f.string(from: Date())).json")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("braize-\(f.string(from: Date())).json")
         do { try text.write(to: url, atomically: true, encoding: .utf8); backupCount = b["count"] as? Int ?? 0; backupFile = url } catch { backupError = true }
     }
     @Published var calc: Calc?

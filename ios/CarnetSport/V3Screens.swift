@@ -574,7 +574,7 @@ struct V3AthleteCard: View {
                 Spacer()
             }
             VStack(alignment: .leading) {
-                HStack { Spacer(); Text("ANTARES").font(.subheadline.weight(.heavy)).tracking(2.2) }
+                HStack { Spacer(); Text("BRAIZE").font(.subheadline.weight(.heavy)).tracking(2.2) }
                 HStack(spacing: 14) {
                     V3Avatar(name: d.user.name, size: 72, ring: .white)
                     VStack(alignment: .leading, spacing: 2) {
@@ -604,7 +604,7 @@ struct V3AthleteCard: View {
         ZStack(alignment: .topLeading) {
             Color(red: 0.965, green: 0.953, blue: 0.933)
             VStack(alignment: .leading, spacing: 10) {
-                Text("ANTARES").font(.subheadline.weight(.heavy)).tracking(2.2).foregroundStyle(V3C.accent)
+                Text("BRAIZE").font(.subheadline.weight(.heavy)).tracking(2.2).foregroundStyle(V3C.accent)
                 HStack(alignment: .top, spacing: 14) {
                     QRCodeView(text: Social.link(d.user.handle.isEmpty ? d.user.name : d.user.handle)).frame(width: 118, height: 118)
                     VStack(alignment: .leading, spacing: 2) {

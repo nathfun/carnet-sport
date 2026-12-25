@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - La mascotte : la flamme de l'ouverture, avec ses expressions
+// MARK: - Braizy, la mascotte : la flamme de l'ouverture, avec ses expressions
 
 /// La flamme est dessinée par le code : elle reste nette à toutes les tailles et passe d'une expression à l'autre sans coupure.
 /// Maquette et règles d'usage : une seule flamme animée par écran, aucune pendant les séries, jamais de reproche,

@@ -122,7 +122,7 @@ window.askNotif = async () => {
 window.exportIcs = () => {
   const S = C().S(), DAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'], H = { matin: [8, 0], midi: [12, 15], apm: [17, 0], soir: [19, 0] };
   const pad = n => String(n).padStart(2, '0'), stamp = d => d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00';
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Carnet sport//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Carnet sport'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Braize//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Braize'];
   for (const p of S.plans || []) {
     const name = p.kind === 'muscu' ? (S.program.find(x => x.id === p.sid)?.name || 'Séance') : (p.name || (p.kind === 'run' ? 'Course à pied' : 'Vélo'));
     const [hh, mm] = H[p.moment] || [17, 0], d = p.repeat === 'week' ? new Date() : new Date(p.date + 'T00:00');

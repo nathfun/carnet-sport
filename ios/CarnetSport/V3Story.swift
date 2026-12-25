@@ -467,7 +467,7 @@ struct RecapCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("ANTARES").font(.footnote.weight(.heavy)).tracking(2)
+                Text("BRAIZE").font(.footnote.weight(.heavy)).tracking(2)
                 Spacer()
                 Text(r.kind == "year" ? "MON ANNÉE \(r.y)" : r.label.uppercased()).font(.footnote.weight(.heavy))
             }.opacity(0.9)

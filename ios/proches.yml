@@ -23,8 +23,8 @@ targets:
     info:
       path: ProchesPlists/Phone/Info.plist
       properties:
-        CFBundleDisplayName: Carnet de Sport
-        CFBundleName: Carnet de Sport
+        CFBundleDisplayName: Braize
+        CFBundleName: Braize
         CarnetContact: ${CARNET_CONTACT}
     entitlements:
       path: ProchesPlists/Phone/App.entitlements
@@ -37,7 +37,7 @@ targets:
     info:
       path: ProchesPlists/Widget/Info.plist
       properties:
-        CFBundleDisplayName: Carnet de Sport
+        CFBundleDisplayName: Braize
     entitlements:
       path: ProchesPlists/Widget/App.entitlements
       properties:
@@ -49,7 +49,7 @@ targets:
     info:
       path: ProchesPlists/Watch/Info.plist
       properties:
-        CFBundleDisplayName: Carnet de Sport
+        CFBundleDisplayName: Braize
         WKCompanionAppBundleIdentifier: com.nathfun.sport
     entitlements:
       path: ProchesPlists/Watch/App.entitlements
@@ -62,7 +62,7 @@ targets:
     info:
       path: ProchesPlists/Complication/Info.plist
       properties:
-        CFBundleDisplayName: Carnet de Sport
+        CFBundleDisplayName: Braize
     entitlements:
       path: ProchesPlists/Complication/App.entitlements
       properties:

@@ -82,7 +82,7 @@ struct CoachWho: View {
     var body: some View {
         HStack(spacing: 10) {
             CoachMark(plain: plain)
-            VStack(alignment: .leading, spacing: 0) { HStack(spacing: 5) { Text("Coach").font(.subheadline.weight(.bold)); V3ProStar(size: 13) }; Text(sub).font(.footnote).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 0) { HStack(spacing: 5) { Text(plain ? "Coach" : "Braizy").font(.subheadline.weight(.bold)); V3ProStar(size: 13) }; Text(sub).font(.footnote).foregroundStyle(.secondary) }
         }
     }
 }
@@ -164,7 +164,7 @@ struct CoachDayCard: View {
         let m = message
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                HStack(spacing: 5) { Text("Coach").foregroundStyle(V3C.ink); V3ProStar(size: 13); Text(m.who).foregroundStyle(.secondary).lineLimit(1) }.font(.subheadline.weight(.semibold))
+                HStack(spacing: 5) { Text("Braizy").foregroundStyle(V3C.ink); V3ProStar(size: 13); Text(m.who).foregroundStyle(.secondary).lineLimit(1) }.font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }

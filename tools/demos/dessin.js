@@ -1,4 +1,4 @@
-// Démos d'exercices d'Antares, dessinées par code. Vue de profil, personnage tourné vers la droite.
+// Démos d'exercices de Braize, dessinées par code. Vue de profil, personnage tourné vers la droite.
 // Repère : -200 -190 400 375, sol à y = 153. Chaque exercice = une fonction (k, v) : k = avancée du mouvement (0 à 1), v = vitesse.
 // ---- géométrie ----
 const V=(x,y)=>({x,y}),add=(a,b,k=1)=>V(a.x+b.x*k,a.y+b.y*k),mix=(a,b,t)=>a+(b-a)*t,mv=(a,b,t)=>V(mix(a.x,b.x,t),mix(a.y,b.y,t)),f=n=>n.toFixed(1),q=p=>f(p.x)+' '+f(p.y),rad=Math.PI/180;

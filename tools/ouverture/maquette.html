@@ -103,7 +103,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #1c6c
 <aside><h1>La première ouverture</h1><p>Touche « Suivant », glisse vers la gauche, ou choisis un moment.</p>
  <div class="ctl" id="jump"></div>
  <div class="ctl"><button id="replay">Rejouer</button><button id="slow" aria-pressed="false">Ralenti</button><button id="dark" aria-pressed="false">Sombre</button></div>
- <p class="small">Maquette : rien n'est envoyé ni enregistré. « Carnet de Sport » est le nom provisoire.</p></aside>
+ <p class="small">Maquette : rien n'est envoyé ni enregistré.</p></aside>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <script>
@@ -204,7 +204,7 @@ $('#art').innerHTML=`<defs>
 <g transform="translate(195 176)"><g id="s4" class="o"><g transform="scale(.83)">${S4}</g></g></g><g transform="translate(195 184)"><g id="s5" class="o"><g transform="scale(.86)">${S5}</g></g></g></g>
 <g id="panel"><path d="M0 292Q195 244 390 292V1200H0Z" fill="var(--bg)"/></g>
 <g id="z0">${star(118,-0,0)}${[[132,378,1.2],[268,470,.9],[112,468,.7],[256,366,.6],[232,500,.5]].map(a=>star(...a)).join('')}</g>
-<text id="brand" x="195" y="546" text-anchor="middle" font-family="Poppins,system-ui" font-weight="700" font-size="27" letter-spacing="-.8" fill="var(--ink)">Carnet de Sport</text>
+<text id="brand" x="195" y="546" text-anchor="middle" font-family="Poppins,system-ui" font-weight="700" font-size="27" letter-spacing="-.8" fill="var(--ink)">Braize</text>
 <g transform="translate(195 422)"><g id="fl" class="o">${mascot}</g></g>`;
 const AP='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.700 12.600c0-2.300 1.900-3.400 2-3.500-1.100-1.600-2.800-1.800-3.400-1.800-1.400-.1-2.800.9-3.500.9s-1.800-.8-3-.8c-1.500 0-3 .9-3.800 2.300-1.600 2.800-.4 7 1.200 9.300.8 1.100 1.700 2.400 2.900 2.300 1.200 0 1.600-.7 3-.7s1.800.7 3 .7 2-1.100 2.800-2.200c.9-1.300 1.200-2.500 1.300-2.600-.1 0-2.500-1-2.500-3.900zM14.400 5.800c.6-.8 1.100-1.900.9-2.900-.9 0-2.100.6-2.700 1.400-.6.7-1.100 1.800-1 2.800 1.100.1 2.100-.5 2.800-1.300z"/></svg>',GO='<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.500c3.500 0 6.700 1.200 9.200 3.600l6.900-6.900C35.900 2.400 30.500 0 24 0 14.600 0 6.500 5.400 2.600 13.200l8 6.200C12.400 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.600c0-1.600-.2-3.100-.4-4.600H24v9h12.900c-.6 3-2.300 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.600z"/><path fill="#FBBC05" d="M10.500 28.600c-.5-1.500-.8-3-.8-4.600s.3-3.100.8-4.600l-8-6.200C.9 16.500 0 20.100 0 24s.9 7.500 2.600 10.800l7.900-6.200z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.700-6c-2.200 1.500-4.900 2.300-8.200 2.300-6.300 0-11.600-4.200-13.500-9.900l-8 6.200C6.500 42.600 14.600 48 24 48z"/></svg>';
 $$('.go').forEach(b=>b.insertAdjacentHTML('afterbegin',b.dataset.i=='a'?AP:GO));

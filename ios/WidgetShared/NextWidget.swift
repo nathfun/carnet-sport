@@ -17,7 +17,7 @@ private struct NextView:View {
     let entry:NextEntry
     var body:some View {
         VStack(alignment:.leading,spacing:4) {
-            Label(entry.brief.map{"\($0.flame) sem."} ?? "Carnet",systemImage:"flame.fill")
+            Label(entry.brief.map{"\($0.flame) sem."} ?? "Braize",systemImage:"flame.fill")
                 .font(.caption.bold()).foregroundStyle(.orange).widgetAccentable()
             Text(entry.brief?.next ?? "Mes séances").font(.headline).lineLimit(2).minimumScaleFactor(0.7)
             if let b=entry.brief {
@@ -33,7 +33,7 @@ private struct NextView:View {
 struct NextWidget:Widget {
     var body:some WidgetConfiguration {
         StaticConfiguration(kind:"CarnetNext",provider:NextProvider()) { entry in NextView(entry:entry) }
-            .configurationDisplayName("Carnet")
+            .configurationDisplayName("Braize")
             .description("Accéder aux séances.")
             #if os(iOS)
             .supportedFamilies([.systemSmall,.accessoryRectangular])

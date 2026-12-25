@@ -26,7 +26,7 @@ enum OFF {
     private static let fields = "code,product_name_fr,product_name,brands,serving_size,serving_quantity,nutriments,nutriscore_grade,nova_group,additives_tags,categories_tags,image_front_small_url,ingredients_n"
     private static func fetch(_ url: URL) async throws -> [String: Any] {
         var r = URLRequest(url: url, timeoutInterval: 15)
-        r.setValue("Antares-iOS/2.0 (https://github.com/nathfun/carnet-sport)", forHTTPHeaderField: "User-Agent")
+        r.setValue("Braize-iOS/2.0 (https://github.com/nathfun/carnet-sport)", forHTTPHeaderField: "User-Agent")
         let (d, resp) = try await URLSession.shared.data(for: r)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 404 { return [:] }

@@ -292,7 +292,7 @@ document.addEventListener('click',ev=>{
   const original=structuredClone(entry);
   if(b.dataset.history==='edit'){editHistory(original);return;}
   C().sheet(`<h2>Supprimer cette séance ?</h2><p><b>${esc(entry.name)}</b> · ${esc(dL(entry.start))}</p>
-    <p class="small">Elle sera retirée du journal Carnet et des statistiques. Ton programme reste disponible. Cette action est définitive.</p>
+    <p class="small">Elle sera retirée du journal et des statistiques. Ton programme reste disponible. Cette action est définitive.</p>
     <button class="danger wide" id="deleteHistory">Confirmer la suppression</button><button class="wide" data-close>Annuler</button>`);
   document.getElementById('deleteHistory').onclick=()=>updateHistory(original,null);
 });

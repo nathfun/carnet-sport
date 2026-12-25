@@ -14,7 +14,7 @@ async function enable() {
   if (!SY().on()) throw new Error('Il faut être connecté à ton compte.');
   if (!supported()) throw new Error(isIOS() ? 'Ajoute d\'abord l\'app à l\'écran d\'accueil (Partager → Sur l\'écran d\'accueil), puis active ici. iOS 16.4 minimum.' : 'Ton navigateur ne gère pas les notifications.');
   if (isIOS() && !standalone()) throw new Error('Ouvre l\'app depuis l\'écran d\'accueil pour activer les notifications (pas depuis Safari).');
-  const perm = await Notification.requestPermission(); if (perm !== 'granted') throw new Error('Notifications refusées. Tu peux les autoriser dans Réglages de l\'iPhone → Notifications → Carnet sport.');
+  const perm = await Notification.requestPermission(); if (perm !== 'granted') throw new Error('Notifications refusées. Tu peux les autoriser dans Réglages de l\'iPhone → Notifications → Braize.');
   const reg = await navigator.serviceWorker.ready, { key } = await SY().get('/push/key');
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(key) });

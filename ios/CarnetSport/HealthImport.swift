@@ -184,7 +184,7 @@ final class HealthImport {
             let around = HKQuery.predicateForSamples(withStart: t.addingTimeInterval(-600), end: t.addingTimeInterval(600), options: .strictStartDate)
             let found = try await workoutsIn(around).filter { $0.workoutActivityType == (run ? .running : .cycling) }
             guard !found.isEmpty else {
-                return "Apple Santé ne donne pas cette sortie. Vérifie l'accès : app Santé, ta photo, Apps, Carnet de Sport, puis active tout."
+                return "Apple Santé ne donne pas cette sortie. Vérifie l'accès : app Santé, ta photo, Apps, \(AppMode.name), puis active tout."
             }
             var best: [String: Any]?
             for w in found {
@@ -194,7 +194,7 @@ final class HealthImport {
             }
             guard var e = best else {
                 let from = Set(found.map { $0.sourceRevision.source.name }).sorted().joined(separator: ", ")
-                return "Apple Santé a cette sortie (\(from)), mais sans carte ni mesures. Soit cette app ne les partage pas avec Santé, soit l'accès aux itinéraires est coupé : app Santé, ta photo, Apps, Carnet de Sport."
+                return "Apple Santé a cette sortie (\(from)), mais sans carte ni mesures. Soit cette app ne les partage pas avec Santé, soit l'accès aux itinéraires est coupé : app Santé, ta photo, Apps, \(AppMode.name)."
             }
             guard PhoneUI.shared.session.owner == owner else { return nil }
             e["target"] = id

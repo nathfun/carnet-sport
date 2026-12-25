@@ -227,7 +227,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "flame.fill").foregroundStyle(LinearGradient(colors: WTheme.gradient, startPoint: .top, endPoint: .bottom))
-                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Antares").font(.system(.title3, design: .rounded).weight(.heavy))
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Braize").font(.system(.title3, design: .rounded).weight(.heavy))
                 }.padding(.leading, 4)
                 if model.waiting { Label("En attente de synchro", systemImage: "arrow.triangle.2.circlepath").font(.caption2).foregroundStyle(.secondary).padding(.leading, 4) }
                 let fuel = model.state.fuel?.on(Date()), take = fuel?.next(Date()), dueNow = take.map { $0.due <= Date() } ?? false
