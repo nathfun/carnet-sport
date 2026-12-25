@@ -17,17 +17,20 @@ const root = path.resolve(__dirname, '../../ios/CarnetSport'), out = path.join(r
     const has = e => [...moving].some(m => m !== e && e.contains(m)), list = [];
     const special = { hb: 'hero', panel: 'panel', brand: 'brand', pulse: 'pulse' };
     const clean = e => { const c = e.cloneNode(true); c.removeAttribute('transform'); c.removeAttribute('style'); c.removeAttribute('data-svg-origin'); if (/#cl[13]\)/.test(c.getAttribute('clip-path') || '')) c.removeAttribute('clip-path'); if (moving.has(e)) c.removeAttribute('opacity'); c.removeAttribute('id'); c.removeAttribute('class'); for (const n of c.querySelectorAll('*')) for (const a of ['style', 'data-svg-origin', 'class']) n.removeAttribute(a); return c.outerHTML; };
+    // getBBox ignore l'épaisseur des traits : sans cette marge, les traits épais sont coupés net au bord de l'image.
+    const half = (e, own = true, z = 1) => { const m = own && e.transform?.baseVal.consolidate()?.matrix, k = z * (m ? Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) : 1), c = getComputedStyle(e); return Math.max(c.stroke !== 'none' ? parseFloat(c.strokeWidth) / 2 * k : 0, ...[...e.children].map(x => half(x, true, k))); };
+    const grow = (r, g) => ({ x: r.x - g, y: r.y - g, width: r.width + g * 2, height: r.height + g * 2 });
     const walk = e => {
       if (e.tagName === 'defs') return;
       if (special[e.id]) return list.push({ el: e, kind: special[e.id] });
-      if (!has(e)) return list.push({ el: e, html: clean(e), box: e.getBBox() });
+      if (!has(e)) return list.push({ el: e, html: clean(e), box: grow(e.getBBox(), half(e, false)) });
       let run = [];
-      const flush = () => { if (!run.length) return; const bb = run.map(x => { const r = x.getBBox(), m = x.transform.baseVal.consolidate()?.matrix; const pts = [[r.x, r.y], [r.x + r.width, r.y], [r.x, r.y + r.height], [r.x + r.width, r.y + r.height]].map(([X, Y]) => m ? [m.a * X + m.c * Y + m.e, m.b * X + m.d * Y + m.f] : [X, Y]); return pts; }).flat(); const xs = bb.map(q => q[0]), ys = bb.map(q => q[1]); const x = Math.min(...xs), y = Math.min(...ys); list.push({ el: e, html: run.map(n => n.outerHTML).join(''), box: { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y } }); run = []; };
+      const flush = () => { if (!run.length) return; const bb = run.map(x => { const r = x.getBBox(), m = x.transform.baseVal.consolidate()?.matrix; const pts = [[r.x, r.y], [r.x + r.width, r.y], [r.x, r.y + r.height], [r.x + r.width, r.y + r.height]].map(([X, Y]) => m ? [m.a * X + m.c * Y + m.e, m.b * X + m.d * Y + m.f] : [X, Y]); return pts; }).flat(); const xs = bb.map(q => q[0]), ys = bb.map(q => q[1]); const x = Math.min(...xs), y = Math.min(...ys); list.push({ el: e, html: run.map(n => n.outerHTML).join(''), box: grow({ x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }, Math.max(...run.map(n => half(n)))) }); run = []; };
       for (const c of e.children) { if (c.tagName === 'defs') continue; if (moving.has(c) || has(c) || special[c.id]) { flush(); walk(c); } else run.push(c); }
       flush();
     };
     [...svg.children].forEach(c => walk(c));
-    const idleOf = e => { const q = s => e.closest(s); return q('.eye') ? (q('#fi') ? 'blinkfi' : q('#man4') || q('#man5') ? 'blinkman' : 'blink') : q('#pup') ? 'pup' : q('#fi') ? 'fi' : q('#z1,#z2,#z3,#z4,#z5') ? 'z' : q('#man4,#man5') ? 'man' : ''; };
+    const idleOf = e => { const q = s => e.closest(s); return q('.eye') ? (q('#fi') ? 'blinkfi' : q('#man4') || q('#man5') ? 'blinkman' : 'blink') : q('#pup') ? 'pup' : q('#fi') ? 'fi' : q('#z1,#z2,#z3,#z4,#z5') ? 'z' : q('#bob4,#bob5') ? 'man' : ''; };
     const clips = { cl1: '#s1', cl3: '#s3' }, frames = Object.fromEntries(Object.entries(clips).map(([k, s]) => [k, document.querySelector(s)]));
     const items = [...list, ...Object.entries(frames).map(([k, el]) => ({ el, kind: 'clip', name: k })), { el: document.querySelector('#fi'), kind: 'flamme' }];
     for (const s of items) { s.idle = idleOf(s.el); s.clip = (s.el.closest('[clip-path]')?.getAttribute('clip-path') || '').replace(/url\(#(.*)\)/, '$1'); if (!clips[s.clip]) s.clip = ''; s.raw = []; }

@@ -116,20 +116,22 @@ const P=(d,f,x='')=>`<path d="${d}" fill="${f}" ${x}/>`,L=(d,s,w,x='')=>`<path d
 const star=(x,y,s,c='var(--star)')=>`<g transform="translate(${x} ${y}) scale(${s})"><path class="st o" d="M-2.300 -8.500H2.300V-2.300H8.500V2.300H2.300V8.500H-2.300V2.300H-8.500V-2.300H-2.300Z" fill="${c}"/></g>`;
 const dot=(x,y,s,c)=>`<g transform="translate(${x} ${y}) scale(${s})"><circle class="st o" r="5" fill="${c}"/></g>`;
 const FL='M8 -384C53 -194 258 -104 258 126A258 258 0 0 1 -258 126C-258 -14 -172 -99 -87 -184C-80 -84 -52 -24 8 6C-12 -134 -22 -254 8 -384Z';
+// membre qui s'affine : une suite de ronds [x, y, rayon] reliés par leurs tangentes, sans raccord visible
+const limb=(pts,c)=>`<g fill="${c}">${pts.map(([x,y,q])=>`<circle cx="${x}" cy="${y}" r="${q}"/>`).join('')}${pts.slice(1).map(([x2,y2,b],i)=>{const [x1,y1,a]=pts[i],t=Math.atan2(y2-y1,x2-x1),k=Math.acos((a-b)/Math.hypot(x2-x1,y2-y1)),f=(x,y,q,z)=>(x+q*Math.cos(z)).toFixed(1)+' '+(y+q*Math.sin(z)).toFixed(1);return `<path d="M${f(x1,y1,a,t+k)}L${f(x2,y2,b,t+k)}L${f(x2,y2,b,t-k)}L${f(x1,y1,a,t-k)}Z"/>`}).join('')}</g>`;
 const flame=(s,f='url(#gf)')=>`<path d="${FL}" transform="scale(${s})" fill="${f}"/>`;
 const plate=(r,c,c2)=>`<circle r="${r}" fill="${c}"/><circle r="${r*.72}" fill="none" stroke="${c2}" stroke-width="${r*.12}"/><circle r="${r*.26}" fill="${K}"/><circle r="${r*.1}" fill="${W}"/>`;
 const db=(s)=>`<g transform="scale(${s})">${L('M-20 0H20',K,7)}<rect x="-34" y="-17" width="13" height="34" rx="5" fill="url(#gb)"/><rect x="21" y="-17" width="13" height="34" rx="5" fill="url(#gb)"/><rect x="-42" y="-10" width="8" height="20" rx="4" fill="${K}"/><rect x="34" y="-10" width="8" height="20" rx="4" fill="${K}"/></g>`;
 // tête de trois quarts, tournée vers la droite
-const face=(sk,sh,o={})=>`${P('M-18 22L-20 74H20L14 40Z',sk)}${P('M-18 28C-8 46 8 54 16 48L17 58C2 64 -12 54 -19 42Z',sh)}
+const face=(sk,sh,o={})=>`${P('M-18 22L-19 61C-13 76 13 76 19 61L14 38Z',sk)}${P('M-18 28C-8 46 8 54 16 48L17 58C2 64 -12 54 -19 42Z',sh)}
 ${P('M-33 -20C-34 -50 28 -56 33 -18C34 -10 38 0 37 5C36 9 33 9 32 12C31 30 22 47 6 47C-12 47 -26 34 -31 12Z',sk)}
 <ellipse cx="-32" cy="4" rx="9" ry="12" fill="${sk}"/>${L('M-35 0C-31 -2 -29 4 -32 8',sh,2.4)}
 <g class="eye o2"><ellipse cx="-1" cy="1" rx="4" ry="5.600" fill="#1b1318"/><ellipse cx="22" cy="1" rx="3.600" ry="5.400" fill="#1b1318"/><circle cx=".6" cy="-1" r="1.400" fill="#fff"/><circle cx="23.400" cy="-1" r="1.300" fill="#fff"/></g>
 ${L(o.fem?'M-10 -13C-5 -19 3 -18 7 -14M17 -14C21 -18 27 -17 29 -13':'M-11 -11C-6 -16 2 -15 7 -11M17 -11C21 -15 27 -14 30 -11',HAIR,o.fem?3:4.2)}
 ${L('M14 0C16 6 20 11 18 14C16 16 13 16 11 15',sh,2.8)}
 ${o.fem?L('M-7 -1L-11 -3M27 -2L31 -4','#1b1318',1.8):''}${P('M-3 25C5 28 16 27 22 22C22 34 14 40 7 39C0 38 -4 32 -3 25Z','#5b1016')+P('M-1.500 26C5 29 15 28 21 24C20 29 17 31 10 31.500C4 32 0 30 -1.500 26Z','#fff')}`;
-const quiff=c=>P('M-36 8C-48 -14 -46 -48 -20 -56C-14 -72 14 -78 26 -68C44 -70 48 -50 40 -40C44 -30 40 -20 34 -16C32 -26 26 -32 16 -32C4 -32 -8 -34 -14 -40C-14 -28 -20 -20 -25 -14C-24 -6 -26 -2 -29 -4C-33 -6 -38 0 -36 8Z',c)+L('M-14 -52C-4 -62 10 -64 24 -58','#ffffff40',3);
-const crop=c=>P('M-35 6C-46 -26 -36 -58 2 -60C36 -60 42 -34 35 -14C32 -24 28 -30 20 -32C4 -36 -12 -34 -22 -30C-24 -18 -24 -6 -28 2Z',c)+L('M-37 -22C-20 -34 14 -36 36 -26',O,8);
-const phones=()=>L('M-34 -4C-44 -76 46 -84 36 -14',K,6)+`<rect x="-43" y="-14" width="17" height="33" rx="8" fill="${O}"/><rect x="-40" y="-9" width="6" height="23" rx="3" fill="${R}"/>`;
+const quiff=c=>P('M-35 5C-44 -10 -46 -34 -33 -49C-22 -63 2 -69 20 -65C37 -61 45 -48 40 -34C39 -28 36 -22 34 -17C32 -26 27 -31 19 -31C6 -30 -7 -32 -16 -40C-16 -29 -20 -21 -25 -15L-26 1C-28 4 -32 6 -35 5Z',c)+L('M-20 -50C-8 -58 10 -60 24 -54M-10 -42C2 -47 16 -47 28 -42','#ffffff30',2.6);
+const crop=c=>P('M-35 5C-43 -18 -40 -45 -16 -56C8 -65 37 -53 36 -24L34 -11C33 -20 30 -27 24 -30C8 -35 -10 -34 -22 -28C-25 -20 -25 -8 -26 1C-28 4 -32 6 -35 5Z',c)+`<path d="M-39 -20C-20 -35 14 -38 36 -27" fill="none" stroke="${O}" stroke-width="9"/>`;
+const phones=()=>L('M-36 -6C-43 -44 -26 -66 10 -65C24 -65 34 -60 38 -52',K,6)+`<rect x="-43" y="-14" width="17" height="33" rx="8" fill="${O}"/><rect x="-40" y="-9" width="6" height="23" rx="3" fill="${R}"/>`;
 const disc=(x,y,r,c,c2)=>`<g transform="translate(${x} ${y})">${plate(r,c,c2)}</g>`;
 const kettle=(x,y,s,c)=>`<g transform="translate(${x} ${y}) scale(${s})">${L('M-14 -14C-20 -44 20 -44 14 -14',K,9)}<circle r="25" fill="${c}"/><circle r="11" fill="#fff6ee"/><path d="M-20 -8C-17 -16 -12 -19 -6 -21" stroke="#fff" stroke-opacity=".5" stroke-width="3.500" fill="none" stroke-linecap="round"/><rect x="-15" y="19" width="30" height="6" rx="3" fill="${K}"/></g>`;
 const sideP=(x,h,w,c,c2)=>`<rect x="${x-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${w*.36}" fill="${c}"/><path d="M${x-w*.18} ${-h/2+9}V${h/2-9}" stroke="#fff" stroke-opacity=".4" stroke-width="2.500" stroke-linecap="round"/>${c2?`<rect x="${x+w/2-4}" y="${-h/2+6}" width="4" height="${h-12}" rx="2" fill="${c2}" opacity=".45"/>`:''}`;
@@ -142,15 +144,16 @@ const bush=(w,c1,c2)=>[[-.46,0,.17],[-.27,-.06,.2],[-.05,.02,.19],[.17,-.05,.2],
 const beam=(x,y,w,h)=>{const n=Math.round(Math.max(w,h)/22),v=h>w;let d='';for(let i=0;i<=n;i++){const a=i/n*Math.max(w,h),z=i%2?9:-7;d+=v?`M${x} ${y+a+z}L${x+w} ${y+a-z}`:`M${x+a+z} ${y}L${x+a-z} ${y+h}`}
  const id='b'+x+y+w;return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/></clipPath><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${K}"/><g clip-path="url(#${id})">${L(d,W,2)}</g>`};
 const bar=(len,r)=>`${L(`M${-len} 0H${len}`,K,7)}${[-1,1].map(m=>`<g transform="translate(${m*(len-22)} 0)"><g class="pl o"><rect x="-9" y="${-r}" width="18" height="${r*2}" rx="7" fill="url(#gb)"/><rect x="${m>0?11:-23}" y="${-r*.74}" width="12" height="${r*1.48}" rx="5" fill="${O}"/><rect x="${m>0?-16:11}" y="-8" width="5" height="16" rx="2" fill="${K}"/><path d="M-3.500 ${-r+9}V${r-9}" stroke="#fff" stroke-opacity=".45" stroke-width="2.500" stroke-linecap="round"/></g></g>`).join('')}`;
-const fist=(sk,sh,m=1)=>`<g transform="scale(${m} 1)"><rect x="-15" y="-14" width="30" height="27" rx="11" fill="${sk}"/>${L('M-7 -4V7M1 -5V8M9 -4V7',sh,2.4)}</g>`;
+const fist=(sk,sh,m=1)=>`<g transform="scale(${m} 1)"><rect x="-15" y="-14" width="30" height="27" rx="11" fill="${sk}"/>${L('M-6 -3V7M2 -4V8M9 -3V7',sh,2.2)}</g>`;
+const SHIRT='#ea481a',SHADE='#c92f14';
+// haut sans manches, vu de face : la peau des épaules, puis le débardeur
+const tank=(sk,x)=>`${P('M-16 0C-18 13 -40 17 -52 27C-62 37 -58 58 -52 70V150H52V70C58 58 62 37 52 27C40 17 18 13 16 0Z',sk)}${P('M-37 18L-22 13C-19 42 19 42 22 13L37 18C35 38 40 54 51 61L53 150H-53L-51 61C-40 54 -35 38 -37 18Z',SHIRT)}${P('M22 13L37 18C35 38 40 54 51 61L53 150H28C36 104 34 56 22 13Z',SHADE)}${L('M-22 13C-19 42 19 42 22 13',O,4)}${x||''}`;
 // scène 1
 const S1=`${G('r1',0,0,beam(-104,-142,17,284))}${G('r2',0,0,beam(87,-142,17,284))}${G('r3',0,0,beam(-116,-152,232,20))}${G('r4',0,0,beam(-122,130,244,16))}
 <g clip-path="url(#cl1)">${G('ath',0,0,`
- ${L('M-52 38L-74 86L-60 30',SK,29)}${L('M52 38L74 86L60 30',SK,29)}${L('M-60 78C-70 86 -76 84 -80 78M60 78C70 86 78 84 82 76',SH,4)}
- ${P('M-70 50C-66 22 -34 14 -20 10H20C34 14 66 22 70 50C62 70 56 84 56 140H-56C-56 84 -62 70 -70 50Z',SK)}
- ${P('M-42 14L-24 11C-18 40 18 40 24 11L42 14C40 44 54 62 58 72L58 150H-58L-58 72C-54 62 -40 44 -42 14Z','url(#gb)')}
- ${P('M24 11L42 14C40 44 54 62 58 72V150H26C34 100 30 50 24 11Z',D,'opacity=".35"')}
- ${L('M-22 11C-16 40 16 40 22 11',O,4)}
+ ${limb([[-50,43,19],[-78,88,14]],SK)}${limb([[50,43,19],[78,88,14]],SK)}
+ ${tank(SK)}
+ ${limb([[-78,88,14],[-62,34,11]],SK)}${limb([[78,88,14],[62,34,11]],SK)}${L('M-66 84C-70 90 -76 92 -82 90M66 84C70 90 76 92 82 90M-46 52C-50 58 -54 62 -58 63M46 52C50 58 54 62 58 63',SH,3)}
  <g transform="translate(2 -44) scale(.95)">${face(SK,SH)}${crop(HAIR)}</g>`)}</g>
 ${G('bb',0,26,bar(148,46)+`<g id="hd">`+`<g transform="translate(-62 1)">${fist(SK,SH)}</g><g transform="translate(62 1)">${fist(SK,SH,-1)}</g></g>`)}
 <g id="z1">${L('M118 -96L134 -122M104 -108L110 -136',R,8)}${star(-138,-60,1.1)}${star(-128,-96,.6,O)}${star(138,-52,.7,O)}</g>`;
@@ -163,27 +166,27 @@ ${sport('sp1',-60,C,mini(.82))}${sport('sp2',60,R,shoe(.82))}${sport('sp3',180,C
 // scène 3
 const tile=(id,x,y,rot,c,inner)=>`<g transform="translate(${x} ${y}) rotate(${rot})"><g id="${id}" class="tl o"><rect x="-30" y="-30" width="60" height="60" rx="18" fill="${c}"/><path d="M-20 -22H8" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>${inner}</g></g>`;
 const S3=`<g id="sun" class="o"><circle cy="16" r="122" fill="url(#gs)"/><path d="M-122 16A122 122 0 0 0 -60 122" stroke="#fff" stroke-opacity=".5" stroke-width="0" fill="none"/></g><g clip-path="url(#cl3)">${G('girl',0,24,`
- ${P('M-58 56C-56 34 -34 24 -18 20H18C34 24 56 34 58 56C50 76 44 92 44 150H-44C-44 92 -50 76 -58 56Z',SK2)}
- ${P('M-38 25L-25 22C-20 50 20 50 25 22L38 25C36 48 48 66 50 78C44 92 44 100 44 150H-44C-44 100 -44 92 -50 78C-48 66 -36 48 -38 25Z','url(#gb)')}${L('M-50 78C-20 90 20 90 50 78',O,5)}
- <g id="armL">${L('M-50 50L-82 92',SK2,27)}${L('M-82 92L-42 112',SK2,23)}${L('M-72 92C-78 98 -84 98 -90 94',SH2,3)}<g transform="translate(-36 114)">${fist(SK2,SH2)}</g></g>
- <g transform="translate(50 48)"><g id="armR" class="o">${L('M0 0L50 10',SK2,29)}${P('M4 -12C14 -34 38 -32 48 -10Z',SK2)}${L('M14 -18C22 -26 32 -25 38 -18',SH2,3)}${L('M50 10L42 -52',SK2,24)}<rect x="31" y="-46" width="25" height="11" rx="4" transform="rotate(-6 42 -40)" fill="${HAIR}"/><rect x="37" y="-49" width="14" height="16" rx="4" transform="rotate(-6 42 -40)" fill="${O}"/><g transform="translate(41 -66) rotate(-6)">${fist(SK2,SH2)}</g></g></g>
+ ${limb([[-47,45,16],[-64,98,12],[-60,160,10]],SK2)}
+ ${tank(SK2,L('M-52 92C-20 104 20 104 52 92',O,5))}${L('M-46 60C-49 72 -52 80 -52 92',SH2,3)}
+ <g transform="translate(47 45)"><g id="armR" class="o"><ellipse cx="19" cy="-5" rx="19" ry="13" transform="rotate(12 19 -5)" fill="${SK2}"/>${limb([[0,0,16],[39,12,13],[38,-46,9.5]],SK2)}${L('M10 -13C17 -18 25 -17 30 -11',SH2,3)}<rect x="26.500" y="-37" width="23" height="9" rx="3" fill="${HAIR}"/><rect x="31" y="-41" width="14" height="16" rx="4" fill="${O}"/><g transform="translate(38 -58)">${fist(SK2,SH2)}</g></g></g>
  <g transform="translate(0 -34) scale(.98)">${face(SK2,SH2,{fem:1})}${bun(HAIR)}<circle cx="-34" cy="21" r="4.500" fill="${O}"/></g>`)}</g>
  ${tile('ti1',-126,-78,-8,C,mini(1.05))}${tile('ti2',-134,34,6,R,shoe(1.02))}${tile('ti3',143,52,8,C,`<path d="M0 20C-12 6 -15 0 -15 -6A15 15 0 0 1 15 -6C15 0 12 6 0 20Z" fill="#fff"/><circle cy="-6" r="6" fill="${C}"/>`)}${tile('ti4',74,132,-6,R,`<circle r="18" fill="none" stroke="#fff" stroke-width="4"/><circle r="9" fill="none" stroke="#fff" stroke-width="4"/><circle r="2.500" fill="#fff"/>`)}
  <g id="z3">${star(-66,-138,.9)}${star(150,-62,.9,O)}${dot(-150,-22,.8,O)}${dot(-84,138,.9,R)}</g>`;
 // création de compte : le carnet
-const guy=(arms)=>`${P('M-64 78C-62 40 -36 28 -18 24H18C36 28 62 40 64 78L66 150H-66Z','url(#gb)')}${P('M24 26C44 32 62 44 64 78L66 150H34C44 104 40 60 24 26Z',D,'opacity=".32"')}${L('M-20 25C-14 44 14 44 20 25',O,5)}
- <g transform="translate(2 -32)">${face(SK,SH)}${quiff(HAIR)}</g>${arms}`;
-const S4=`${kettle(-132,100,.85,C)}
+const guy=(under,over)=>`${under}${P('M-19 24C-27 31 -44 32 -55 38C-68 46 -64 66 -60 88L-58 150H58L60 88C64 66 68 46 55 38C44 32 27 31 19 24Z',SHIRT)}${P('M19 24C27 31 44 32 55 38C68 46 64 66 60 88L58 150H32C42 104 38 60 19 24Z',SHADE)}
+ <g transform="translate(1 -32)">${face(SK,SH)}${quiff(HAIR)}</g>${L('M-19 29C-13 45 15 45 20 29',O,5)}${over||''}`;
+// manche courte puis bras : épaule, coude, main
+const arm=(a,b,c,shirt,k=.62)=>{const m=[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k],t=Math.atan2(b[1]-a[1],b[0]-a[0])+Math.PI/2,h=15.5;return limb([a,b,c],SK)+limb([a,[...m,h]],shirt)+L(`M${(m[0]+h*Math.cos(t)).toFixed(1)} ${(m[1]+h*Math.sin(t)).toFixed(1)}L${(m[0]-h*Math.cos(t)).toFixed(1)} ${(m[1]-h*Math.sin(t)).toFixed(1)}`,O,4)};
+const S4=`${kettle(-150,100,.85,C)}
 <g transform="translate(66 52)">${L('M46 6V84',K,11)}${L('M34 0C34 14 58 14 58 0',K,8)}${L('M-26 0H112',K,8)}<rect x="66" y="-7" width="7" height="14" rx="3" fill="${O}"/><g transform="translate(88 0)">${sideP(0,104,20,'url(#gb)',D)}</g><g transform="translate(108 0)">${sideP(0,74,14,O,R)}</g></g>
-${G('man4',-52,0,guy(''))}
+<g id="bob4" class="o">${G('man4',-52,0,guy(''))}
 ${G('clip',44,46,`<ellipse cx="7" cy="2" rx="47" ry="52" fill="${D}"/><ellipse rx="47" ry="52" fill="url(#gb)"/><ellipse rx="37" ry="41" fill="none" stroke="#ffd9bd" stroke-width="3.500" opacity=".7"/><circle cy="-9" r="12" fill="#fff6ee"/><path d="M-21 24C-19 4 19 4 21 24C14 31 -14 31 -21 24Z" fill="#fff6ee"/>`)}
-${G('arm4',-52,0,`${L('M-56 66L-52 112',C,33)}${L('M-52 112L46 98',SK,23)}<g transform="translate(56 95)">${fist(SK,SH)}</g>${L('M52 62L70 24',C,30)}<g transform="translate(72 12)">${fist(SK,SH)}</g>`)}
-${disc(-96,112,26,O,R)}
+${G('arm4',-52,0,`${arm([-50,51,17],[-66,100,13],[48,96,9.5],SHIRT)}<g transform="translate(56 95)">${fist(SK,SH)}</g>${arm([49,51,17],[66,82,13],[72,22,9.5],SHADE)}<g transform="translate(72 12)">${fist(SK,SH)}</g>`)}</g>
 <g id="z4">${L('M18 -26L8 -40M44 -36V-54M72 -28L82 -42',R,6)}${star(-128,-42,1)}${star(142,-52,.9,C)}${dot(-108,-80,.8,O)}${dot(118,-84,.8,R)}</g>`;
 const S5=`<g opacity=".9">${[-150,-88,-26,36,98].map((x,i)=>`<rect x="${x}" y="-74" width="56" height="220" rx="9" fill="${i%2?'var(--l1)':'var(--l2)'}"/>${L(`M${x+17} -54H${x+39}M${x+17} -44H${x+39}M${x+17} -34H${x+39}`,'var(--l3)',4)}<circle cx="${x+45}" cy="24" r="4.500" fill="var(--l3)"/>`).join('')}</g>
-${G('man5',-56,2,guy(`${L('M-56 66L-64 116',C,33)}${L('M-52 34C-20 70 20 100 62 118',K,9)}`)+`<g transform="translate(2 -32)">${phones()}</g>`)}
-${G('key',-56,2,`${L('M50 62L78 92',C,33)}${L('M78 92L112 66',SK,23)}<g transform="translate(118 58)">${fist(SK,SH)}</g>`)}
-${kettle(-128,104,.8,C)}${disc(140,112,27,'url(#gb)','#ffd9bd')}
+<g id="bob5" class="o">${G('man5',-56,2,guy(arm([-50,51,17],[-66,104,13],[-62,160,10],SHIRT),L('M-44 36C-14 72 24 100 62 116',K,9))+`<g transform="translate(1 -32)">${phones()}</g>`)}
+${G('key',-56,2,`${arm([49,51,17],[80,92,13],[112,64,9.5],SHADE)}<g transform="translate(118 58)">${fist(SK,SH)}</g>`)}</g>
+${kettle(-152,104,.8,C)}${disc(140,112,27,'url(#gb)','#ffd9bd')}
 <g id="rays">${L('M66 22L58 8M82 18V2M98 24L108 11',R,6)}</g><g id="z5">${star(-122,-88,1)}${star(24,-92,.9,C)}${dot(140,-86,.9,R)}</g>`;
 const mascot=`<g id="fi" class="o"><g id="trail" class="o">${L('M-52 8H-92M-46 28H-108M-52 48H-84','url(#gb)',8)}</g><g id="load" class="o"><g id="rod" class="o">${L('M-104 24H104',K,7)}</g>${[-1,1].map(m=>`<g transform="translate(${m*62} 24)"><g class="w1 o" data-m="${m}">${sideP(0,82,16,'url(#gb)')}</g></g><g transform="translate(${m*80} 24)"><g class="w2 o" data-m="${m}">${sideP(0,58,13,O)}</g></g>`).join('')}</g>
 <g id="body" class="o">${flame(.15)}<path d="M-25 26C-27 6 -14 -8 -10 -13" stroke="#fff" stroke-opacity=".55" stroke-width="4" fill="none" stroke-linecap="round"/><path id="pulse" pathLength="1" d="M-31 26H-15L-8.500 12L.5 38L8.500 19L14 26H31" fill="none" stroke="#fff" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 1"/>
@@ -294,7 +297,7 @@ tl.to(['#t3','#nav'],{autoAlpha:0,y:10,duration:.35,ease:'power2.in'},'compte')
 .to('#s3',{x:-420,duration:.7,ease:'power3.inOut'},'compte+=1.15').to('#s4',{x:0,duration:.8,ease:'power3.inOut'},'compte+=1.2')
 .set('#f1',{autoAlpha:1},'compte+=1.35').fromTo('#f1>*',{opacity:0,y:22},{opacity:1,y:0,duration:.5,stagger:.055},'compte+=1.4')
 .to('#back',{autoAlpha:1,duration:.3},'compte+=1.6')
-.fromTo('#clip',{x:-26,rotation:-10},{x:0,rotation:0,duration:.5,ease:'back.out(2.2)'},'compte+=1.75').fromTo('#arm4',{x:-26},{x:0,duration:.5,ease:'back.out(2.2)'},'compte+=1.75')
+.fromTo('#clip',{x:-12,rotation:-8},{x:0,rotation:0,duration:.5,ease:'back.out(2.2)'},'compte+=1.75').fromTo('#arm4',{x:-12},{x:0,duration:.5,ease:'back.out(2.2)'},'compte+=1.75')
 .fromTo('#z4',{scale:.3,opacity:0,svgOrigin:'44 0'},{scale:1,opacity:1,...pop},'compte+=2.0')
 .fromTo('#z4 .st',{scale:0,rotation:-90},{scale:1,rotation:0,...pop,stagger:.06},'compte+=1.9');
 stop('compte');
@@ -311,7 +314,7 @@ stop('connexion');
 // petites boucles au repos
 const idle=gsap.timeline();
 idle.to('#fi',{y:-5,duration:1.5,ease:'sine.inOut',yoyo:true,repeat:-1},0).to('.eye',{keyframes:{scaleY:[1,1,.08,1]},duration:.32,repeat:-1,repeatDelay:3.1,ease:'none'},1)
-.to(['#z1','#z2','#z3','#z4','#z5'],{y:-4,duration:1.8,ease:'sine.inOut',yoyo:true,repeat:-1},0).to(['#man4','#man5'],{y:-2.5,duration:1.7,ease:'sine.inOut',yoyo:true,repeat:-1},0)
+.to(['#z1','#z2','#z3','#z4','#z5'],{y:-4,duration:1.8,ease:'sine.inOut',yoyo:true,repeat:-1},0).to(['#bob4','#bob5'],{y:-2.5,duration:1.7,ease:'sine.inOut',yoyo:true,repeat:-1},0)
 .to('#pup',{keyframes:{x:[0,0,2.500,2.500,-2.500,-2.500,0]},duration:5,repeat:-1,ease:'none'},0);
 // ---- commandes ----
 const names=[['ouverture','Ouverture'],['p1','Page 1'],['p2','Page 2'],['p3','Page 3'],['compte','Créer un compte'],['connexion','Connexion']];

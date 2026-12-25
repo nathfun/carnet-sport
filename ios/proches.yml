@@ -24,6 +24,7 @@ targets:
       path: ProchesPlists/Phone/Info.plist
       properties:
         CFBundleDisplayName: Carnet de Sport
+        CFBundleName: Carnet de Sport
         CarnetContact: ${CARNET_CONTACT}
     entitlements:
       path: ProchesPlists/Phone/App.entitlements

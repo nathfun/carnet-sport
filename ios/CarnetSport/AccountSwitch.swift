@@ -2,11 +2,12 @@ import Foundation
 
 /// Un autre compte s'ouvre sur cet iPhone : ce qui appartient au compte d'avant ne doit pas le suivre.
 /// Les données du compte sont déjà vidées par la page (sync.js, wipe). Ici : la photo de profil, les photos de recettes,
-/// ce qui reste en mémoire, et les choix personnels (Apple Santé, partage des sorties), rangés séparément pour chaque compte.
+/// ce qui reste en mémoire, et les choix personnels (Apple Santé, partage des sorties, couleur et fond de l'app), rangés séparément pour chaque compte.
 @MainActor enum AccountSwitch {
     private static let last = "accountHandle"
     /// Retrouvés quand la personne se reconnecte.
-    private static let kept = ["healthOwner", "healthAuto", "healthShare", "healthAsked", "avatarSent", "socGymAsked", "recapSeen"]
+    private static let kept = ["healthOwner", "healthAuto", "healthShare", "healthAsked", "avatarSent", "socGymAsked", "recapSeen",
+                               "v3Accent", "v3Light", "finishStyle", "kgStep", "libMine"]
 
     /// Appelé à chaque nouvel état, avant qu'il s'affiche.
     static func check(_ u: String) {
