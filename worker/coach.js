@@ -1,6 +1,7 @@
 /* Coach IA. La clé reste ici, jamais dans l'app. Rien ne part vers Anthropic sans l'accord de la personne,
    et chaque appel est compté AVANT de partir : même des demandes envoyées en rafale ne dépassent pas les plafonds.
    Montants en micro-dollars (1 000 000 = 1 $). */
+import { getAccount } from './accounts.js';
 const HAIKU = 'claude-haiku-5-5', SONNET = 'claude-sonnet-5-6';
 const PRICE = { [HAIKU]: [.1, .5], [SONNET]: [2, 10] };
 const T1 = 500000, T2 = 1000000, DAILY = 3, PER_MIN = 8, CONSENT = 1;
@@ -101,7 +102,7 @@ export async function coachRoute({ env, req, p, user, me, body, json, isPro }) {
   if (p === '/coach/consent' && req.method === 'POST') { if (body.on === true) { const age = ['15', '18'].includes(body.age) ? body.age : '', full = age !== '15'; await env.KV.put('co:' + me, JSON.stringify({ v: CONSENT, at: Date.now(), age, health: full && body.health === true, food: full && body.food === true })); } else await env.KV.delete('co:' + me); return json(req, { ok: true }); }
   if (p === '/coach/admin') {
     if (!user.admin) return json(req, { error: 'réservé à l\'administrateur' }, 403); let L = list;
-    if (req.method === 'POST') { const u = String(body.u || '').trim().toLowerCase().replace(/^@/, ''); if (body.on && !(await env.KV.get('u:' + u))) return json(req, { error: 'Pseudo inconnu.' }, 404); L = list.filter(x => x !== u); if (body.on) L.push(u); await env.KV.put('meta:coach', JSON.stringify(L.slice(-50))); }
+    if (req.method === 'POST') { const u = String(body.u || '').trim().toLowerCase().replace(/^@/, ''); if (body.on && !(await getAccount(env, u))) return json(req, { error: 'Pseudo inconnu.' }, 404); L = list.filter(x => x !== u); if (body.on) L.push(u); await env.KV.put('meta:coach', JSON.stringify(L.slice(-50))); }
     const g = env.COACH ? await meter(env, 'app', { op: 'peek', p: month(), d: today() }) : { cost: 0, n: 0 }; return json(req, { ready, users: L, cost: g.cost / 1e6, n: g.n, cap: capOf(env) / 1e6, open: env.COACH_OPEN === '1' });
   }
   const kind = p === '/coach/day' ? 'day' : p === '/coach/week' ? 'week' : p === '/coach/chat' ? 'chat' : ''; if (!kind || req.method !== 'POST') return json(req, { error: 'introuvable' }, 404);

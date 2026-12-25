@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Tests
-        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1
+        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1 && node tests/comptes.mjs | tail -1
       - name: Installer wrangler
         run: npm i -g wrangler@3
       - name: Configuration

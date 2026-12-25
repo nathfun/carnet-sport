@@ -16,6 +16,7 @@ globalThis.fetch = async (u, o) => { u = String(u); calls.push([u, String(o?.bod
   if (u.includes('oauth2.googleapis.com')) return Response.json({ id_token: 'x.' + b64(JSON.stringify(google)) + '.x' });
   return new Response('{}'); };
 const env = { KV, PROCHES: '1', SYNC_KEY: 'k'.repeat(24), GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'y', APPLE_KEY: pem, APPLE_KEY_ID: 'KID', APPLE_TEAM: 'TEAM' }; let ip = 1;
+if (process.env.D1) env.DB = (await import('./d1.mjs')).fakeD1({ ready: true }); // D1=1 : mêmes tests avec la vraie base des comptes
 const raw = (p, m = 'GET', b, t) => W.fetch(new Request('https://x.dev' + p, { method: m, headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '2.2.2.' + ip, ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: b ? JSON.stringify(b) : undefined, redirect: 'manual' }), env, { waitUntil() { } });
 const call = async (...a) => { const r = await raw(...a); return { s: r.status, j: await r.json().catch(() => null) }; };
 let seq = 0;

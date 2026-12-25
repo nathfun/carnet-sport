@@ -653,6 +653,13 @@ function command(m) {
         if(a==='invite'){ const j=await Y.post('/invite'); if(j.inviteOnly)return res(true,'',{text:`Tu fais partie des premiers à essayer mon app de sport 💪\n\n1. Installe TestFlight (l'app d'Apple pour les versions privées), puis mon app avec le lien que je t'envoie.\n2. Ouvre l'app et crée ton compte.\n\nTout est inclus. Si quelque chose ne va pas : Réglages, puis « Signaler un problème ».`,url:''}); return res(true,'',{text:`Viens t'entraîner avec moi sur Antares 💪 Muscu, course et vélo au même endroit. Crée ton compte avec ce lien (valable une seule fois) : ${j.url}`,url:String(j.url||'')}); }
         if(a==='pw'){ await Y.post('/me',{old:String(m.old||''),pass:String(m.pass||'')}); return res(true,'Mot de passe changé'); }
         if(a==='adlist'){ const L=await (await Y.api('/admin/users')).json(); return res(true,'',{users:(L||[]).map(x=>({name:String(x.name||''),u:String(x.u||''),admin:!!x.admin}))}); }
+        /* Page administrateur : une page de comptes à la fois. Un serveur pas encore à jour ne connaît que la liste complète : on la filtre ici. */
+        if(a==='adpage'){ const q=String(m.q||''), skip=+m.skip||0, one=x=>({name:String(x.name||''),u:String(x.u||''),admin:!!x.admin,created:+x.created||0,via:String(x.via||'')});
+          const r=await Y.api('/admin/accounts?q='+encodeURIComponent(q)+'&skip='+skip); let j;
+          if(r.status===404){ const r2=await Y.api('/admin/users'); if(!r2.ok) return res(false,'Liste indisponible.',{q,skip}); const L=(await r2.json()).sort((x,y)=>(y.created||0)-(x.created||0)), s=q.trim().toLowerCase().replace(/^@/,''), F=L.filter(x=>x.u.includes(s)||String(x.name).toLowerCase().includes(s));
+            j={total:L.length,recent:L.filter(x=>(x.created||0)>Date.now()-7*864e5).length,found:F.length,users:F.slice(skip,skip+30)}; }
+          else { j=await r.json().catch(()=>({})); if(!r.ok) return res(false,j.error||'Liste indisponible.',{q,skip}); }
+          return res(true,'',{q,skip,total:j.total,recent:j.recent,found:j.found,users:j.users.map(one)}); }
         if(a==='adcreate'){ const j=await Y.post('/admin/users',{name:String(m.name||''),u:String(m.u||''),pass:String(m.pass||'')}); return res(true,'Profil @'+j.u+' créé'); }
         if(a==='adreset'){ await Y.post('/admin/reset',{u:String(m.u||''),pass:String(m.pass||'')}); return res(true,'Mot de passe de @'+String(m.u||'').toLowerCase()+' changé'); }
       }catch(e){ return res(false,String(e?.message||'Serveur injoignable')); }

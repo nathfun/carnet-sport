@@ -223,8 +223,9 @@ final class V3Store: ObservableObject {
     struct CoachPrompt: Decodable { let p: String; let open: Bool }
     @Published var acct: Acct?
     @Published var newTpl: String?
-    struct AdUser: Decodable, Equatable, Hashable { let name, u: String; let admin: Bool }
+    struct AdUser: Decodable, Equatable, Hashable { let name, u: String; let admin: Bool; var created: Double?; var via: String? }
     struct AcctRes: Decodable, Equatable { let a: String; let ok: Bool; let msg: String; var text: String?; var url: String?; var users: [AdUser]?; var n: Int?
+        var q: String?; var skip, total, recent, found: Int?
     }
     @Published var acctRes: AcctRes?
     struct RecapFav: Decodable, Hashable { let n: String; let sets: Int; let m: String }

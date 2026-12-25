@@ -30,6 +30,7 @@ jobs:
           if [ "${{ inputs.reset }}" = "true" ] && [ -n "$ID" ]; then
             echo "Remise à zéro du serveur de test"
             wrangler kv namespace delete --namespace-id "$ID" || true
+            wrangler d1 delete carnet-comptes-dev --skip-confirmation || true
             ID=""
           fi
           if [ -z "$ID" ]; then
@@ -43,11 +44,38 @@ jobs:
       # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo (Strava n'accepte qu'un serveur par app).
       - name: Lien Strava en lecture (administrateur)
         run: printf '\n[[services]]\nbinding = "SOLO"\nservice = "carnet-sport-sync"\n' >> wrangler.toml
+      # Comptes dans une vraie base. Si la clé Cloudflare n'a pas le droit D1, le serveur continue avec KV, comme avant.
+      - name: Base des comptes (D1)
+        run: |
+          find_db() { wrangler d1 list --json | jq -r '.[] | select(.name == "carnet-comptes-dev") | .uuid' | head -1; }
+          DB=$(find_db || true)
+          if [ -z "$DB" ]; then wrangler d1 create carnet-comptes-dev --location weur || true; DB=$(find_db || true); fi
+          if [ -z "$DB" ]; then echo "::warning::Base des comptes indisponible : la clé Cloudflare a-t-elle le droit « D1 : Modifier » ?"; echo "COMPTES=KV"; exit 0; fi
+          cp wrangler.toml avant.toml
+          printf '\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "carnet-comptes-dev"\ndatabase_id = "%s"\n' "$DB" >> wrangler.toml
+          # Les tables d'abord : sans elles, le serveur ne doit pas utiliser la base.
+          if wrangler d1 execute carnet-comptes-dev --remote --yes --file=schema.sql; then echo "COMPTES=D1"; else mv avant.toml wrangler.toml; echo "::warning::Tables non créées"; echo "COMPTES=KV"; fi
       - name: Déployer
         run: wrangler deploy
       - name: Clé de synchro (pour créer le compte admin de test)
         env: { SK: "${{ secrets.SYNC_KEY }}" }
         run: '[ -z "$SK" ] || printf "%s" "$SK" | wrangler secret put SYNC_KEY'
+      # Copie des anciens comptes, par petits lots. Sans effet une fois terminée. Le journal ne montre que des nombres.
+      - name: Copier les comptes dans la base
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          grep -q d1_databases wrangler.toml || { echo "Pas de base : rien à copier"; exit 0; }
+          sleep 10
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-dev.$SUB.workers.dev"; C=""
+          for I in $(seq 1 400); do
+            R=$(jq -n --arg c "$C" 'if $c == "" then {} else {cursor: $c} end' | curl -s -m 60 -X POST -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/migrate")
+            echo "COPIE $(echo "$R" | jq -c '{done, already, copied, fixed, total, error}')"
+            [ "$(echo "$R" | jq -r '.error // ""')" = "" ] || exit 1
+            [ "$(echo "$R" | jq -r .done)" = true ] && break
+            C=$(echo "$R" | jq -r '.cursor // ""'); [ -n "$C" ] || exit 1
+          done
+          echo "ADMIN $(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/admin/accounts" | jq -c '{total, recent, found, page: (.users | length)}')"
       - name: Connexion Google (si configurée)
         env: { GID: "${{ secrets.GOOGLE_CLIENT_ID }}", GSEC: "${{ secrets.GOOGLE_CLIENT_SECRET }}" }
         run: |

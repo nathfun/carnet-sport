@@ -104,6 +104,16 @@ struct V3AccountPage: View {
     }
 
     func act(_ k: String) { busy = k; Haptic.hit(.light); ui.command("acctdo", k) }
+    func link(_ r: V3Route, _ icon: String, _ title: String) -> some View {
+        NavigationLink(value: r) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+                Text(title).font(.body).foregroundStyle(V3C.ink)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+        }.buttonStyle(V3PressStyle())
+    }
 
     @ViewBuilder func content(_ a: V3Store.Acct) -> some View {
         // compte
@@ -128,14 +138,8 @@ struct V3AccountPage: View {
             V3Group {
                 V3ActionRow(icon: "arrow.triangle.2.circlepath", title: "Synchroniser maintenant", busy: busy == "save") { act("save") }; V3Divider(inset: 58)
                 if !AppMode.proches || store.data?.user.admin == true { V3ActionRow(icon: "person.badge.plus", title: AppMode.proches ? "Inviter un proche" : "Inviter un ami", busy: busy == "invite") { busy = "invite"; ui.command("acctx", "invite") }; V3Divider(inset: 58) }
-                NavigationLink(value: V3Route.security) {
-                    HStack(spacing: 14) {
-                        Image(systemName: "key").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
-                        Text(a.admin ? "Mot de passe et administration" : "Mot de passe").font(.body).foregroundStyle(V3C.ink)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    }.padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
-                }.buttonStyle(V3PressStyle())
+                if a.admin { link(.accounts, "person.2", "Comptes de l'app"); V3Divider(inset: 58) }
+                link(.security, "key", a.admin ? "Mot de passe et administration" : "Mot de passe")
             }
             V3DataSection(admin: a.admin)
         }
@@ -516,7 +520,6 @@ struct V3SecurityPage: View {
     @State private var rsPw = ""
     @State private var busy = ""
     @State private var msg: (String, Bool)?
-    @State private var users: [V3Store.AdUser]?
     var admin: Bool { store.acct?.admin ?? false }
     func run(_ a: String, _ extra: [String: Any] = [:]) { busy = a; msg = nil; Haptic.hit(.light); ui.command("acctx", a, extra: extra) }
     var body: some View {
@@ -538,14 +541,6 @@ struct V3SecurityPage: View {
                 .buttonStyle(V3PrimaryStyle(height: 50)).disabled(old.isEmpty || new1.count < 8 || new1 != new2 || !busy.isEmpty)
                 .opacity(old.isEmpty || new1.count < 8 || new1 != new2 ? 0.55 : 1)
             if admin {
-                V3Header("Profils sur ton serveur")
-                VStack(alignment: .leading, spacing: 8) {
-                    if let us = users {
-                        ForEach(us, id: \.self) { u in
-                            HStack { Text(u.name).font(.subheadline.weight(.semibold)); Text("@" + u.u).font(.footnote).foregroundStyle(.secondary); Spacer(); if u.admin { Text("admin").font(.caption2.weight(.bold)).foregroundStyle(V3C.accentSoft) } }
-                        }
-                    } else { ProgressView().frame(maxWidth: .infinity) }
-                }.padding(16).v3Card()
                 V3Header("Créer un profil")
                 VStack(spacing: 0) {
                     TextField("Prénom", text: $adName).frame(minHeight: 50)
@@ -566,17 +561,15 @@ struct V3SecurityPage: View {
                     .buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true).disabled(rsU.isEmpty || rsPw.count < 6 || !busy.isEmpty)
             }
         }
-        .onAppear { if admin { ui.command("acctx", "adlist") } }
         .onChange(of: store.acctRes) { _, r in
-            guard let r, r.a != "invite" else { return }
-            if r.a == "adlist" && r.ok { users = r.users ?? []; return }
+            guard let r, ["pw", "adcreate", "adreset"].contains(r.a) else { return }
             busy = ""
             msg = (r.msg.isEmpty ? (r.ok ? "C'est fait" : "Erreur") : r.msg, r.ok)
             Haptic.note(r.ok ? .success : .error)
             if r.ok {
                 switch r.a {
                 case "pw": old = ""; new1 = ""; new2 = ""
-                case "adcreate": adName = ""; adU = ""; adPw = ""; ui.command("acctx", "adlist")
+                case "adcreate": adName = ""; adU = ""; adPw = ""
                 case "adreset": rsU = ""; rsPw = ""
                 default: break
                 }

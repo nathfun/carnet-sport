@@ -1,9 +1,11 @@
 // Serveur de Carnet sport (Cloudflare Worker + KV) : comptes, synchro, médias, Strava.
-// Clés KV : u:<pseudo> (compte), s:<jeton> (session), st:<pseudo> (données), m:<pseudo>:<uid> (photos/GIF),
+// Comptes : base D1, avec une copie dans KV (voir accounts.js).
+// Clés KV : u:<pseudo> (copie du compte), s:<jeton> (session), st:<pseudo> (données), m:<pseudo>:<uid> (photos/GIF),
 // strava:<pseudo> + sa:<athlète> (Strava), inv:<code> (invitations). Anciennes clés (state, m:<uid>, strava)
 // conservées telles quelles : c'est la copie de secours d'avant les comptes.
 import { coachRoute, CoachMeter, wipeCoach } from './coach.js';
 import { LEGAL } from './legal.js';
+import { getAccount as getUser, quickAccount, findAccount, saveAccount, dropAccount, startsWith, allAccounts, listAccounts, migrate } from './accounts.js';
 const ORIGINS = ['https://nathfun.github.io', 'http://localhost:8765'];
 const APP_URL = 'https://nathfun.github.io/carnet-sport/';
 const RUN = ['Run', 'TrailRun', 'VirtualRun'], BIKE = ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'];
@@ -174,7 +176,6 @@ const UNAME = /^[a-z0-9][a-z0-9_.-]{2,19}$/;
 const pub = x => ({ u: x.u, name: x.name, admin: !!x.admin, sports: x.sports || null, email: x.email || (x.google && x.google.email) || '' });
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i;
 const normEmail = e => String(e || '').trim().toLowerCase();
-const getUser = (env, u) => env.KV.get('u:' + u, 'json');
 async function newSession(env, u) {
   const tok = rnd(32); await env.KV.put('s:' + tok, JSON.stringify({ u, t: Date.now() }), { expirationTtl: 90 * 86400 });
   const L = ((await env.KV.get('ss:' + u, 'json')) || []).slice(-30); L.push(tok); await env.KV.put('ss:' + u, JSON.stringify(L));
@@ -208,46 +209,43 @@ async function deleteAccount(env, u) {
   { let cursor; do { const r = await env.KV.list({ prefix: 'fb:', cursor }); for (const k of r.keys) { const x = await env.KV.get(k.name, 'json'); if (x && x.u === u) await env.KV.delete(k.name); } cursor = r.list_complete ? null : r.cursor; } while (cursor); }
   await env.KV.delete('du:' + u); await delPrefix(env, 'ph:' + u + ':'); await delPrefix(env, 'rc:dish:' + u + ':'); await delPrefix(env, 'rc:act:' + u + ':');
   await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':');
-  const ux = await getUser(env, u); if (ux && ux.google && ux.google.sub) await env.KV.delete('gg:' + ux.google.sub);
-  if (ux && ux.apple && ux.apple.sub) { await env.KV.delete('ap:' + ux.apple.sub); if (ux.apple.rt) await appleCall(env, '/auth/revoke', ux.apple.aud, { token: ux.apple.rt, token_type_hint: 'refresh_token' }); }
-  if (ux && ux.email) await env.KV.delete('em:' + ux.email);
-  await Promise.all(['u:', 'st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'rx:'].map(k => env.KV.delete(k + u)));
+  const ux = (await getUser(env, u)) || { u }; if (ux.apple && ux.apple.rt) await appleCall(env, '/auth/revoke', ux.apple.aud, { token: ux.apple.rt, token_type_hint: 'refresh_token' });
+  await dropAccount(env, ux);
+  await Promise.all(['st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'rx:'].map(k => env.KV.delete(k + u)));
   names.delete(u);
 }
-async function createUser(env, { u, name, pass, admin = false, email = '', needEmail = false }) {
+async function createUser(env, { u, name, pass, admin = false, email = '', needEmail = false, by = '' }) {
   email = normEmail(email);
   if (needEmail && !EMAIL.test(email)) return { error: 'Adresse e-mail invalide.' };
-  if (email && await env.KV.get('em:' + email)) return { error: 'Un compte existe déjà avec cette adresse e-mail.' };
+  if (email && await findAccount(env, 'email', email)) return { error: 'Un compte existe déjà avec cette adresse e-mail.' };
   u = String(u || '').trim().toLowerCase(); name = String(name || '').trim().slice(0, 40) || u;
   if (!UNAME.test(u)) return { error: 'Pseudo : 3 à 20 caractères (lettres, chiffres, point, tiret).' };
   if (bad(u.replace(/[._-]/g, ' ')) || bad(name)) return { error: 'Ce nom n\'est pas autorisé.' };
   if (String(pass || '').length < MINPW) return { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' };
   if (await getUser(env, u)) return { error: 'Ce pseudo est déjà pris.' };
-  const salt = rnd(16), user = { u, name, salt, hash: await hashPw(pass, salt), admin, created: Date.now(), ...(email ? { email } : {}) };
-  await env.KV.put('u:' + u, JSON.stringify(user));
-  if (email) await env.KV.put('em:' + email, u);
+  const salt = rnd(16), user = { u, name, salt, hash: await hashPw(pass, salt), admin, created: Date.now(), ...(email ? { email } : {}), ...(by ? { by } : {}) };
+  if (!await saveAccount(env, user, { create: true })) return { error: 'Ce pseudo ou cette adresse e-mail est déjà pris.' };
   return { user };
 }
 /* ---------- Apple et Google ---------- */
 const googleOn = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-const SOCIAL = { google: 'gg:', apple: 'ap:' }; // identifiant chez Apple ou Google → pseudo
 const ticketKey = t => /^[0-9a-f]{64}$/.test(String(t || '')) ? 'tk:' + t : null;
 /* Déjà inscrit : on ouvre la session. Sinon un ticket de 15 minutes, le temps de choisir un pseudo ou de donner son mot de passe. */
 async function socialSignIn(env, x) {
-  const known = await env.KV.get(SOCIAL[x.prov] + x.sub), user = known ? await getUser(env, known) : null;
+  const known = await findAccount(env, x.prov, x.sub), user = known ? await getUser(env, known) : null;
   if (user) {
-    if (x.rt && user.apple) await env.KV.put('u:' + user.u, JSON.stringify({ ...user, apple: { ...user.apple, rt: x.rt, aud: x.aud } }));
+    if (x.rt && user.apple) await saveAccount(env, { ...user, apple: { ...user.apple, rt: x.rt, aud: x.aud } }, { was: user });
     return { token: await newSession(env, user.u), user: pub(user) };
   }
   const e = normEmail(x.email), email = EMAIL.test(e) ? e : '', name = bad(x.name) ? '' : String(x.name || '').trim().slice(0, 40), ticket = rnd(32);
-  const o = email ? await env.KV.get('em:' + email) : null, owner = o && await getUser(env, o) ? o : null;
+  const o = email ? await findAccount(env, 'email', email) : null, owner = o && await getUser(env, o) ? o : null;
   await env.KV.put('tk:' + ticket, JSON.stringify({ ...x, email, name, owner }), { expirationTtl: 900 });
   return owner ? { ticket, need: 'pass', email } : { ticket, need: 'pseudo', name };
 }
+/* Rend null si ce compte Apple ou Google vient d'être relié à quelqu'un d'autre. */
 async function linkSocial(env, user, t) {
-  const old = user[t.prov]; if (old && old.sub !== t.sub) await env.KV.delete(SOCIAL[t.prov] + old.sub);
   const usr = { ...user, [t.prov]: { sub: t.sub, email: t.email || '', ...(t.rt ? { rt: t.rt, aud: t.aud } : {}) } };
-  await env.KV.put('u:' + usr.u, JSON.stringify(usr)); await env.KV.put(SOCIAL[t.prov] + t.sub, usr.u); return usr;
+  return await saveAccount(env, usr, { was: user }) ? usr : null;
 }
 const unb64 = s => { const b = String(s).replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(b + '='.repeat((4 - b.length % 4) % 4)), c => c.charCodeAt(0)); };
 const b64 = x => btoa(String.fromCharCode(...(typeof x === 'string' ? new TextEncoder().encode(x) : new Uint8Array(x)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -348,7 +346,7 @@ async function actsOf(env, owner, n = 30, keep = null) {
 /* Retient où j'ai réagi, pour pouvoir tout effacer avec le compte. */
 async function mark(env, u, k) { const L = (await env.KV.get('rx:' + u, 'json')) || []; if (!L.includes(k)) { L.push(k); await env.KV.put('rx:' + u, JSON.stringify(L.slice(-3000))); } }
 const names = new Map();
-async function nameOf(env, u) { if (names.has(u)) return names.get(u); const x = await getUser(env, u); const n = x ? x.name : u; names.set(u, n); return n; }
+async function nameOf(env, u) { if (names.has(u)) return names.get(u); const x = await quickAccount(env, u); const n = x ? x.name : u; names.set(u, n); return n; }
 async function notify(env, to, n) { if (!to || to === n.from) return; const L = (await env.KV.get('n:' + to, 'json')) || []; L.unshift({ ...n, t: Date.now() }); await env.KV.put('n:' + to, JSON.stringify(L.slice(0, 60))); }
 async function withReacts(env, viewer, owner, acts) {
   return Promise.all(acts.map(async a => { const r = (await env.KV.get('r:' + owner + ':' + a.id, 'json')) || { likes: [], comments: [] }; return { ...a, owner, likes: r.likes.length, liked: r.likes.includes(viewer), comments: r.comments.length }; }));
@@ -510,11 +508,10 @@ export default {
       const code = String(body.invite || '').toLowerCase().replace(/[^a-z0-9]/g, ''), inv = /^[a-z0-9]{6,20}$/.test(code) ? await env.KV.get('inv:' + code, 'json') : null;
       const ip = req.headers.get('CF-Connecting-IP') || 'x', rk = 'rr:' + ip, n = +(await env.KV.get(rk)) || 0;
       if (n >= (closed(env) ? 10 : 5)) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
-      const r = await createUser(env, { ...body, admin: false, needEmail: true }); if (r.error) return json(req, r, 400);
+      const r = await createUser(env, { ...body, admin: false, needEmail: true, by: inv && inv.uses > 0 ? inv.by : '' }); if (r.error) return json(req, r, 400);
       await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
       if (inv && inv.uses > 0) {
         inv.uses--; await env.KV.put('inv:' + code, JSON.stringify(inv), { expirationTtl: Math.max(60, Math.round((inv.exp - Date.now()) / 1000)) });
-        await env.KV.put('u:' + r.user.u, JSON.stringify({ ...r.user, by: inv.by }));
       }
       return json(req, { token: await newSession(env, r.user.u), user: pub(r.user) });
     }
@@ -553,9 +550,10 @@ export default {
       const k = ticketKey(body.ticket), t = k && await env.KV.get(k, 'json'); if (!t || t.owner) return json(req, { error: 'C\'était trop long : recommence la connexion.' }, 410);
       const rk = 'rr:' + (req.headers.get('CF-Connecting-IP') || 'x'), n = +(await env.KV.get(rk)) || 0;
       if (n >= (closed(env) ? 10 : 5)) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
-      const known = await env.KV.get(SOCIAL[t.prov] + t.sub); if (known && await getUser(env, known)) return json(req, { error: 'Ce compte existe déjà : recommence la connexion.' }, 409);
+      const known = await findAccount(env, t.prov, t.sub); if (known && await getUser(env, known)) return json(req, { error: 'Ce compte existe déjà : recommence la connexion.' }, 409);
       const r = await createUser(env, { u: body.u, name: String(body.name || '').trim() || t.name, pass: rnd(24), email: t.email }); if (r.error) return json(req, r, 400);
-      const usr = await linkSocial(env, r.user, t); await env.KV.delete(k); await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
+      const usr = await linkSocial(env, r.user, t); await env.KV.delete(k); if (!usr) { await dropAccount(env, r.user); return json(req, { error: 'Ce compte existe déjà : recommence la connexion.' }, 409); }
+      await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
       return json(req, { token: await newSession(env, usr.u), user: pub(usr) });
     }
     /* L'adresse a déjà un compte : on ne le relie à Apple ou Google qu'avec son mot de passe, car cette adresse n'a jamais été vérifiée par e-mail. */
@@ -563,12 +561,12 @@ export default {
       const k = ticketKey(body.ticket), t = k && await env.KV.get(k, 'json'); if (!t || !t.owner) return json(req, { error: 'C\'était trop long : recommence la connexion.' }, 410);
       if (await limited(env, 'lk:' + t.owner, 10, 900)) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
       const o = await getUser(env, t.owner); if (!o || !same(await hashPw(String(body.pass || ''), o.salt), o.hash)) return json(req, { error: 'Mot de passe incorrect.' }, 401);
-      const usr = await linkSocial(env, o, t); await env.KV.delete(k);
+      const usr = await linkSocial(env, o, t); await env.KV.delete(k); if (!usr) return json(req, { error: 'Ce compte existe déjà : recommence la connexion.' }, 409);
       return json(req, { token: await newSession(env, usr.u), user: pub(usr) });
     }
     if (p === '/auth/login' && req.method === 'POST') {
       const u = String(body.u || '').trim().toLowerCase().slice(0, 260), ip = req.headers.get('CF-Connecting-IP') || 'x';
-      const uid = u.includes('@') ? await env.KV.get('em:' + u) : u;
+      const uid = u.includes('@') ? await findAccount(env, 'email', u) : u;
       /* par compte ET réseau (on ne bloque pas facilement le compte d'un autre), plus un plafond par réseau et par compte */
       const rk = 'rl:' + String(uid || u).slice(0, 30) + ':' + ip, tries = +(await env.KV.get(rk)) || 0;
       if (tries >= 8 || await limited(env, 'ip:' + ip, 60, 900) || await limited(env, 'acc:' + String(uid || u).slice(0, 30), 100, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
@@ -582,7 +580,7 @@ export default {
       if (await limited(env, 'fg:' + (req.headers.get('CF-Connecting-IP') || 'x'), 10, 3600)) return json(req, { ok: true });
       const rk = 'rf:' + email, n = +(await env.KV.get(rk)) || 0; if (n >= 3) return json(req, { ok: true });
       await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
-      const u = await env.KV.get('em:' + email), user = u ? await getUser(env, u) : null;
+      const u = await findAccount(env, 'email', email), user = u ? await getUser(env, u) : null;
       if (user) {
         const t = rnd(32); await env.KV.put('pr:' + t, user.u, { expirationTtl: 3600 });
         const link = url.origin + '/auth/reset?t=' + t;
@@ -600,7 +598,7 @@ export default {
         const pw = String(form.get('pass') || ''), pw2 = String(form.get('pass2') || '');
         if (pw.length < MINPW || pw !== pw2) return resetForm(t, pw.length < MINPW ? MINPW + ' caractères minimum.' : 'Les deux mots de passe ne sont pas identiques.');
         const user = await getUser(env, u); if (!user) return page('Compte introuvable', 'Ce compte n\'existe plus.');
-        user.salt = rnd(16); user.hash = await hashPw(pw, user.salt); user.pwAt = Date.now(); await env.KV.put('u:' + u, JSON.stringify(user)); await env.KV.delete('pr:' + t);
+        user.salt = rnd(16); user.hash = await hashPw(pw, user.salt); user.pwAt = Date.now(); await saveAccount(env, user, { was: user }); await env.KV.delete('pr:' + t);
         for (const s of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + s);
         await env.KV.delete('ss:' + u);
         return page('Mot de passe changé ✓', 'Tu peux revenir dans l\'app et te connecter avec ton nouveau mot de passe.');
@@ -625,23 +623,23 @@ export default {
     if (p === '/me' && req.method === 'POST') {
       if (me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);
       if (body.name && bad(body.name)) return json(req, { error: 'Ce nom n\'est pas autorisé.' }, 400);
-      names.delete(me);
+      names.delete(me); const was = { ...user };
       if (body.name) user.name = String(body.name).trim().slice(0, 40) || user.name;
       if (typeof body.email === 'string') {
         const e = normEmail(body.email); if (!EMAIL.test(e)) return json(req, { error: 'Adresse e-mail invalide.' }, 400);
-        if (e !== user.email) { const o = await env.KV.get('em:' + e); if (o && o !== me) return json(req, { error: 'Cette adresse est déjà utilisée.' }, 409);
-          if (user.email) await env.KV.delete('em:' + user.email); await env.KV.put('em:' + e, me); user.email = e; }
+        if (e !== user.email) { const o = await findAccount(env, 'email', e); if (o && o !== me) return json(req, { error: 'Cette adresse est déjà utilisée.' }, 409); user.email = e; }
       }
       if (Array.isArray(body.sports)) user.sports = body.sports.filter(x => ['gym', 'run', 'bike'].includes(x));
       if (body.pass) { if (!same(await hashPw(String(body.old || ''), user.salt), user.hash)) return json(req, { error: 'Ancien mot de passe incorrect.' }, 403); if (String(body.pass).length < MINPW) return json(req, { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' }, 400); user.salt = rnd(16); user.hash = await hashPw(String(body.pass), user.salt);
         user.pwAt = Date.now(); /* déconnecte les autres appareils, garde celui-ci */
         if (who.key) await env.KV.put('s:' + who.key, JSON.stringify({ u: me, t: user.pwAt }), { expirationTtl: 90 * 86400 }); }
-      await env.KV.put('u:' + me, JSON.stringify(user)); return json(req, pub(user));
+      if (!await saveAccount(env, user, { was })) return json(req, { error: 'Cette adresse est déjà utilisée.' }, 409);
+      return json(req, pub(user));
     }
     if (p === '/me/premium' && req.method === 'POST') {
       if (me === LEG) return json(req, { pro: false });
       const r = body.jws ? readPurchase(env, body.jws) : { premium: null }; if (r.error) return json(req, { error: r.error }, 400);
-      if (JSON.stringify(user.premium || null) !== JSON.stringify(r.premium)) { user.premium = r.premium; await env.KV.put('u:' + me, JSON.stringify(user)); }
+      if (JSON.stringify(user.premium || null) !== JSON.stringify(r.premium)) { user.premium = r.premium; await saveAccount(env, user, { was: user }); }
       return json(req, { pro: isPro(user) });
     }
     if (p.startsWith('/coach/')) return me === LEG ? json(req, { error: 'Crée d\'abord ton compte.' }, 400) : coachRoute({ env, req, p, user, me, body, json, isPro });
@@ -758,9 +756,9 @@ export default {
     }
     if (p === '/social/search' && req.method === 'GET') {
       const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, ''); if (q.length < 2) return json(req, []);
-      const r = await env.KV.list({ prefix: 'u:' + q, limit: 10 }), f = await getF(env, me);
+      const f = await getF(env, me);
       const out = [];
-      for (const u of r.keys.map(k => k.name.slice(2))) { if (u === me || cut(f, u)) continue; const pv = await getPriv(env, u); if (pv.banned || (pv.vis === 'private' && relOf(f, u) === 'none')) continue; out.push({ u, name: await nameOf(env, u), rel: relOf(f, u), vis: pv.vis }); }
+      for (const u of await startsWith(env, q, 10)) { if (u === me || cut(f, u)) continue; const pv = await getPriv(env, u); if (pv.banned || (pv.vis === 'private' && relOf(f, u) === 'none')) continue; out.push({ u, name: await nameOf(env, u), rel: relOf(f, u), vis: pv.vis }); }
       return json(req, out);
     }
     const fa = p.match(/^\/social\/(request|accept|decline|remove|cancel)$/);
@@ -953,9 +951,16 @@ export default {
     // ---- administration (Nathan) ----
     if (p.startsWith('/admin/')) {
       if (!user.admin || me === LEG) return json(req, { error: 'réservé à l\'administrateur' }, 403);
-      if (p === '/admin/users' && req.method === 'GET') { const out = []; let cursor; do { const r = await env.KV.list({ prefix: 'u:', cursor }); for (const k of r.keys) { const x = await env.KV.get(k.name, 'json'); if (x) out.push({ ...pub(x), created: x.created }); } cursor = r.list_complete ? null : r.cursor; } while (cursor); return json(req, out); }
-      if (p === '/admin/users' && req.method === 'POST') { const r = await createUser(env, body); if (r.error) return json(req, r, 400); await env.KV.put('u:' + r.user.u, JSON.stringify({ ...r.user, by: me })); return json(req, pub(r.user)); }
-      if (p === '/admin/reset' && req.method === 'POST') { const x = await getUser(env, String(body.u || '').toLowerCase()); if (!x) return json(req, { error: 'Pseudo inconnu.' }, 404); if (String(body.pass || '').length < MINPW) return json(req, { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' }, 400); x.salt = rnd(16); x.hash = await hashPw(String(body.pass), x.salt); x.pwAt = Date.now(); await env.KV.put('u:' + x.u, JSON.stringify(x)); return json(req, { ok: true }); }
+      if (p === '/admin/users' && req.method === 'GET') return json(req, (await allAccounts(env)).map(x => ({ ...pub(x), created: x.created })));
+      if (p === '/admin/users' && req.method === 'POST') { const r = await createUser(env, { ...body, by: me }); if (r.error) return json(req, r, 400); return json(req, pub(r.user)); }
+      if (p === '/admin/reset' && req.method === 'POST') { const x = await getUser(env, String(body.u || '').toLowerCase()); if (!x) return json(req, { error: 'Pseudo inconnu.' }, 404); if (String(body.pass || '').length < MINPW) return json(req, { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' }, 400); x.salt = rnd(16); x.hash = await hashPw(String(body.pass), x.salt); x.pwAt = Date.now(); await saveAccount(env, x, { was: x }); return json(req, { ok: true }); }
+      /* Ni e-mail ni mot de passe ici : seulement de quoi reconnaître un compte. */
+      if (p === '/admin/accounts' && req.method === 'GET') {
+        const g = k => url.searchParams.get(k), r = await listAccounts(env, { q: String(g('q') || '').trim().toLowerCase().replace(/^@/, '').slice(0, 40), skip: Math.max(0, +g('skip') || 0), since: Date.now() - 7 * 86400e3 });
+        return json(req, { ...r, users: r.users.map(x => ({ u: x.u, name: x.name, admin: !!x.admin, created: x.created || 0, via: x.apple ? 'apple' : x.google ? 'google' : 'mail' })) });
+      }
+      /* Copie des anciens comptes vers la base : appelé par le déploiement, jusqu'à done. */
+      if (p === '/admin/migrate' && req.method === 'POST') { const r = await migrate(env, body.cursor); return json(req, r, r.error ? 400 : 200); }
       return json(req, { error: 'introuvable' }, 404);
     }
 
