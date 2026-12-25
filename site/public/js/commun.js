@@ -107,9 +107,12 @@ const garde=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const JOURS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'],auj=(new Date().getDay()+6)%7;
 let tt;const dis=t=>{const e=$('#avis');e.textContent=t;e.classList.add('o');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('o'),2600)};
 const seg=(nom,l,v)=>`<div class="seg" role="group" data-seg="${nom}">${l.map(([k,t])=>`<button data-v="${k}" aria-pressed="${k==v}">${t}</button>`).join('')}</div>`;
-const fen=$('#fen');fen.addEventListener('click',e=>{if(e.target==fen||e.target.closest('[data-ferme]'))fen.close()});fen.addEventListener('close',()=>{oublie(fen);fen.className=''});
+const fen=$('#fen');fen.addEventListener('click',e=>{if(e.target==fen||e.target.closest('[data-ferme]'))fen.close()});fen.addEventListener('close',()=>{oublie(fen);setTimeout(()=>{if(!fen.open)fen.className=''},500)});
+// Le ressort commun à tout le site, puis la pastille des sélecteurs qui glisse d'un choix à l'autre.
+const RES=(()=>{const f=t=>1-(1+8*t)*Math.exp(-8*t),l=`linear(${[...Array(33)].map((_,i)=>(f(i/32)/f(1)).toFixed(4)).join()})`;return CSS.supports('transition-timing-function',l)?l:'cubic-bezier(.3,.6,.1,1)'})();document.documentElement.style.setProperty('--res',RES);
+document.addEventListener('click',e=>{const s=e.target.closest('.seg'),a=s&&$('[aria-pressed=true]',s);if(!a||still.matches)return;const r=a.getBoundingClientRect(),n=s.dataset.seg;requestAnimationFrame(()=>{const t=s.isConnected?s:$(`[data-seg="${n}"]`),b=t&&$('[aria-pressed=true]',t);if(!b)return;const q=b.getBoundingClientRect(),x=r.left-q.left,y=q.right-r.right;if(Math.abs(x)+Math.abs(y)<2)return;b.animate([{left:x+'px',right:y+'px'},{left:0,right:0}],{pseudoElement:'::before',duration:460,easing:RES})})},true);
 const ouvre=(h,c='')=>{fen.innerHTML=`<button class="rond ferme" data-ferme aria-label="Fermer">${ico('x')}</button>`+h;fen.className=c;if(!fen.open)fen.showModal();fen.scrollTop=0;anime(fen)};
 document.addEventListener('submit',e=>e.preventDefault());
-window.B={$,$$,still,esc,fr,borne,norm,flame,ico,LIB,parId,exo,anime,oublie,dess,barre,corps,touche,G,SCHEME,BUTS,proches,programme,bilan,repos,NEAT,MET,besoins,S,garde,neuf,JOURS,auj,dis,seg,ouvre,fen,pages:{},
+window.B={RES,$,$$,still,esc,fr,borne,norm,flame,ico,LIB,parId,exo,anime,oublie,dess,barre,corps,touche,G,SCHEME,BUTS,proches,programme,bilan,repos,NEAT,MET,besoins,S,garde,neuf,JOURS,auj,dis,seg,ouvre,fen,pages:{},
  REC:[255,122,46],MOI:[74,168,255]};
 }

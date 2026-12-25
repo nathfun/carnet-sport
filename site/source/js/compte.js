@@ -47,7 +47,7 @@ const envoyer=()=>!sale.size?Promise.resolve(envoi):envoi??=(async()=>{clearTime
    if(r.ok){rev=r.j.rev;continue}k.forEach(x=>sale.add(x));if(r.s==401)return;if(r.s!=409)throw 0;
    // L'iPhone a écrit entre-temps : on repart de sa version, et on y remet seulement ce qui a changé ici.
    const n=await api('/state');if(!n.ok)throw 0;const N=n.j.data||{};N._mt={...N._mt};for(const x of sale){N[x]=R[x];N._mt[x]=R._mt[x]}R=N;rev=n.j.rev;prise();B.relire=1}
-  if(sale.size)throw 0;etat('Enregistré sur ton compte')}catch(e){etat('Pas encore enregistré, nouvel essai dans un instant');t=setTimeout(envoyer,8000)}finally{envoi=null}})();
+  if(sale.size)throw 0;etat('Enregistré')}catch(e){etat('Pas encore enregistré, nouvel essai dans un instant');t=setTimeout(envoyer,8000)}finally{envoi=null}})();
 // ---- entrer, sortir ----
 const ouvre=async()=>{const[m,s,o]=await Promise.all([api('/me'),api('/state'),api('/social/me')]);if(!m.ok||!s.ok)return m.s==401||s.s==401?'non':'panne';
  R=s.j.data||{log:[]};R._mt??={};rev=s.j.rev||0;priv=o.ok?o.j.privacy:null;B.vrai=B.moi=m.j;S.co=2;let r={};try{r=JSON.parse(localStorage.getItem('braize-repas'))||{}}catch(e){}S.menu=r.menu||{};S.ok=r.ok||{};lire();
