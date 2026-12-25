@@ -1,0 +1,49 @@
+name: Mettre le site en ligne (adresse provisoire)
+# Site de Braize sur Cloudflare, caché des moteurs de recherche, relié au serveur de TEST.
+# Ne touche ni à GitHub Pages, ni au serveur Proches.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['v2/**']
+    paths: ['site/**', '.github/workflows/site.yml']
+concurrency: site
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: site } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tests
+        run: node ../tests/site.mjs
+      - name: Installer wrangler
+        run: npm i -g wrangler@4
+      - name: Déployer
+        run: |
+          set -o pipefail
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          [ -n "$SUB" ] && [ "$SUB" != null ] || { echo "::error::Adresse Cloudflare introuvable"; exit 1; }
+          sed -i "s/__SUB__/$SUB/" wrangler.toml
+          # Le journal est public : aucune adresse e-mail dedans.
+          wrangler deploy 2>&1 | sed -E "s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+('s Account)?/***/g"
+          echo "SITE=https://braize.$SUB.workers.dev" >> $GITHUB_ENV
+      - name: Le site répond-il ?
+        run: |
+          sleep 12; R=0
+          voir() { local C; C=$(curl -s -m 20 -o /tmp/r -D /tmp/h -w '%{http_code}' "${@:3}"); if [ "$C" = "$2" ]; then echo "SITE ok   $1 ($C)"; else echo "SITE NON  $1 : $C au lieu de $2"; R=1; fi; }
+          voir "accueil" 200 "$SITE/"
+          grep -qi '^x-robots-tag:.*noindex' /tmp/h && echo "SITE ok   caché des moteurs de recherche" || { echo "SITE NON  noindex absent"; R=1; }
+          grep -qi '^content-security-policy:' /tmp/h && echo "SITE ok   règles de sécurité" || { echo "SITE NON  CSP absente"; R=1; }
+          voir "script" 200 "$SITE/js/compte.js"
+          voir "page inconnue" 404 "$SITE/rien"
+          voir "compte sans connexion" 401 "$SITE/api/me"
+          voir "route d'administration fermée" 404 "$SITE/api/admin/accounts"
+          voir "demande venue d'un autre site" 403 -X POST -H 'Origin: https://exemple.com' -d '{}' "$SITE/api/auth/login"
+          voir "mauvais mot de passe, lu par le serveur de test" 401 -X POST -H "Origin: $SITE" -H 'Content-Type: application/json' -d '{"u":"personne-ici","pass":"mauvais-essai"}' "$SITE/api/auth/login"
+          voir "départ vers Google" 302 "$SITE/api/google"
+          grep -qi '^location: https://accounts.google.com/' /tmp/h && echo "SITE ok   Google branché" || echo "SITE NON  Google : pas de départ"
+          exit $R

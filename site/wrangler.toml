@@ -1,0 +1,18 @@
+# Site de Braize, sur une adresse provisoire. __SUB__ est rempli au déploiement (site.yml).
+name = "braize"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+not_found_handling = "none"
+
+# Serveur de TEST. Passer aux vrais comptes = changer ces deux lignes, avec l'accord de Nathan.
+[[services]]
+binding = "API"
+service = "carnet-sport-sync-dev"
+
+[vars]
+API_URL = "https://carnet-sport-sync-dev.__SUB__.workers.dev"

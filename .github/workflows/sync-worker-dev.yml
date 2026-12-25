@@ -40,6 +40,9 @@ jobs:
           [ -n "$ID" ] || { echo "::error::Impossible de créer la base KV de test"; exit 1; }
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
           printf '\n[vars]\nDEV = "1"\nCOACH_CAP = "5"\n' >> wrangler.toml
+          # Le site d'essai (site.yml) : seule adresse où la connexion Google peut revenir en dehors de l'app.
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          [ -z "$SUB" ] || [ "$SUB" = null ] || echo "SITE = \"https://braize.$SUB.workers.dev\"" >> wrangler.toml
           cat wrangler.toml
       # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo (Strava n'accepte qu'un serveur par app).
       - name: Lien Strava en lecture (administrateur)

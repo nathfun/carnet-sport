@@ -516,17 +516,25 @@ export default {
       return json(req, { token: await newSession(env, r.user.u), user: pub(r.user) });
     }
     /* Connexion avec Google : l'app ouvre /auth/google/start, Google revient sur /auth/google/callback,
-       puis on renvoie vers antares://auth?token=… que l'app récupère. */
+       puis on renvoie vers antares://auth?token=… que l'app récupère.
+       Depuis le site (env.SITE), on renvoie vers le site avec un code valable une minute et une seule fois. Il ne marche
+       qu'avec le secret gardé par le navigateur qui a commencé (web = son empreinte) : le jeton ne passe jamais dans une adresse. */
     if (p === '/auth/google/start' && req.method === 'GET') {
       if (!googleOn(env)) return page('Connexion Google', 'La connexion avec Google n\'est pas encore activée sur ce serveur.');
-      const st = rnd(16); await env.KV.put('gst:' + st, '1', { expirationTtl: 600 });
+      const st = rnd(16); const web = url.searchParams.get('web') || '';
+      await env.KV.put('gst:' + st, env.SITE && /^[0-9a-f]{64}$/.test(web) ? web : '1', { expirationTtl: 600 });
       const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + '/auth/google/callback', response_type: 'code', scope: 'openid email profile', state: st, prompt: 'select_account' });
       return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q, 302);
     }
     if (p === '/auth/google/callback' && req.method === 'GET' && googleOn(env)) {
-      const back = (o) => new Response(null, { status: 302, headers: { Location: 'antares://auth?' + new URLSearchParams(o) } });
-      const st = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
-      if (!st || !(await env.KV.get('gst:' + st))) return back({ error: 'Session expirée, réessaie.' });
+      const st = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '', from = st && await env.KV.get('gst:' + st);
+      const back = async o => {
+        if (!env.SITE || !from || from === '1') return new Response(null, { status: 302, headers: { Location: 'antares://auth?' + new URLSearchParams(o) } });
+        let q = { e: o.need || 'refus' };
+        if (o.token) { const c = rnd(32); await env.KV.put('web:' + c, JSON.stringify({ token: o.token, h: from }), { expirationTtl: 60 }); q = { c }; }
+        return new Response(null, { status: 302, headers: { Location: env.SITE + '/api/entree?' + new URLSearchParams(q), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+      };
+      if (!from) return back({ error: 'Session expirée, réessaie.' });
       await env.KV.delete('gst:' + st);
       if (!code) return back({ error: 'Connexion annulée.' });
       const tr = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -537,6 +545,12 @@ export default {
       if (!(+info.exp * 1000 > Date.now())) return back({ error: 'Réponse de Google expirée, réessaie.' });
       const r = await socialSignIn(env, { prov: 'google', sub: String(info.sub), email: info.email_verified ? info.email : '', name: info.given_name || info.name });
       return back(r.token ? { token: r.token } : r);
+    }
+    if (p === '/auth/web' && req.method === 'POST') {
+      const c = String(body.c || ''), w = /^[0-9a-f]{64}$/.test(c) ? await env.KV.get('web:' + c, 'json') : null; if (!w) return json(req, { error: 'Lien expiré, recommence la connexion.' }, 410);
+      await env.KV.delete('web:' + c);
+      if (!same(await sha(String(body.n || '')), w.h)) return json(req, { error: 'Connexion commencée dans un autre navigateur.' }, 403);
+      return json(req, { token: w.token });
     }
     /* Connexion avec Apple : l'app envoie le jeton signé par Apple, vérifié ici (signature, app, date, usage unique). */
     if (p === '/auth/apple' && req.method === 'POST') {
