@@ -34,8 +34,8 @@ const SCHEME = { muscle: { s: [4, '6-8', 150], c: [3, '8-10', 120], i: [3, '10-1
 const rk = (p, t) => { const i = p.indexOf(t); return i < 0 ? 9 : i; };
 function genGym(o) {
   const n = o.days.length, splits = n <= 2 ? ['FB', 'FB'] : n === 3 ? (o.level === 'debutant' ? ['FB', 'FB', 'FB'] : ['Push', 'Pull', 'Legs']) : n === 4 ? ['Haut', 'Bas', 'Haut', 'Bas'] : ['Push', 'Pull', 'Legs', 'Haut', 'Bas'];
-  const nex = { 45: 5, 60: 6, 75: 7, 90: 8 }[o.dur] || 6, EQ = o.eq === 'machines' ? ['M', 'S', 'P'] : ['M', 'S', 'P', 'H', 'B', 'C', 'K'];
-  const lib = LIB().filter(e => EQ.includes(e.eq) && e.t !== 'd' && !o.pain.some(p => PAIN[p] && PAIN[p].test(e.n)));
+  const nex = { 45: 5, 60: 6, 75: 7, 90: 8 }[o.dur] || 6, SL = window.SALLE, guided = !SL || SL.guided(), EQ = !guided ? ['H', 'B', 'C', 'E', 'K', 'P'] : o.eq === 'machines' ? ['M', 'S', 'P'] : ['M', 'S', 'P', 'H', 'B', 'C', 'K'];
+  const lib = LIB().filter(e => EQ.includes(e.eq) && e.t !== 'd' && !(SL && (SL.HARD.has(e.id) || !SL.ok(e.id))) && !o.pain.some(p => PAIN[p] && PAIN[p].test(e.n)));
   const prioM = o.prio.flatMap(p => PRIO[p] || []), used = new Map(), letters = {};
   return splits.map((sp, si) => {
     let slots = SPLITS[sp].slice(0, nex);
@@ -53,7 +53,7 @@ function genGym(o) {
     }
     letters[sp] = (letters[sp] || 0) + 1;
     const same = splits.filter(x => x === sp).length;
-    return { id: 'g' + Date.now().toString(36) + si, name: SPLITNAME[sp].split(' (')[0] + (same > 1 ? ' ' + 'ABCDE'[letters[sp] - 1] : ''), sub: SPLITNAME[sp] + ' · programme personnalisé', ex, day: o.days[si] };
+    return { id: 'g' + Date.now().toString(36) + si, name: SPLITNAME[sp].split(' (')[0] + (same > 1 ? ' ' + 'ABCDE'[letters[sp] - 1] : ''), sub: SPLITNAME[sp] + (SL?.name() ? ' · adapté à ' + SL.name() : ' · programme personnalisé'), ex, day: o.days[si] };
   });
 }
 
@@ -194,7 +194,7 @@ const SLIDES = [
   ['🏠', 'Accueil : ta journée', ['« Aujourd\'hui » te dit quoi faire : la séance prévue, une sortie, ou repos.', '« Ta semaine » montre où tu en es, avec la flamme 🔥 des semaines réussies.', 'La cloche 🔔 garde tes records, badges et messages d\'amis.']],
   ['📅', 'Séances : tes programmes', ['<b>Mes modèles</b> : tes séances (exercices, séries, repos), modifiables.', '<b>Calendrier</b> : planifie tes séances, elles apparaissent le jour J.', '<b>✨ Programme personnalisé</b> : réponds à quelques questions, l\'app crée tout.']],
   ['⏱️', 'Le mode salle', ['Lance une séance : un exercice par écran, avec ton GIF en haut.', 'Note les kilos et les répétitions, puis valide ✓ : le chrono de repos démarre et sonne à la fin.', 'L\'app te propose d\'augmenter la charge quand tu progresses.']],
-  ['🏃', 'Course et vélo', ['Connecte Strava (si disponible) : tes sorties arrivent toutes seules.', 'Sinon, « + Noter une sortie » : distance et durée suffisent.', 'Chaque sortie a son analyse : allure, records, comparaison.']],
+  ['🏃', 'Course et vélo', ['Autorise Apple Santé : tes sorties arrivent toutes seules.', 'Sinon, « + Noter une sortie » : distance et durée suffisent.', 'Chaque sortie a son analyse : allure, records, comparaison.']],
   ['📊', 'Journal : tes progrès', ['<b>Résumé</b> : ta semaine et tes dernières activités.', '<b>Chiffres</b> : graphiques et records par sport.', '<b>Badges</b> et défi du mois pour garder la motivation.']],
   ['👥', 'Amis', ['Ajoute tes proches avec leur pseudo, ou envoie une invitation.', 'Fil d\'activités, ❤️ et commentaires pour s\'encourager.', 'Tu choisis qui voit quoi dans « Mon profil public ». Ton poids et tes photos restent privés.']],
   ['🧰', 'Outils et Moi', ['<b>Outils</b> : charge max, calories, allures, chronos, nutrition.', '<b>Moi</b> : ton poids, tes mensurations, tes photos avant/après, l\'apparence de l\'app.', 'Tu peux revoir ce guide à tout moment dans Moi → Réglages.']],

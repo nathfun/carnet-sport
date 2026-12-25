@@ -23,12 +23,12 @@ struct LaunchWorkout: AppIntent {
 
 struct AddWeight: AppIntent {
     static var title: LocalizedStringResource = "Ajouter une pesée"
-    static var description = IntentDescription("Note ton poids du jour dans Antares.")
+    static var description = IntentDescription("Note ton poids du jour dans l'app.")
     static var openAppWhenRun = true
     @Parameter(title: "Poids (kg)", inclusiveRange: (30, 250), requestValueDialog: "Combien pèses-tu, en kilos ?")
     var kg: Double
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard await waitForApp() else { return .result(dialog: "Antares n'est pas prêt, réessaie dans un instant.") }
+        guard await waitForApp() else { return .result(dialog: "L'app n'est pas prête, réessaie dans un instant.") }
         PhoneUI.shared.command("meas", "", extra: ["t": Date().timeIntervalSince1970 * 1000, "kg": (kg * 10).rounded() / 10])
         return .result(dialog: "C'est noté : \(Fmt.num(kg)) kg.")
     }
@@ -41,7 +41,7 @@ struct TodaySession: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let ud = UserDefaults.standard
         let p = (ud.string(forKey: "siri.planned") ?? "").split(separator: "|").map(String.init)
-        if p.count == 3 { return .result(dialog: "Aujourd'hui : \(p[0]), \(p[1]) exercices, environ \(p[2]) minutes. Dis « Lance ma séance avec Antares » pour commencer.") }
+        if p.count == 3 { return .result(dialog: "Aujourd'hui : \(p[0]), \(p[1]) exercices, environ \(p[2]) minutes. Dis « Lance ma séance » avec le nom de l'app pour commencer.") }
         let s = ud.integer(forKey: "siri.sessions"), g = max(1, ud.integer(forKey: "siri.goal"))
         return .result(dialog: "Rien de prévu aujourd'hui : jour de repos. Tu en es à \(s) séance\(s > 1 ? "s" : "") sur \(g) cette semaine.")
     }
@@ -54,14 +54,28 @@ struct MyStreak: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let ud = UserDefaults.standard, n = ud.integer(forKey: "siri.flame"), s = ud.integer(forKey: "siri.sessions"), g = max(1, ud.integer(forKey: "siri.goal"))
         let left = max(0, g - s)
-        let week = left == 0 ? "Cette semaine est déjà validée 💪" : "Encore \(left) séance\(left > 1 ? "s" : "") cette semaine pour la garder."
-        return .result(dialog: n > 0 ? "🔥 \(n) semaine\(n > 1 ? "s" : "") de suite. \(week)" : "Ta flamme n'est pas encore allumée. \(week)")
+        let week = left == 0 ? "Cette semaine est déjà validée" : "Encore \(left) séance\(left > 1 ? "s" : "") cette semaine pour la garder."
+        return .result(dialog: n > 0 ? "\(n) semaine\(n > 1 ? "s" : "") de suite. \(week)" : "Ta flamme n'est pas encore allumée. \(week)")
     }
 }
 
+/// Valide la série en cours sans ouvrir l'app : le repos part, l'écran verrouillé suit.
+struct ValidateSet: AppIntent {
+    static var title: LocalizedStringResource = "Valider la série"
+    static var description = IntentDescription("Coche la série en cours et lance le repos, sans ouvrir l'app.")
+    static var openAppWhenRun = false
+    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard PhoneUI.shared.session.active else { return .result(dialog: "Aucune séance en cours.") }
+        NativeBridge.shared.perform(action: "validate")
+        return .result(dialog: "Série validée.")
+    }
+}
+
+/// Une seule liste de raccourcis par app (bouton Action, Siri, Spotlight) : Apple refuse d'en compiler deux.
 struct TrainingShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: LaunchWorkout(), phrases: ["Lance ma séance avec \(.applicationName)", "Commence ma séance sur \(.applicationName)"], shortTitle: "Lancer ma séance", systemImageName: "dumbbell")
+        AppShortcut(intent: ValidateSet(), phrases: ["Valide ma série avec \(.applicationName)", "Série finie sur \(.applicationName)"], shortTitle: "Valider la série", systemImageName: "checkmark.circle")
         AppShortcut(intent: TodaySession(), phrases: ["Ma séance du jour sur \(.applicationName)", "Qu'est-ce que j'ai aujourd'hui sur \(.applicationName)"], shortTitle: "Séance du jour", systemImageName: "calendar")
         AppShortcut(intent: AddWeight(), phrases: ["Ajoute une pesée dans \(.applicationName)", "Note mon poids dans \(.applicationName)"], shortTitle: "Ajouter une pesée", systemImageName: "scalemass")
         AppShortcut(intent: MyStreak(), phrases: ["Ma flamme sur \(.applicationName)", "Combien de semaines de suite sur \(.applicationName)"], shortTitle: "Ma flamme", systemImageName: "flame")
@@ -77,6 +91,7 @@ struct Connections: View {
     @ObservedObject var model = PhoneUI.shared
     @AppStorage("healthAuto") var automatic=false
     @AppStorage("healthWrite") var write=true
+    @AppStorage("healthShare") var share=false
     @AppStorage("waterRemind") var water=false
     @AppStorage("photoWeeks") var weeks=0
     @State private var playlists:[MPMediaPlaylist]=[]
@@ -90,17 +105,15 @@ struct Connections: View {
             List {
                 Section {
                     Button { routine=true } label: { Label("Configurer ma semaine",systemImage:"calendar") }
-                    Toggle("Interface native",isOn:$v3)
-                } header: { Text("Entraînement") } footer: {
-                    Text(v3 ? "Coupe-la seulement en cas de souci : l'app repasse sur la version web, avec les mêmes données." : "Version web de secours. Réactive l'interface native pour retrouver l'app complète.").font(.footnote).foregroundStyle(.secondary)
-                }
+                } header: { Text("Entraînement") }
                 Section {
                     Button("Autoriser Apple Santé") { Task { await HealthImport.shared.sync(request:true) } }
-                    Toggle("Lire mes pesées (Renpho, balances…)",isOn:$automatic)
+                    Toggle("Importer automatiquement (sorties et pesées)",isOn:$automatic)
+                    if !AppMode.solo { Toggle("Montrer mes nouvelles sorties à mes amis",isOn:$share) }
                     Toggle("Enregistrer mes séances de muscu",isOn:$write)
                     if !model.notice.isEmpty { Text(model.notice).font(.footnote) }
                 } header: { Text("Apple Santé") } footer: {
-                    Text("L'app lit ton poids, ta masse grasse, ta masse maigre et ton IMC (par exemple ceux de ta balance Renpho), et ajoute tes séances de muscu à tes anneaux quand ta montre ne l'a pas fait. Les courses et sorties vélo viennent de Strava : rien n'est importé de Santé, donc pas de doublons.")
+                    Text("Pas besoin d'Apple Watch : tout marche depuis l'iPhone seul. L'app importe tes courses et sorties vélo (avec la carte et le cardio) enregistrées par ta montre ou ton app de sport : Apple Watch, Garmin, Polar, Coros… Elle lit aussi ton poids et ta composition (balance Renpho…) et ajoute tes séances de muscu à tes anneaux.")
                 }
                 Section("Calendrier · 14 jours") {
                     Button("Ajouter les séances à venir") { Task { await calendar() } }
@@ -130,7 +143,7 @@ struct Connections: View {
             .scrollContentBackground(.hidden)
             .background(backdrop.ignoresSafeArea())
             .environment(\.defaultMinListRowHeight, 48)
-            .sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Apple Watch et Santé").navigationBarTitleDisplayMode(.inline).toolbar { Button("OK"){dismiss()} }
+            .sheet(isPresented:$routine){ WeeklyRoutine() }.navigationTitle("Apple Santé").navigationBarTitleDisplayMode(.inline).toolbar { Button("OK"){dismiss()} }
         }.tint(accent)
     }
     private func reminder(_ id:String,_ days:Int,_ text:String) {
@@ -138,7 +151,7 @@ struct Connections: View {
         center.removePendingNotificationRequests(withIdentifiers:[id])
         guard days>0 else {return}
         let content=UNMutableNotificationContent()
-        content.title="Carnet"; content.body=text
+        content.title="Braize"; content.body=text
         let trigger:UNNotificationTrigger = days==1 ? UNCalendarNotificationTrigger(dateMatching:DateComponents(hour:15,minute:0),repeats:true) : UNTimeIntervalNotificationTrigger(timeInterval:Double(days*86400),repeats:true)
         center.add(UNNotificationRequest(identifier:id,content:content,trigger:trigger))
     }

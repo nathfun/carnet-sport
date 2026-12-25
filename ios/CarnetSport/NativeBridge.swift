@@ -8,7 +8,7 @@ import SwiftUI
 final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     static let shared = NativeBridge()
 
-    #if CARNET_TEST
+    #if CARNET_EMBED
     static let appURL = Bundle.main.url(forResource: "index", withExtension: "html")!
     #else
     static let appURL = URL(string: "https://nathfun.github.io/carnet-sport/")!
@@ -38,7 +38,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.websiteDataStore = .default()
         let ucc = WKUserContentController()
-        ucc.addUserScript(WKUserScript(source: "window.CARNET_APP = { platform: 'ios', native: 1 };",
+        ucc.addUserScript(WKUserScript(source: "window.CARNET_APP = { platform: 'ios', native: 1, solo: \(AppMode.solo) };",
                                        injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController = ucc
         webView = WKWebView(frame: .zero, configuration: cfg)
@@ -56,16 +56,24 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         #endif
         // Interface native : connexion, etc. (dans les deux apps)
         ucc.addUserScript(WKUserScript(source: "document.addEventListener('DOMContentLoaded',()=>document.documentElement.classList.add('swift-tabs'));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        #if CARNET_TEST
+        #if CARNET_EMBED
         ucc.addScriptMessageHandler(CarnetAPI(), contentWorld: .page, name: "carnetAPI")
-        ucc.addUserScript(WKUserScript(source: "if(location.protocol==='file:' && !localStorage.getItem('carnet-sync')) localStorage.setItem('carnet-sync',JSON.stringify({local:true}));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.loadFileURL(Self.appURL, allowingReadAccessTo: Self.appURL.deletingLastPathComponent())
         #else
         webView.load(URLRequest(url: Self.appURL))
         #endif
     }
 
+    /// Questions posées avant que la page soit prête. Au lancement, elle envoie l'écran d'accueil un peu avant de dire « ready » :
+    /// sans cette attente, les demandes de l'accueil (coach, récupération, fil) étaient perdues jusqu'au prochain changement d'onglet.
+    private var early: [(at: Date, function: String, payload: [String: Any])] = []
+    private func askEarly() {
+        let list = early.filter { Date().timeIntervalSince($0.at) < 8 } // au-delà, l'écran a cessé d'attendre
+        early = []
+        for x in list { invoke(x.function, x.payload) }
+    }
     func invoke(_ function: String, _ payload: [String:Any]) {
+        if !pageReady, let op = payload["op"] as? String, op == "nut" || op == "soc" { early.append((Date(), function, payload)); return }
         guard pageReady, let url = webView.url, url.scheme == Self.appURL.scheme, url.host == Self.appURL.host,
               url.path == Self.appURL.path, let data = try? JSONSerialization.data(withJSONObject:payload),
               let json = String(data:data,encoding:.utf8) else { return }
@@ -104,9 +112,17 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         case "workoutSaved":
             let s = (body["start"] as? Double) ?? 0, e = (body["end"] as? Double) ?? 0, kg = (body["kg"] as? Double) ?? 70
             Task { @MainActor in await HealthImport.shared.saveStrength(start: Date(timeIntervalSince1970: s / 1000), end: Date(timeIntervalSince1970: e / 1000), kg: kg) }
+        case "gres":
+            Task { @MainActor in SignIn.shared.receive(body) }
+        case "soc":
+            Task { @MainActor in Social.shared.receive(body) }
+        case "ended":
+            Task { @MainActor in CoachUI.shared.finished(body["id"] as? String ?? "") }
+        case "nut":
+            Task { @MainActor in Nut.shared.receive(body) }
         case "backupchunk":
             V3Store.shared.receiveBackup(body)
-        case "analysis", "history", "nsearch", "route", "exo", "exinfo", "medialist", "acct", "calc", "coach", "coachprompt", "tplnew", "gendef", "genout", "genapplied", "restored", "acctres", "recap":
+        case "analysis", "history", "nsearch", "route", "noroute", "exo", "exinfo", "medialist", "acct", "calc", "coach", "coachprompt", "tplnew", "gendef", "genout", "genapplied", "restored", "acctres", "recap":
             V3Store.shared.receiveJSON(type, body)
         case "screen":
             V3Store.shared.receive((body["screen"] as? [String:Any])?["v3"])
@@ -117,15 +133,16 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         case "preferences":
             PhoneUI.shared.openSettings=true
         case "importResult":
-            PhoneUI.shared.notice = body["message"] as? String ?? ""
+            if let m = body["message"] as? String, !m.isEmpty { PhoneUI.shared.notice = m }
+            if let owner = body["owner"] as? String, let ids = body["done"] as? [String] { Task { @MainActor in HealthImport.shared.imported(ids, owner) } }
         case "feedback":
-            if body["record"] as? Bool == true { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-            else { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
+            // La validation vibre déjà sous le doigt : ici, seulement le record.
+            if body["record"] as? Bool == true { Haptic.record() }
         case "ready":
             pageReady = true
             PhoneUI.shared.command("palette",String(UserDefaults.standard.integer(forKey:"finishStyle")))
             if let json = inbox { receiveWatch(json) }
-            flush()
+            flush(); askEarly()
         case "state":
             guard let raw = body["state"],
                   let data = try? JSONSerialization.data(withJSONObject: raw),
@@ -135,7 +152,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             let items = (body["items"] as? [[String: Any]]) ?? []
             Notifier.setReminders(items)
         case "ack":
-            if let id = body["id"] as? String { pending.removeAll { $0.id == id } }
+            if let id = body["id"] as? String { pending.removeAll { $0.id == id }; fuelDone(id) }
         case "test":
             Notifier.test()
         default: break
@@ -182,6 +199,39 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     func flush() {
         guard pageReady else { return }
         for p in pending { run(id: p.id, action: p.action) }
+        for a in fuelQueue { invoke("fuel", a) }
+    }
+
+    // MARK: réponses aux notifications (collation, eau)
+
+    /// Gardées sur l'iPhone jusqu'à l'accusé de réception : une app fermée ou sans réseau ne perd rien.
+    private var fuelQueue: [[String: Any]] {
+        get { UserDefaults.standard.array(forKey: "fuelQueue") as? [[String: Any]] ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "fuelQueue") }
+    }
+    private var fuelTasks: [String: UIBackgroundTaskIdentifier] = [:]
+
+    func fuel(_ action: [String: Any]) {
+        let id = UUID().uuidString
+        var a = action
+        a["id"] = id
+        a["at"] = Date().timeIntervalSince1970 * 1000
+        fuelQueue = Array((fuelQueue + [a]).suffix(30))
+        // Du temps en arrière-plan : si iOS vient de lancer l'app, la page doit d'abord se charger.
+        fuelTasks[id] = UIApplication.shared.beginBackgroundTask { [weak self] in self?.fuelEnd(id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.fuelEnd(id) }
+        invoke("fuel", a)
+    }
+    private func fuelDone(_ id: String) {
+        guard fuelQueue.contains(where: { $0["id"] as? String == id }) else { return }
+        fuelQueue.removeAll { $0["id"] as? String == id }
+        Task { @MainActor in Nut.shared.rev += 1; await Fuel.shared.load() }
+        // Une seconde de plus, pour que l'app web finisse d'enregistrer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.fuelEnd(id) }
+    }
+    private func fuelEnd(_ id: String) {
+        guard let t = fuelTasks.removeValue(forKey: id) else { return }
+        UIApplication.shared.endBackgroundTask(t)
     }
 
     private func run(id: String, action: String) {
@@ -286,11 +336,12 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
 
 private final class TaskBox { var id: UIBackgroundTaskIdentifier = .invalid }
 
-#if CARNET_TEST
+#if CARNET_EMBED
 // L'interface embarquée n'a pas l'origine HTTPS du site. Seul index.html
 // peut appeler cette API fixe, sans cookies, cache ni redirection.
 private final class CarnetAPI: NSObject, WKScriptMessageHandlerWithReply, URLSessionTaskDelegate {
-    private static let server = "https://carnet-sport-sync.nathanbouvier45.workers.dev"
+    /// L'app de test parle au serveur de TEST (données séparées des vraies), l'app principale au vrai serveur.
+    private static let server = AntaresServer.base
     private let session = URLSession(configuration: .ephemeral)
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
@@ -309,7 +360,7 @@ private final class CarnetAPI: NSObject, WKScriptMessageHandlerWithReply, URLSes
               let path = packet["path"] as? String, path.hasPrefix("/"), !path.hasPrefix("//"),
               let url = URL(string: Self.server + path), url.host == URL(string:Self.server)?.host,
               let method = packet["method"] as? String, ["GET","POST","PUT","DELETE"].contains(method)
-        else { replyHandler(nil,"Requête Carnet refusée."); return }
+        else { replyHandler(nil,"Requête refusée."); return }
         var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:45)
         request.httpMethod = method
         request.httpShouldHandleCookies = false
@@ -326,12 +377,12 @@ private final class CarnetAPI: NSObject, WKScriptMessageHandlerWithReply, URLSes
             do {
                 let (data,reply) = try await session.data(for:request,delegate:self)
                 guard let response = reply as? HTTPURLResponse, !(300..<400).contains(response.statusCode)
-                else { replyHandler(nil,"Réponse inattendue du serveur Carnet."); return }
+                else { replyHandler(nil,"Réponse inattendue du serveur."); return }
                 let mime = response.value(forHTTPHeaderField:"Content-Type") ?? "application/octet-stream"
                 let binary = !mime.lowercased().contains("json")
                 let body = binary ? data.base64EncodedString() : String(decoding:data,as:UTF8.self)
                 replyHandler(["status":response.statusCode,"type":mime,"binary":binary,"body":body],nil)
-            } catch { replyHandler(nil,"Serveur Carnet inaccessible. Vérifie ta connexion internet.") }
+            } catch { replyHandler(nil,"Serveur Braize inaccessible. Vérifie ta connexion internet.") }
         }
     }
 }

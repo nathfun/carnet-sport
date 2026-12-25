@@ -1,11 +1,12 @@
 import SwiftUI
 import WebKit
 
-/// Connexion, création de compte et premiers réglages, en natif.
+/// Premiers réglages, et création du compte administrateur. La connexion et la création de compte sont dans V3Welcome.
 /// Les champs sont remplis dans la page web cachée, qui garde toute la logique (serveur, synchro).
 struct V3Auth: View {
     let status: Dashboard.Login
     @State private var name = ""
+    @State private var email = ""
     @State private var user = ""
     @State private var pass = ""
     @State private var pass2 = ""
@@ -15,11 +16,16 @@ struct V3Auth: View {
     @State private var goal = ""
     @State private var obj = ""
     @State private var prog = "beg"
+    @State private var sex = ""
+    @State private var freq = 3
+    @State private var healthOK = false
+    @State private var aims: Set<String> = []
+    static let aimList: [(String, String, String)] = [("muscle", "💪", "Prendre du muscle"), ("force", "🏋️", "Gagner en force"), ("perte", "🔥", "Perdre du poids"), ("forme", "🌱", "Me remettre en forme"), ("endurance", "🫀", "Endurance"), ("course", "🏁", "Préparer une course")]
     @State private var sending = false
     @State private var failure = false
     @State private var mode = ""
     @FocusState private var focus: Field?
-    enum Field { case name, user, pass, pass2 }
+    enum Field { case name, email, user, pass, pass2 }
     private var m: String { status.mode ?? "login" }
 
     var body: some View {
@@ -28,7 +34,10 @@ struct V3Auth: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
-                    if m == "setup" { setup } else { card }
+                    if m == "setup" { setup } else {
+                        card
+                        if m != "forgot" { V3ConsentLine() }
+                    }
                     if !status.error.isEmpty { Label(status.error, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                     if failure { Text("Connexion indisponible. Réessaie, ou passe par la version complète.").font(.footnote).foregroundStyle(.secondary) }
                     if m != "setup" { links }
@@ -43,7 +52,7 @@ struct V3Auth: View {
         .tint(V3C.accent)
         .onAppear(perform: load)
         .onChange(of: m) { _, _ in load(); failure = false }
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: m)
+        .animation(V3Motion.pass, value: m)
     }
 
     func load() {
@@ -51,7 +60,12 @@ struct V3Auth: View {
         mode = m
         if let v = status.name, !v.isEmpty { name = v }
         if let v = status.u, !v.isEmpty { user = v }
+        if let v = status.email, !v.isEmpty { email = v }
         if let v = status.by, !v.isEmpty { by = v }
+        if m == "setup" {   // déjà donnés à la création du compte
+            if by.isEmpty { by = UserDefaults.standard.string(forKey: "signupYear") ?? "" }
+            if sex.isEmpty { sex = UserDefaults.standard.string(forKey: "signupSex") ?? "" }
+        }
         if let v = status.h, !v.isEmpty { h = v }
         if let v = status.w, !v.isEmpty { w = v }
     }
@@ -61,8 +75,8 @@ struct V3Auth: View {
             Image("LaunchLogo").resizable().scaledToFit().frame(width: 64, height: 64)
                 .padding(14).background(LinearGradient(colors: V3C.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .shadow(color: V3C.accent.opacity(0.45), radius: 20, y: 8)
-            Text(m == "setup" ? "Bienvenue" : "Antares").font(.subheadline.weight(.bold)).foregroundStyle(V3C.accentSoft)
-            Text(status.title ?? "Connexion").font(.system(size: 34, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+            Text(m == "setup" ? "Bienvenue" : AppMode.name).font(.subheadline.weight(.bold)).foregroundStyle(V3C.accentSoft)
+            Text(status.title ?? "Connexion").font(.largeTitle.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
             if let l = status.lead, !l.isEmpty { Text(l).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -75,22 +89,26 @@ struct V3Auth: View {
                 .font(.subheadline).foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
         } else {
             VStack(spacing: 0) {
-                if m != "login" { input("Prénom", $name, .name, content: .givenName); Divider() }
-                input(m == "login" ? "Pseudo" : "Pseudo (pour te connecter)", $user, .user, content: .username)
-                Divider()
-                secure(m == "login" ? "Mot de passe" : "Mot de passe (6 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
-                if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }
+                if m == "forgot" {
+                    input("E-mail de ton compte", $email, .email, content: .emailAddress).keyboardType(.emailAddress)
+                } else {
+                    if m != "login" { input("Prénom", $name, .name, content: .givenName); Divider() }
+                    if m == "register" { input("E-mail", $email, .email, content: .emailAddress).keyboardType(.emailAddress); Divider() }
+                    input(m == "login" ? "Pseudo ou e-mail" : (AppMode.solo ? "Pseudo" : "Pseudo (visible par tes amis)"), $user, .user, content: .username)
+                    Divider()
+                    secure(m == "login" ? "Mot de passe" : "Mot de passe (8 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
+                    if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }
+                }
             }
             .padding(.horizontal, 16).v3Card()
             Button(action: submit) {
                 HStack(spacing: 8) {
                     if busy { ProgressView().tint(.white) }
-                    Text(busy ? (m == "login" ? "Connexion…" : "Création…") : (m == "login" ? "Me connecter" : "Créer mon compte"))
+                    Text(busy ? (m == "login" ? "Connexion…" : m == "forgot" ? "Envoi…" : "Création…") : (m == "login" ? "Me connecter" : m == "forgot" ? "Recevoir le lien" : "Créer mon compte"))
                 }
             }
             .buttonStyle(V3PrimaryStyle(height: 54))
             .disabled(busy || !ready).opacity(ready ? 1 : 0.55)
-            if m == "login" { Text("Mot de passe oublié ? Demande à Nathan de le réinitialiser.").font(.footnote).foregroundStyle(.secondary) }
             if m == "claim" { Text("Une copie de tes données d'avant reste sur le serveur, au cas où.").font(.footnote).foregroundStyle(.secondary) }
         }
     }
@@ -98,13 +116,15 @@ struct V3Auth: View {
     private var ready: Bool {
         switch m {
         case "login": return !user.isEmpty && !pass.isEmpty
-        case "register": return !name.isEmpty && !user.isEmpty && pass.count >= 6 && pass == pass2
-        default: return !user.isEmpty && pass.count >= 6
+        case "forgot": return email.contains("@") && email.contains(".")
+        case "register": return !name.isEmpty && email.contains("@") && !user.isEmpty && pass.count >= 8 && pass == pass2
+        default: return !user.isEmpty && pass.count >= 8
         }
     }
     func input(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
         TextField(title, text: b).textContentType(content).autocorrectionDisabled().textInputAutocapitalization(f == .name ? .words : .never)
-            .focused($focus, equals: f).submitLabel(.next).onSubmit { focus = f == .name ? .user : .pass }
+            .focused($focus, equals: f).submitLabel(m == "forgot" ? .send : .next)
+            .onSubmit { if m == "forgot" { submit() } else { focus = f == .name ? (m == "register" ? .email : .user) : f == .email ? .user : .pass } }
             .frame(minHeight: 52)
     }
     func secure(_ title: String, _ b: Binding<String>, _ f: Field, content: UITextContentType) -> some View {
@@ -117,14 +137,8 @@ struct V3Auth: View {
     @ViewBuilder var links: some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(status.links ?? [], id: \.self) { l in
-                Button { UISelectionFeedbackGenerator().selectionChanged(); click("[data-au=mode][data-v=\"\(l.v)\"]") } label: { Text(l.t).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+                Button { Haptic.select(); click("[data-au=mode][data-v=\"\(l.v)\"]") } label: { Text(l.t).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
             }
-            if status.local {
-                Button { PhoneUI.shared.command("loginView", "local") } label: {
-                    Text("Continuer sans compte (tout reste sur cet iPhone)").font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            Button { PhoneUI.shared.command("loginView", "classic") } label: { Text("Version complète").font(.footnote).foregroundStyle(.tertiary) }
         }.padding(.top, 6)
     }
 
@@ -133,13 +147,13 @@ struct V3Auth: View {
     var setup: some View {
         let sp = Set(status.sports ?? [])
         return VStack(alignment: .leading, spacing: 16) {
-            Text("Trois réglages et c'est parti. Tout se modifie ensuite dans Réglages.").font(.subheadline).foregroundStyle(.secondary)
+            Text("Quelques infos pour adapter l'app à toi. Tout se modifie ensuite dans Réglages.").font(.subheadline).foregroundStyle(.secondary)
             V3Header("Tes sports")
             HStack(spacing: 10) {
                 ForEach([("gym", "🏋️", "Muscu"), ("run", "🏃", "Course"), ("bike", "🚴", "Vélo")], id: \.0) { k in
                     let on = sp.contains(k.0)
-                    Button { UISelectionFeedbackGenerator().selectionChanged(); click("[data-au=sport][data-v=\"\(k.0)\"]") } label: {
-                        VStack(spacing: 6) { Text(k.1).font(.system(size: 30)); Text(k.2).font(.subheadline.weight(.semibold)) }
+                    Button { Haptic.select(); click("[data-au=sport][data-v=\"\(k.0)\"]") } label: {
+                        VStack(spacing: 6) { V3Glyph(k.1, size: 28, tint: on ? .white : nil).frame(height: 36); Text(k.2).font(.subheadline.weight(.semibold)) }
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .foregroundStyle(on ? Color.white : V3C.ink)
                             .background(on ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -149,7 +163,7 @@ struct V3Auth: View {
             if status.progs == true {
                 V3Header("Ton programme de muscu")
                 V3Group {
-                    ForEach(Array([("beg", "Débutant", "2 séances « corps entier » sur machines guidées"), ("nathan", "Programme de Nathan", "4 séances machines (pecs, dos) + séance records"), ("none", "Je crée le mien", "Tu pars de zéro dans Séances")].enumerated()), id: \.offset) { i, p in
+                    ForEach(Array([("beg", "Débutant", "2 séances « corps entier » sur machines guidées"), ("nathan", "4 séances par semaine", "Haut du corps sur machines : 2 pecs, 2 dos, + une séance records"), ("none", "Je crée le mien", "Tu pars de zéro dans Séances")].enumerated()), id: \.offset) { i, p in
                         if i > 0 { V3Divider() }
                         Button { prog = p.0 } label: {
                             HStack(spacing: 12) {
@@ -162,10 +176,46 @@ struct V3Auth: View {
                 }
             }
             V3Header("Toi")
+            Toggle(isOn: $healthOK) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("J'accepte que l'app enregistre mes données de santé").font(.subheadline.weight(.semibold))
+                    Text("Taille, poids, mesures et fréquence cardiaque : seulement pour tes calculs, jamais partagées. Facultatif, et tu peux tout effacer quand tu veux.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }.tint(V3C.accent).padding(16).v3Card(18)
             HStack(spacing: 10) {
-                small("Naissance", "2006", $by, .numberPad)
-                small("Taille (cm)", "176", $h, .numberPad)
-                small("Poids (kg)", "70", $w, .decimalPad)
+                small("Naissance", "AAAA", $by, .numberPad)
+                if healthOK {
+                    small("Taille (cm)", "cm", $h, .numberPad)
+                    small("Poids (kg)", "kg", $w, .decimalPad)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Sexe (facultatif, pour les calculs)").font(.caption).foregroundStyle(.secondary)
+                V3Pills2(options: [("f", "Femme"), ("h", "Homme")], selected: $sex, optional: true)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Séances par semaine").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    ForEach(1...6, id: \.self) { n in
+                        Button { freq = n; Haptic.select() } label: {
+                            Text("\(n)").v3Rounded(18, .bold).frame(maxWidth: .infinity).frame(height: 44)
+                                .foregroundStyle(freq == n ? Color.white : V3C.ink)
+                                .background(freq == n ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }.buttonStyle(V3PressStyle())
+                    }
+                }
+            }
+            V3Header("Tes objectifs")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(Self.aimList, id: \.0) { a in
+                    let on = aims.contains(a.0)
+                    Button { if on { aims.remove(a.0) } else { aims.insert(a.0) }; Haptic.select() } label: {
+                        HStack(spacing: 8) { V3Glyph(a.1, size: 20, width: 28); Text(a.2).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).lineLimit(2); Spacer(minLength: 0) }
+                            .padding(.horizontal, 12).frame(height: 56)
+                            .foregroundStyle(on ? Color.white : V3C.ink)
+                            .background(on ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }.buttonStyle(V3PressStyle())
+                }
             }
             if status.run == true {
                 VStack(alignment: .leading, spacing: 4) {
@@ -174,11 +224,13 @@ struct V3Auth: View {
                 }.padding(14).v3Card(18)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("Tes objectifs en une phrase (facultatif)").font(.caption).foregroundStyle(.secondary)
-                TextField("ex. me remettre en forme, perdre 5 kg", text: $obj)
+                Text("Un objectif précis ? (facultatif)").font(.caption).foregroundStyle(.secondary)
+                TextField("ex. 100 kg au développé couché", text: $obj)
             }.padding(14).v3Card(18)
             Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                Haptic.hit(.medium)
+                UserDefaults.standard.set(true, forKey: "welcomePending")
+                for k in ["signupYear", "signupSex"] { UserDefaults.standard.removeObject(forKey: k) }
                 run(fields: fields(), radio: prog, click: "[data-au=setup]")
             } label: { Label("C'est parti", systemImage: "flame.fill") }
             .buttonStyle(V3PrimaryStyle(height: 54)).disabled(sp.isEmpty || sending).opacity(sp.isEmpty ? 0.55 : 1)
@@ -187,20 +239,21 @@ struct V3Auth: View {
     func small(_ t: String, _ ph: String, _ b: Binding<String>, _ k: UIKeyboardType) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(t).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-            TextField(ph, text: b).keyboardType(k).font(.system(size: 20, weight: .semibold, design: .rounded))
+            TextField(ph, text: b).keyboardType(k).font(.system(.title3, design: .rounded, weight: .semibold))
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(18)
     }
-    func fields() -> [String: String] { ["au-by": by, "au-h": h, "au-w": w, "au-goal": goal, "au-obj": obj] }
+    func fields() -> [String: String] { ["au-by": by, "au-h": healthOK ? h : "", "au-w": healthOK ? w : "", "au-goal": goal, "au-obj": obj, "au-sex": sex.isEmpty ? "x" : sex, "au-freq": "\(freq)", "au-aims": aims.sorted().joined(separator: ",")] }
 
     // MARK: envoi à la page web
 
     func submit() {
         guard !busy, ready else { return }
         focus = nil
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Haptic.hit(.medium)
+        if m == "forgot" { run(fields: ["au-email": email], click: "[data-au=forgot]"); return }
         var f = ["au-u": user, "au-p": pass]
         if m != "login" { f["au-name"] = name }
-        if m == "register" { f["au-p2"] = pass2 }
+        if m == "register" { f["au-p2"] = pass2; f["au-email"] = email }
         run(fields: f, click: "[data-au=\(m)]") { pass = ""; pass2 = "" }
     }
     func click(_ selector: String) { run(fields: [:], click: selector) }
@@ -221,6 +274,25 @@ struct V3Auth: View {
                 failure = ok as? Bool != true
             } catch { failure = true }
             done?()
+        }
+    }
+}
+
+/// Choix exclusif en pastilles (sexe…).
+struct V3Pills2: View {
+    let options: [(String, String)]
+    @Binding var selected: String
+    /// Retoucher le choix l'enlève.
+    var optional = false
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(options, id: \.0) { o in
+                Button { selected = optional && selected == o.0 ? "" : o.0; Haptic.select() } label: {
+                    Text(o.1).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
+                        .foregroundStyle(selected == o.0 ? Color.white : V3C.ink)
+                        .background(selected == o.0 ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: Capsule())
+                }.buttonStyle(V3PressStyle())
+            }
         }
     }
 }

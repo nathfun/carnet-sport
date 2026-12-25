@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 private let fr = Locale(identifier: "fr_FR")
 
@@ -19,7 +20,7 @@ struct V3GoalsSection: View {
             if d.goals.isEmpty {
                 Button { adding = true } label: {
                     HStack(spacing: 12) {
-                        Text("🎯").font(.system(size: 28))
+                        V3Glyph("🎯", size: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Fixe-toi un objectif").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
                             Text("100 kg au développé, 10 km sous 45 min, un poids…").font(.caption).foregroundStyle(.secondary)
@@ -40,10 +41,10 @@ struct V3GoalsSection: View {
     func card(_ g: V3.Goal) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
-                Text(g.type == "lift" ? "🏋️" : g.type == "run" ? "🏃" : "⚖️").font(.system(size: 24))
+                V3Badge(g.type == "lift" ? "🏋️" : g.type == "run" ? "🏃" : "⚖️", size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(g.title).font(.headline).fixedSize(horizontal: false, vertical: true)
-                    Text(g.done ? "🎉 Objectif atteint !" : g.eta > 0 ? "À ce rythme : vers " + Date(timeIntervalSince1970: g.eta / 1000).formatted(.dateTime.month(.wide).year().locale(fr)) : "Continue, la tendance va se dessiner")
+                    Text(g.done ? "Objectif atteint" : g.eta > 0 ? "À ce rythme : vers " + Date(timeIntervalSince1970: g.eta / 1000).formatted(.dateTime.month(.wide).year().locale(fr)) : "Continue, la tendance va se dessiner")
                         .font(.caption.weight(g.done ? .bold : .regular)).foregroundStyle(g.done ? V3C.green : .secondary)
                 }
                 Spacer()
@@ -127,7 +128,7 @@ struct V3GoalNew: View {
                     Button {
                         var g: [String: Any] = ["type": type]
                         switch type { case "lift": g["ex"] = ex; g["target"] = kg; case "run": g["dist"] = dist; g["target"] = min * 60 + sec; default: g["target"] = weight }
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        Haptic.note(.success)
                         ui.command("goaladd", "", extra: ["g": g]); dismiss()
                     } label: { Label("Créer l'objectif", systemImage: "target") }
                     .buttonStyle(V3PrimaryStyle(height: 52)).disabled(type == "lift" && ex.isEmpty).opacity(type == "lift" && ex.isEmpty ? 0.5 : 1)
@@ -144,8 +145,8 @@ struct V3GoalNew: View {
         HStack {
             VStack(alignment: .leading, spacing: 0) { Text(t).font(.caption).foregroundStyle(.secondary); Text(v).v3Rounded(24, .bold) }
             Spacer()
-            V3RoundButton(symbol: "minus", size: 40) { UISelectionFeedbackGenerator().selectionChanged(); minus() }
-            V3RoundButton(symbol: "plus", size: 40) { UISelectionFeedbackGenerator().selectionChanged(); plus() }
+            V3RoundButton(symbol: "minus", size: 40) { Haptic.select(); minus() }
+            V3RoundButton(symbol: "plus", size: 40) { Haptic.select(); plus() }
         }.padding(16).v3Card()
     }
 }
@@ -162,9 +163,9 @@ struct V3RecapsRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(d.recaps) { r in
-                            Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); open = r } label: {
+                            Button { Haptic.hit(.light); open = r } label: {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text(r.kind == "year" ? "🎁" : "📅").font(.system(size: 26))
+                                    V3Glyph(r.kind == "year" ? "🎁" : "📅", size: 24, tint: r.kind == "year" ? .white : V3C.accentSoft)
                                     Text(r.label.prefix(1).uppercased() + r.label.dropFirst()).font(.subheadline.weight(.bold)).foregroundStyle(r.kind == "year" ? Color.white : V3C.ink).lineLimit(2)
                                     if r.hot { Text("Nouveau").font(.caption2.weight(.heavy)).foregroundStyle(r.kind == "year" ? Color.white : V3C.accentSoft) }
                                 }
@@ -187,9 +188,9 @@ struct V3RecapBanner: View {
     @AppStorage("recapSeen") private var seen = ""
     var body: some View {
         if let r = d.recaps.first(where: { $0.hot }), seen != r.id {
-            Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); open = r } label: {
+            Button { Haptic.hit(.medium); open = r } label: {
                 HStack(spacing: 12) {
-                    Text(r.kind == "year" ? "🎁" : "📅").font(.system(size: 32))
+                    V3Glyph(r.kind == "year" ? "🎁" : "📅", size: 28, tint: .white)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(r.kind == "year" ? "\(r.label) est prête" : "Ton bilan de \(r.label)").font(.headline).foregroundStyle(.white)
                         Text("Tes chiffres, tes records, ton profil : touche pour découvrir").font(.caption).foregroundStyle(.white.opacity(0.85))
@@ -262,12 +263,12 @@ struct V3Story: View {
                         ForEach(0..<ss.count, id: \.self) { i in
                             GeometryReader { g in
                                 Capsule().fill(.white.opacity(0.3))
-                                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: g.size.width * (i < page ? 1 : i == page ? progress : 0)) }
+                                    .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: g.size.width * (i < page ? 1 : i == page ? min(1, max(0, progress)) : 0)) }
                             }.frame(height: 3)
                         }
                     }
                     HStack {
-                        Text("Antares · " + (r.kind == "year" ? "\(r.y)" : r.label)).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                        Text(AppMode.name + " · " + (r.kind == "year" ? "\(r.y)" : r.label)).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                         Spacer()
                         Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).padding(8) }
                     }
@@ -292,7 +293,7 @@ struct V3Story: View {
         let n = page + step
         if n < 0 { progress = 0; return }
         if n >= count { dismiss(); return }
-        UISelectionFeedbackGenerator().selectionChanged()
+        Haptic.select()
         withAnimation(.easeInOut(duration: 0.35)) { page = n }
         progress = 0
     }
@@ -305,17 +306,17 @@ struct V3Story: View {
         case .intro:
             VStack(alignment: .leading, spacing: 14) {
                 Spacer()
-                Text(year ? "🎁" : "📅").font(.system(size: 80))
+                V3Glyph(year ? "🎁" : "📅", size: 72, tint: .white)
                 Text(year ? "Ton année \(r.y)" : "Ton mois de " + r.label).font(.system(size: 44, weight: .black)).fixedSize(horizontal: false, vertical: true)
                 Text(year ? "Douze mois de sueur, de fonte et de kilomètres. On regarde ça ensemble ?" : "Ce que tu as accompli ce mois-ci, en quelques pages.").font(.title3.weight(.medium)).opacity(0.9)
                 Spacer(); Spacer()
             }.frame(maxWidth: .infinity, alignment: .leading)
         case .total:
             big(r.total == 0 ? "Pas encore de séance" : "Tu t'es entraîné", r.total, r.total > 1 ? "séances" : "séance",
-                r.total == 0 ? "Ta prochaine période sera la bonne 💪" : "Soit \(r.hours) heures d'effort, sur \(r.actDays) jours actifs.")
+                r.total == 0 ? "Ta prochaine période sera la bonne" : "Soit \(r.hours) heures d'effort, sur \(r.actDays) jours actifs.")
         case .lift:
             let t = r.vol / 1000
-            big("Tu as soulevé", t, "tonnes", t >= 6 ? "L'équivalent de \(Fmt.num(t / 6, 1)) éléphant\(t >= 12 ? "s" : "") d'Afrique 🐘" : "L'équivalent de \(Fmt.num(t / 1.4, 1)) voiture\(t >= 2.8 ? "s" : "") citadine\(t >= 2.8 ? "s" : "") 🚗", decimals: t < 100 ? 1 : 0)
+            big("Tu as soulevé", t, "tonnes", t >= 6 ? "L'équivalent de \(Fmt.num(t / 6, 1)) éléphant\(t >= 12 ? "s" : "") d'Afrique" : "L'équivalent de \(Fmt.num(t / 1.4, 1)) voiture\(t >= 2.8 ? "s" : "") citadine\(t >= 2.8 ? "s" : "")", decimals: t < 100 ? 1 : 0)
         case .fav:
             VStack(alignment: .leading, spacing: 18) {
                 Spacer()
@@ -346,7 +347,7 @@ struct V3Story: View {
         case .records:
             VStack(alignment: .leading, spacing: 14) {
                 Spacer()
-                Text("🏆").font(.system(size: 70))
+                V3Glyph("🏆", size: 70, tint: .white).v3Cheer()
                 Text("\(r.prCount) record\(r.prCount > 1 ? "s" : "") battu\(r.prCount > 1 ? "s" : "")").font(.system(size: 42, weight: .black)).fixedSize(horizontal: false, vertical: true)
                 ForEach(Array(r.prs.prefix(5).enumerated()), id: \.offset) { _, p in Text("• " + p).font(.headline).opacity(0.9) }
                 Spacer(); Spacer()
@@ -390,7 +391,7 @@ struct V3Story: View {
                 Spacer()
                 RecapCard(r: r).shadow(color: .black.opacity(0.35), radius: 24, y: 10)
                 if let img = shareImage {
-                    ShareLink(item: Image(uiImage: img), preview: SharePreview("Mon bilan Antares", image: Image(uiImage: img))) {
+                    ShareLink(item: Image(uiImage: img), preview: SharePreview("Mon bilan", image: Image(uiImage: img))) {
                         Label("Partager", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 52).background(.white, in: Capsule())
                     }
                 }
@@ -409,7 +410,7 @@ struct V3Story: View {
             Spacer()
             Text(top).font(.title2.weight(.bold)).opacity(0.9)
             CountUp(value: value, decimals: decimals).font(.system(size: 96, weight: .black, design: .rounded)).minimumScaleFactor(0.5).lineLimit(1)
-            Text(unit).font(.system(size: 34, weight: .heavy))
+            Text(unit).font(.largeTitle.weight(.heavy))
             Text(bottom).font(.title3.weight(.medium)).opacity(0.9).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             Spacer(); Spacer()
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -417,8 +418,8 @@ struct V3Story: View {
     func big(_ top: String, _ value: Int, _ unit: String, _ bottom: String) -> some View { big(top, Double(value), unit, bottom) }
     func line(_ e: String, _ v: String, _ l: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Text(e).font(.system(size: 38))
-            VStack(alignment: .leading, spacing: 2) { Text(v).font(.system(size: 34, weight: .black, design: .rounded)); Text(l).font(.headline).opacity(0.85).fixedSize(horizontal: false, vertical: true) }
+            V3Glyph(e, size: 32, width: 44, tint: .white)
+            VStack(alignment: .leading, spacing: 2) { Text(v).font(.system(.largeTitle, design: .rounded, weight: .black)); Text(l).font(.headline).opacity(0.85).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
@@ -456,7 +457,7 @@ private struct StoryBackground: View {
         }
         .animation(.easeInOut(duration: 6).repeatForever(autoreverses: true), value: move)
         .animation(.easeInOut(duration: 0.6), value: seed)
-        .onAppear { move = true }
+        .onAppear { move = !V3Motion.calm }
     }
 }
 
@@ -466,9 +467,9 @@ struct RecapCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("ANTARES").font(.system(size: 13, weight: .heavy)).tracking(2)
+                Text("BRAIZE").font(.footnote.weight(.heavy)).tracking(2)
                 Spacer()
-                Text(r.kind == "year" ? "MON ANNÉE \(r.y)" : r.label.uppercased()).font(.system(size: 13, weight: .heavy))
+                Text(r.kind == "year" ? "MON ANNÉE \(r.y)" : r.label.uppercased()).font(.footnote.weight(.heavy))
             }.opacity(0.9)
             HStack(spacing: 10) { Text(r.profile.e).font(.system(size: 44)); VStack(alignment: .leading) { Text(r.profile.t).font(.title2.weight(.black)); Text(r.profile.d).font(.caption).opacity(0.85) } }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 12) {
@@ -476,8 +477,8 @@ struct RecapCard: View {
                 cell("\(r.hours) h", "d'effort")
                 if r.vol > 0 { cell(Fmt.num(r.vol / 1000, 1) + " t", "soulevées") }
                 if r.kmR + r.kmB > 0 { cell(Fmt.num(r.kmR + r.kmB, 0) + " km", "course et vélo") }
-                if r.prCount > 0 { cell("\(r.prCount) 🏆", "records") }
-                if r.streak > 0 { cell("\(r.streak) 🔥", "semaines d'affilée") }
+                if r.prCount > 0 { cell("\(r.prCount)", "records") }
+                if r.streak > 0 { cell("\(r.streak)", "semaines d'affilée") }
             }
             if let f = r.fav.first { Text("Exercice préféré : **\(f.n)**").font(.footnote) }
         }
@@ -486,6 +487,6 @@ struct RecapCard: View {
         .background(LinearGradient(colors: V3C.gradient, startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
     func cell(_ v: String, _ l: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) { Text(v).font(.system(size: 26, weight: .black, design: .rounded)); Text(l).font(.caption).opacity(0.85) }
+        VStack(alignment: .leading, spacing: 0) { Text(v).font(.system(.title, design: .rounded, weight: .black)); Text(l).font(.caption).opacity(0.85) }
     }
 }

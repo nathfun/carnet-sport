@@ -30,6 +30,8 @@ struct WorkoutState: Codable, Equatable {
     var restMsg: String?
     /// Couleur choisie sur l'iPhone (Réglages › Apparence), pour habiller la montre pareil.
     var palette: String?
+    /// Eau et collations du jour. Absent sans Premium.
+    var fuel: WristFuel?
 
     var indoor: Bool { current?.sid == "indoor-run" || current?.sid == "indoor-bike" }
     static let idle = WorkoutState(active: false)
@@ -97,4 +99,7 @@ struct WristEvent: Codable {
     var exercise, kg, reps: String?
     var bpm, kcal: Int?
     var since: Double?
+    /// Eau et collations : ce qui est fait (drink, take, undo, later), la prise, les verres, le jour.
+    var what, k, day: String?
+    var n: Int?
 }

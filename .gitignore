@@ -4,3 +4,6 @@ ios/**/*.entitlements
 ios/build/
 xcuserdata/
 .DS_Store
+ios/ProchesPlists/
+ios/SoloPlists/
+ios/.proches.env

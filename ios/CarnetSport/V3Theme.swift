@@ -6,6 +6,8 @@ import SwiftUI
 /// le choix enregistré, les widgets et la montre continuent de fonctionner.
 enum V3Palette: String, CaseIterable, Identifiable {
     case orange, rouge, bleu, rose
+    case or, carbone   // avec Premium
+    var premium: Bool { self == .or || self == .carbone }
     var id: String { rawValue }
     var name: String {
         switch self {
@@ -13,6 +15,8 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return "Rubis"
         case .bleu: return "Aurore"
         case .rose: return "Nébuleuse"
+        case .or: return "Or"
+        case .carbone: return "Carbone"
         }
     }
     var accent: Color {
@@ -21,6 +25,8 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return Color(red: 0.84, green: 0.07, blue: 0.1)
         case .bleu: return Color(red: 0.08, green: 0.58, blue: 0.55)
         case .rose: return Color(red: 0.84, green: 0.28, blue: 0.7)
+        case .or: return Color(red: 0.76, green: 0.53, blue: 0.14)
+        case .carbone: return Color(red: 0.42, green: 0.48, blue: 0.56)
         }
     }
     var soft: Color {
@@ -29,6 +35,8 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return Color(red: 1, green: 0.42, blue: 0.4)
         case .bleu: return Color(red: 0.38, green: 0.9, blue: 0.76)
         case .rose: return Color(red: 0.98, green: 0.6, blue: 0.86)
+        case .or: return Color(red: 0.95, green: 0.76, blue: 0.38)
+        case .carbone: return Color(red: 0.84, green: 0.88, blue: 0.94)
         }
     }
     /// Dégradé des grandes surfaces (écran d'ouverture, lancement de séance, carte athlète).
@@ -38,6 +46,8 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return [Color(red: 0.95, green: 0.25, blue: 0.22), Color(red: 0.78, green: 0.05, blue: 0.08), Color(red: 0.27, green: 0.01, blue: 0.03)]
         case .bleu: return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9), Color(red: 0.36, green: 0.2, blue: 0.72)]
         case .rose: return [Color(red: 1, green: 0.52, blue: 0.74), Color(red: 0.68, green: 0.27, blue: 0.88), Color(red: 0.22, green: 0.2, blue: 0.72)]
+        case .or: return [Color(red: 1, green: 0.87, blue: 0.55), Color(red: 0.85, green: 0.62, blue: 0.2), Color(red: 0.55, green: 0.34, blue: 0.07)]
+        case .carbone: return [Color(red: 0.93, green: 0.95, blue: 0.98), Color(red: 0.5, green: 0.55, blue: 0.62), Color(red: 0.12, green: 0.13, blue: 0.16)]
         }
     }
     /// Dégradé des boutons, plus foncé pour que le texte blanc reste lisible.
@@ -47,6 +57,8 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return [Color(red: 0.86, green: 0.1, blue: 0.11), Color(red: 0.56, green: 0.02, blue: 0.05)]
         case .bleu: return [Color(red: 0.05, green: 0.54, blue: 0.51), Color(red: 0.2, green: 0.36, blue: 0.85)]
         case .rose: return [Color(red: 0.86, green: 0.26, blue: 0.6), Color(red: 0.42, green: 0.26, blue: 0.86)]
+        case .or: return [Color(red: 0.78, green: 0.55, blue: 0.15), Color(red: 0.5, green: 0.31, blue: 0.06)]
+        case .carbone: return [Color(red: 0.38, green: 0.42, blue: 0.48), Color(red: 0.13, green: 0.14, blue: 0.17)]
         }
     }
     /// Lueur du haut du fond.
@@ -56,6 +68,8 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return Color(red: 0.34, green: 0.025, blue: 0.04)
         case .bleu: return Color(red: 0.04, green: 0.28, blue: 0.27)
         case .rose: return Color(red: 0.36, green: 0.07, blue: 0.3)
+        case .or: return Color(red: 0.38, green: 0.26, blue: 0.06)
+        case .carbone: return Color(red: 0.17, green: 0.19, blue: 0.225)
         }
     }
     /// Couleur du bas du fond.
@@ -65,23 +79,52 @@ enum V3Palette: String, CaseIterable, Identifiable {
         case .rouge: return Color(red: 0.26, green: 0.01, blue: 0.03)
         case .bleu: return Color(red: 0.2, green: 0.07, blue: 0.3)
         case .rose: return Color(red: 0.08, green: 0.1, blue: 0.4)
+        case .or: return Color(red: 0.3, green: 0.18, blue: 0.03)
+        case .carbone: return Color(red: 0.09, green: 0.1, blue: 0.125)
         }
     }
 }
 
-/// Le décor du thème : braises qui montent du bas (Magma, Rubis) ou voile de plusieurs couleurs (Aurore, Nébuleuse).
+/// Le décor du thème : braises qui montent du bas (Magma, Rubis, Or), voile de plusieurs couleurs (Aurore, Nébuleuse) ou fibre tressée (Carbone).
 struct V3ThemeTexture: View {
     let p: V3Palette
     var body: some View {
         switch p {
-        case .orange, .rouge:
+        case .orange, .rouge, .or:
             LinearGradient(colors: [.clear, .clear, p.glow2.opacity(0.75)], startPoint: .top, endPoint: .bottom)
         case .bleu:
             LinearGradient(colors: [Color(red: 0.03, green: 0.25, blue: 0.24), Color(red: 0.06, green: 0.12, blue: 0.32), p.glow2], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.75)
         case .rose:
             LinearGradient(colors: [Color(red: 0.32, green: 0.05, blue: 0.24), Color(red: 0.18, green: 0.07, blue: 0.36), p.glow2], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.75)
+        case .carbone:
+            // La fibre brille en haut et s'efface vers le bas, pour laisser lire les listes.
+            Image(uiImage: V3Carbon.tile).resizable(resizingMode: .tile)
+                .overlay(LinearGradient(stops: [.init(color: .white.opacity(0.1), location: 0), .init(color: .clear, location: 0.3), .init(color: .white.opacity(0.05), location: 0.55), .init(color: .clear, location: 0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.75), location: 0.35), .init(color: .black.opacity(0.35), location: 1)], startPoint: .top, endPoint: .bottom))
         }
     }
+}
+
+/// Motif de la fibre de carbone (sergé 2/2), dessiné une seule fois puis répété : aucun coût au défilement.
+enum V3Carbon {
+    static let tile: UIImage = {
+        let cell: CGFloat = 4, n = 4, side = cell * CGFloat(n)
+        let f = UIGraphicsImageRendererFormat(); f.scale = 3; f.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: f).image { r in
+            let c = r.cgContext, space = CGColorSpaceCreateDeviceRGB()
+            func grey(_ w: CGFloat) -> CGColor { UIColor(red: w * 0.95, green: w * 0.98, blue: w * 1.06, alpha: 1).cgColor }
+            for y in 0..<n { for x in 0..<n {
+                let box = CGRect(x: CGFloat(x) * cell, y: CGFloat(y) * cell, width: cell, height: cell)
+                let across = (x + y) % 4 < 2   // fil horizontal ou vertical : chacun attrape la lumière dans son sens
+                let shades = across ? [grey(0.15), grey(0.215), grey(0.12)] : [grey(0.05), grey(0.095), grey(0.04)]
+                c.saveGState(); c.clip(to: box)
+                if let g = CGGradient(colorsSpace: space, colors: shades as CFArray, locations: [0, 0.45, 1]) {
+                    c.drawLinearGradient(g, start: box.origin, end: across ? CGPoint(x: box.minX, y: box.maxY) : CGPoint(x: box.maxX, y: box.minY), options: [])
+                }
+                c.restoreGState()
+            } }
+        }
+    }()
 }
 
 enum V3C {
@@ -140,8 +183,16 @@ extension View {
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(V3C.ink.opacity(V3C.light ? 0.06 : 0.08), lineWidth: 0.5))
     }
     func v3Rounded(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> some View {
-        self.font(.system(size: size, weight: weight, design: .rounded)).monospacedDigit()
+        modifier(V3RoundedFont(size: size, weight: weight))
     }
+}
+
+/// Les chiffres arrondis de l'app. Ils suivent la taille de texte choisie dans les Réglages de l'iPhone.
+struct V3RoundedFont: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
+    func body(content: Content) -> some View { content.font(.system(size: size * unit, weight: weight, design: .rounded)).monospacedDigit() }
 }
 
 /// Bouton rond en verre (chevron, infos…).
@@ -161,19 +212,27 @@ struct V3RoundButton: View {
 /// Bouton principal orange (Commencer, Valider…), avec un petit ressort à l'appui.
 struct V3PrimaryStyle: ButtonStyle {
     var height: CGFloat = 56
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-            .frame(maxWidth: .infinity).frame(height: height)
-            .background(V3C.accentGradient, in: Capsule())
-            .shadow(color: V3C.accent.opacity(0.35), radius: 16, y: 8)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label.font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+            .frame(maxWidth: .infinity).frame(height: height).contentShape(Capsule())
+        // Magma et Rubis : verre teinté. Les autres ont deux couleurs : leur dégradé passe sous le verre.
+        let plain = V3C.palette == .orange || V3C.palette == .rouge
+        let edge = Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(V3C.palette == .carbone ? 0.55 : 0), .white.opacity(V3C.palette == .carbone ? 0.08 : 0)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        if #available(iOS 26.0, *) {
+            if plain { label.glassEffect(Glass.regular.tint(V3C.accent).interactive(), in: Capsule()) }
+            else { label.background(V3C.accentGradient, in: Capsule()).overlay(edge).glassEffect(Glass.regular.interactive(), in: Capsule()) }
+        } else {
+            label.background(V3C.accentGradient, in: Capsule()).overlay(edge)
+                .shadow(color: V3C.accent.opacity(0.35), radius: 16, y: 8)
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .animation(V3Motion.touch, value: configuration.isPressed)
+        }
     }
 }
 struct V3PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(V3Motion.touch, value: configuration.isPressed)
     }
 }
 
@@ -181,9 +240,10 @@ struct V3PressStyle: ButtonStyle {
 
 struct V3Header: View {
     let text: String
-    init(_ t: String) { text = t }
+    let pro: Bool
+    init(_ t: String, pro: Bool = false) { text = t; self.pro = pro }
     var body: some View {
-        Text(text.uppercased()).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, -4)
+        HStack(spacing: 6) { Text(text.prefix(1).uppercased() + text.dropFirst()).font(.headline).foregroundStyle(V3C.ink.opacity(0.72)).accessibilityAddTraits(.isHeader); if pro { V3ProStar(size: 13) } }.padding(.horizontal, 4).padding(.top, 6).padding(.bottom, -4)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -195,39 +255,36 @@ struct V3Tile: View {
     let label: String
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(emoji).font(.system(size: 22))
-            (Text(value).font(.system(size: 24, weight: .bold, design: .rounded))
-             + Text(unit).font(.system(size: 15, weight: .medium, design: .rounded)).foregroundColor(.secondary))
+            V3Glyph(emoji).frame(minHeight: 26, alignment: .leading)
+            (Text(value).font(.system(.title2, design: .rounded, weight: .bold))
+             + Text(unit).font(.system(.subheadline, design: .rounded, weight: .medium)).foregroundColor(.secondary))
+                .monospacedDigit().contentTransition(.numericText())
                 .lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(22)
+        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(22).accessibilityElement(children: .combine)
     }
 }
 
-// MARK: - La flamme (taille selon les semaines de suite, vacille doucement)
+// MARK: - La flamme (taille selon les semaines de suite)
 
+/// La mascotte sur les semaines de suite : endormie avant la première, plus grande à 3 et 6 semaines, bleue à 12.
 struct V3Flame: View {
     let weeks: Int
     var base: CGFloat = 50
-    @State private var flicker = false
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    var mood: V3Mood = .present
     private var size: CGFloat { weeks >= 6 ? base * 1.25 : weeks >= 3 ? base : base * 0.66 }
-    private var blue: Bool { weeks >= 12 }
+    /// Le côté du carré qu'elle occupe.
+    var side: CGFloat { size * 1.3 }
     var body: some View {
-        ZStack {
-            if weeks >= 3 {
-                Circle().fill(RadialGradient(colors: [(blue ? Color.cyan : Color.orange).opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: size * 0.75))
-                    .frame(width: size * 1.5, height: size * 1.5)
-                    .scaleEffect(flicker ? 1.12 : 1).opacity(flicker ? 0.9 : 0.55)
+        V3Mascot(mood: weeks > 0 ? mood : .repos, height: size * 1.3, look: .weeks(weeks))
+            .background {
+                if weeks >= 3 {
+                    Circle().fill(RadialGradient(colors: [(weeks >= 12 ? Color.cyan : Color.orange).opacity(0.4), .clear], center: .center, startRadius: 0, endRadius: size * 0.75))
+                        .frame(width: size * 1.5, height: size * 1.5)
+                }
             }
-            Text("🔥").font(.system(size: size))
-                .hueRotation(.degrees(blue ? 185 : 0)).saturation(blue ? 1.4 : 1)
-                .scaleEffect(x: flicker ? 1.05 : 0.98, y: flicker ? 1.09 : 1, anchor: .bottom)
-                .rotationEffect(.degrees(flicker ? 2 : -2), anchor: .bottom)
-        }
-        .frame(width: size * 1.3, height: size * 1.3)
-        .onAppear { if !reduce { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { flicker = true } } }
-        .accessibilityLabel("\(weeks) semaines de suite")
+            .frame(width: side, height: side)
+            .accessibilityElement().accessibilityLabel(weeks > 1 ? "\(weeks) semaines de suite" : weeks == 1 ? "1 semaine de suite" : "Flamme éteinte")
     }
 }
 

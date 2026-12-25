@@ -43,7 +43,7 @@ struct Dashboard: Codable {
     struct Page:Codable {let title,key,back:String;let search:Bool;let blocks:[Block];var message:String?}
     struct Login:Codable {
         let error:String;let busy,local:Bool
-        var mode,title,lead,name,u,by,h,w:String?
+        var mode,title,lead,name,u,email,by,h,w:String?
         var sports:[String]?
         var progs,run:Bool?
         var links:[LoginLink]?
@@ -88,22 +88,37 @@ struct PhoneRoot: View {
     @AppStorage("v3Accent") private var accentKey = "orange"
     @ObservedObject private var store = V3Store.shared
     @State private var splash = true
-    private var useV3: Bool { v3 && store.data != nil && model.dashboard?.login == nil }
+    private var useV3: Bool { store.data != nil && model.dashboard?.login == nil }
+    /// Connexion et création de compte : la première ouverture animée. Les autres cas (premiers réglages, invitation) restent dans V3Auth.
+    private func welcoming(_ l: Dashboard.Login) -> Bool { ["login", "register", "forgot"].contains(l.mode ?? "login") }
+    private var signedIn: Bool { useV3 && model.dashboard != nil }
+    private var ready: Bool { model.dashboard != nil || store.data != nil || model.loadFailed }
     private var backdrop: LinearGradient { LinearGradient(colors: [V3C.palette.glow, Color(red: 0.055, green: 0.047, blue: 0.07), Color(red: 0.055, green: 0.047, blue: 0.07)], startPoint: .topTrailing, endPoint: .bottomLeading) }
     var body: some View {
         ZStack {
             WebContainer().ignoresSafeArea()
-            if let l = model.dashboard?.login { V3Auth(status: l).transition(.opacity) }
+            if let l = model.dashboard?.login {
+                if welcoming(l) { V3Welcome(status: l, start: !splash).transition(.opacity) }
+                else { V3Auth(status: l).transition(.opacity) }
+            }
             else if useV3 { V3Layer() }
             if model.loadFailed && store.data == nil { V3Offline().transition(.opacity) }
         }
         .overlay {
             if splash {
-                SplashView().transition(.opacity.combined(with: .scale(scale: 1.08)))
-                    .task { try? await Task.sleep(nanoseconds: 900_000_000); withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { splash = false } }
+                SplashView().transition(model.dashboard?.login == nil ? AnyTransition.opacity.combined(with: .scale(scale: 1.08)) : AnyTransition.iris)
+                    .task {
+                        try? await Task.sleep(nanoseconds: 900_000_000)
+                        for _ in 0..<40 where !ready { try? await Task.sleep(nanoseconds: 100_000_000) }
+                        withAnimation(V3Motion.pass) { splash = false }
+                    }
             }
         }
         .environment(\.locale, Locale(identifier: "fr_FR"))
+        .onChange(of: signedIn, initial: true) { _, on in
+            // Demandé une fois connecté, pour ne pas couvrir la première ouverture.
+            if on { UserDefaults.standard.set(true, forKey: "introSeen"); Notifier.requestPermission() }
+        }
         .sheet(isPresented: $model.openSettings) { Connections(theme: $theme, accent: V3C.accent, backdrop: backdrop).preferredColorScheme(.dark) }
         .onChange(of: theme) { _, value in model.command("palette", String(value)) }
     }
@@ -112,12 +127,13 @@ struct PhoneRoot: View {
 /// Écran d'ouverture : même fond et même logo que l'écran de lancement d'iOS, puis le logo « respire » avant de s'effacer.
 struct SplashView: View {
     @State private var beat=false
+    @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         ZStack {
             LinearGradient(colors:V3C.gradient,startPoint:.topLeading,endPoint:.bottomTrailing)
             Image("LaunchLogo").scaleEffect(beat ? 1.06 : 1)
                 .animation(.easeInOut(duration:0.45).repeatForever(autoreverses:true),value:beat)
-        }.ignoresSafeArea().onAppear { beat=true }
+        }.ignoresSafeArea().onAppear { beat = !reduce }
     }
 }
 
@@ -129,10 +145,10 @@ struct V3Offline: View {
             V3Background()
             VStack(spacing: 18) {
                 Image(systemName: "wifi.slash").font(.system(size: 46, weight: .semibold)).foregroundStyle(V3C.accent)
-                Text("Pas de réseau").font(.system(size: 28, weight: .heavy))
+                Text("Pas de réseau").font(.title.weight(.heavy))
                 Text("Au tout premier lancement, l'app a besoin d'internet une fois pour se copier sur ton iPhone. Ensuite, elle marche partout, même sans réseau.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); NativeBridge.shared.retry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
+                Button { Haptic.hit(.light); NativeBridge.shared.retry() } label: { Label("Réessayer", systemImage: "arrow.clockwise") }
                     .buttonStyle(V3PrimaryStyle(height: 50)).frame(maxWidth: 260)
                 Text("Je réessaie tout seul dès que le réseau revient.").font(.caption).foregroundStyle(.secondary)
             }.padding(32).foregroundStyle(V3C.ink)

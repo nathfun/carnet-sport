@@ -93,7 +93,9 @@ struct V3ActivityDetail: View {
                 V3Group {
                     ForEach(Array(r.efforts.enumerated()), id: \.offset) { i, e in
                         if i > 0 { V3Divider() }
-                        HStack { Text(e.n).font(.subheadline.weight(.semibold)); if e.pr { Text("🏆 Record").font(.caption2.weight(.heavy)).foregroundStyle(V3C.accent) }; Spacer(); Text(v3hms(e.sec)).v3Rounded(17) }
+                        HStack { Text(e.n).font(.subheadline.weight(.semibold)); if e.pr { Text(symbol: "trophy.fill", "Record").font(.caption2.weight(.heavy)).foregroundStyle(V3C.accent) }; Spacer()
+                            if (e.dist ?? 0) > 0 { Text(v3hms(e.sec / ((e.dist ?? 1) / 1000)) + " /km").font(.footnote).foregroundStyle(.secondary).monospacedDigit() }
+                            Text(v3hms(e.sec)).v3Rounded(17) }
                             .padding(.horizontal, 16).frame(minHeight: 46)
                     }
                 }
@@ -104,9 +106,9 @@ struct V3ActivityDetail: View {
 
     var legend: some View {
         HStack(spacing: 6) {
-            Text(overlay == .alt ? "Bas" : "Plus lent").font(.system(size: 10, weight: .semibold))
+            Text(overlay == .alt ? "Bas" : "Plus lent").font(.caption2.weight(.semibold))
             Capsule().fill(V3Heat.legend).frame(width: 70, height: 6)
-            Text(overlay == .alt ? "Haut" : overlay == .speed ? "Plus rapide" : "Plus intense").font(.system(size: 10, weight: .semibold))
+            Text(overlay == .alt ? "Haut" : overlay == .speed ? "Plus rapide" : "Plus intense").font(.caption2.weight(.semibold))
         }.padding(.horizontal, 10).frame(height: 26).foregroundStyle(V3C.ink).v3Glass(Capsule())
     }
     var overlayPicker: some View {
@@ -128,16 +130,29 @@ struct V3ActivityDetail: View {
             if r.cad > 0 { V3Tile(emoji: "🦶", value: "\(Int(r.cad))", unit: r.run ? " pas/min" : " tr/min", label: "cadence") }
             if !r.run && r.vMax > 0 { V3Tile(emoji: "🚀", value: Fmt.num(r.vMax * 3.6), unit: " km/h", label: "vitesse max") }
             if r.watts > 0 { V3Tile(emoji: "⚙️", value: "\(Int(r.watts))", unit: " W", label: "puissance moy.") }
+            if r.cal > 0 { V3Tile(emoji: "🍽️", value: "\(Int(r.cal))", unit: " kcal", label: "dépensées") }
+            if r.elapsed > r.moving + 30 { V3Tile(emoji: "⏱️", value: v3hms(r.elapsed), label: "temps total") }
         }
     }
 
     @ViewBuilder var zones: some View {
         ForEach(Array(r.zones.enumerated()), id: \.offset) { _, z in V3ZoneCard(z: z) }
         if !r.run && !S.has(.power) {
-            Text("⚙️ Pas de puissance sur cette sortie : les zones de puissance apparaissent avec un capteur de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+            Text(symbol: "gearshape.fill", "Pas de puissance sur cette sortie : les zones de puissance apparaissent avec un capteur de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         } else if !r.run && r.ftp <= 0 {
-            Text("⚙️ Règle ta FTP dans Réglages › Profil sportif pour voir tes zones de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+            Text(symbol: "gearshape.fill", "Règle ta FTP dans Réglages › Profil sportif pour voir tes zones de puissance.").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
         }
+    }
+
+    /// Première moitié contre deuxième moitié, sur les kilomètres entiers d'une course.
+    private var verdict: String? {
+        let full = r.splits.filter { $0.km > 0.95 && $0.sec > 0 }
+        guard r.run, full.count >= 4 else { return nil }
+        func pace(_ l: ArraySlice<V3Store.Split>) -> Double { l.reduce(0) { $0 + $1.sec } / max(0.01, l.reduce(0) { $0 + $1.km }) }
+        let half = full.count / 2, gain = Int((pace(full.prefix(half)) - pace(full.suffix(from: half))).rounded())
+        if gain > 3 { return "Deuxième moitié plus rapide de \(gain) s/km : bien géré." }
+        if gain < -8 { return "Tu as ralenti de \(-gain) s/km en deuxième moitié : pars un peu moins vite la prochaine fois." }
+        return "Allure régulière du début à la fin."
     }
 
     var splits: some View {
@@ -162,6 +177,7 @@ struct V3ActivityDetail: View {
                 }
             }.padding(16).v3Card()
             if fast >= 0 { Text("En orange le plus rapide, en gris le plus lent.").font(.caption).foregroundStyle(.secondary) }
+            if let v = verdict { Text(v).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4) }
         }
     }
 }
@@ -179,6 +195,23 @@ struct V3RouteChart: View {
     var unit: String { switch metric { case .speed: return S.r.run ? " /km" : " km/h"; case .hr: return " bpm"; case .alt: return " m"; case .power: return " W" } }
     var title: String { switch metric { case .speed: return S.r.run ? "Allure" : "Vitesse"; case .hr: return "Fréquence cardiaque"; case .alt: return "Altitude"; case .power: return "Puissance" } }
     func fmt(_ v: Double) -> String { metric == .speed && S.r.run ? v3hms(v) : metric == .speed ? Fmt.num(v) : "\(Int(v.rounded()))" }
+    /// Mon allure visée, en pointillé vert sur les courses.
+    private var goal: Double { metric == .speed && S.r.run && !compact ? S.r.goal : 0 }
+    /// Les zones cardiaques en fond, de Z1 (gris) à Z5 (rouge).
+    @ChartContentBuilder private func bands(_ low: Double, _ high: Double) -> some ChartContent {
+        ForEach(zoneBands(low, high)) { b in
+            RectangleMark(yStart: .value("bas", b.from), yEnd: .value("haut", b.to)).foregroundStyle(V3ZoneCard.hrC[b.id].opacity(0.13))
+        }
+    }
+    struct Band: Identifiable { let id: Int; let from: Double; let to: Double }
+    private func zoneBands(_ low: Double, _ high: Double) -> [Band] {
+        guard metric == .hr, !compact, let b = S.r.zones.first(where: { $0.k == "hr" })?.b, b.count == 4 else { return [] }
+        let edges = [0] + b + [300]
+        return (0..<5).compactMap { i in
+            let from = max(edges[i], low), to = min(edges[i + 1], high)
+            return to > from ? Band(id: i, from: from, to: to) : nil
+        }
+    }
     var pts: [P] {
         let vals = S.values(metric); guard !vals.isEmpty else { return [] }
         let step = max(1, vals.count / 320)
@@ -205,6 +238,11 @@ struct V3RouteChart: View {
                 }
             }
             Chart {
+                bands(lo - pad, hi + pad)
+                if goal > lo - pad && goal < hi + pad {
+                    RuleMark(y: .value("objectif", goal)).foregroundStyle(V3C.green).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                        .annotation(position: .top, alignment: .trailing) { Text("objectif").font(.caption2.weight(.bold)).foregroundStyle(V3C.green) }
+                }
                 ForEach(p) { q in
                     if metric == .alt {
                         AreaMark(x: .value("km", q.x), yStart: .value("bas", lo - pad), yEnd: .value("v", q.y)).foregroundStyle(color.opacity(0.35).gradient)
@@ -360,7 +398,7 @@ struct V3ZoneCard: View {
                             Text(i < names.count ? names[i] : "").font(.caption.weight(.semibold))
                             Text(range(i)).font(.caption2).foregroundStyle(.secondary)
                         }.frame(width: 96, alignment: .leading)
-                        GeometryReader { g in Capsule().fill(cs[min(i, cs.count - 1)].opacity(0.85)).frame(width: max(4, g.size.width * CGFloat(s / mx))) }.frame(height: 10)
+                        GeometryReader { g in Capsule().fill(cs[min(i, cs.count - 1)].opacity(0.85)).frame(width: max(4, g.size.width * CGFloat(s / max(mx, 0.0001)))) }.frame(height: 10)
                         VStack(alignment: .trailing, spacing: 0) {
                             Text("\(Int((s / tot * 100).rounded())) %").v3Rounded(14, .bold)
                             Text(v3hms(s)).font(.caption2).foregroundStyle(.secondary)
@@ -398,7 +436,7 @@ struct V3CardioCompare: View {
                 }
                 .chartYScale(domain: 0...(c.run ? hi - lo : hi))
                 .chartYAxis(.hidden)
-                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.system(size: 9)) } }
+                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.caption2) } }
                 .frame(height: 150)
                 Text(c.run ? "Allure moyenne de tes dernières courses : plus la barre est haute, plus tu étais rapide.\(c.goal > 0 ? " En vert, ton objectif." : "") En orange : cette sortie." : "Vitesse moyenne de tes dernières sorties. En orange : cette sortie.").font(.caption2).foregroundStyle(.secondary)
             }.padding(16).v3Card()
@@ -427,11 +465,11 @@ struct V3BodySection: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { V3Header("Mensurations"); Spacer(); Button { editing = IDBox(id: "new") } label: { Text("+ Mesure").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft) }.buttonStyle(.plain).padding(.trailing, 4) }
+            HStack { V3Header("Mensurations"); Spacer(); Button { editing = IDBox(id: "new") } label: { Label("Mesure", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(minHeight: 32).foregroundStyle(V3C.accentSoft) }.buttonStyle(.plain).padding(.trailing, 4) }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                 ForEach([("💪", "Bras", latest { $0.bras }), ("〰️", "Taille", latest { $0.taille }), ("🦵", "Cuisses", latest { $0.cuisses }), ("🫁", "Poitrine", latest { $0.poitrine })], id: \.1) { m in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(m.0) \(m.1)").font(.caption).foregroundStyle(.secondary)
+                        Text(glyph: "\(m.0) \(m.1)").font(.footnote).foregroundStyle(.secondary)
                         Text(m.2.map { Fmt.num($0.0) + " cm" } ?? "—").v3Rounded(22, .bold)
                         if let v = m.2, v.1 != 0 { Text("\(v.1 > 0 ? "+" : "−") \(Fmt.num(abs(v.1))) cm depuis le début").font(.caption2).foregroundStyle(.secondary) }
                     }.padding(12).frame(maxWidth: .infinity, alignment: .leading).v3Card(20)
@@ -512,7 +550,7 @@ struct V3MeasureEditor: View {
                         var v: [String: Any] = ["t": date.timeIntervalSince1970 * 1000, "kg": kg]
                         if let o = day?.t { v["orig"] = o }
                         for f in fields { if let x = Double((vals[f.0] ?? "").replacingOccurrences(of: ",", with: ".")), x > 0 { v[f.0] = x } }
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        Haptic.note(.success)
                         save(v); dismiss()
                     }.fontWeight(.semibold)
                 }
@@ -551,7 +589,7 @@ struct V3CompCard: View {
             } else {
                 Button { ui.openSettings = true } label: {
                     HStack(spacing: 12) {
-                        Text("⚖️").font(.system(size: 26))
+                        V3Glyph("⚖️", size: 26)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Relie ta balance").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.ink)
                             Text("Masse grasse et masse maigre de Renpho, via Apple Santé").font(.caption).foregroundStyle(.secondary)

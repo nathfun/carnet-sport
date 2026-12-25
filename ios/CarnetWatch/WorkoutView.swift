@@ -43,7 +43,8 @@ private struct ExerciseImage: View {
     @ObservedObject private var store = WatchImages.shared
     var body: some View {
         Group {
-            if let i = store.items[id] {
+            if ExoDemos.shared.has(id) { ExoDemo(id: id, fps: 20) } // le même dessin animé que sur l'iPhone, gardé dans la montre
+            else if let i = store.items[id] {
                 if i.photo {
                     Image(uiImage: i.image).resizable().scaledToFill().frame(width: height * 0.84, height: height * 0.92)
                         .clipShape(RoundedRectangle(cornerRadius: height * 0.2, style: .continuous))
@@ -53,8 +54,8 @@ private struct ExerciseImage: View {
             }
         }
         .frame(height: height).accessibilityHidden(true)
-        .onAppear { store.load(id) }
-        .onChange(of: id) { _, v in store.load(v) }
+        .onAppear { if !ExoDemos.shared.has(id) { store.load(id) } }
+        .onChange(of: id) { _, v in if !ExoDemos.shared.has(v) { store.load(v) } }
     }
 }
 
@@ -122,15 +123,17 @@ struct WorkoutView: View {
         status(k)
         HStack(spacing: 6) {
             progress(k).frame(width: 66 * k)
-            Button { send("validate") } label: { Label("Valider", systemImage: "checkmark") }.buttonStyle(PrimaryAction())
+            Button { send("validate") } label: { Label("Valider", systemImage: "checkmark") }.buttonStyle(PrimaryAction()).pinch()
         }
     }
+    /// L'avancement de chaque exercice, pour la barre.
+    private var loads: [Double] { (s.current?.ex ?? []).map { e in e.sets.isEmpty ? 0 : Double(e.sets.filter(\.ok).count) / Double(e.sets.count) } }
     private func kg(_ v: String?) -> String { let x = (v ?? "").replacingOccurrences(of: ".", with: ","); return x.isEmpty ? "–" : x }
     private func value(_ v: String, _ unit: String, _ k: CGFloat) -> some View {
         VStack(spacing: 3) {
             Text(v).font(.system(size: 28 * k, weight: .heavy, design: .rounded)).lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
             Capsule().fill(Color.white.opacity(0.28)).frame(width: 32 * k, height: 2)
-            Text(unit).font(.system(size: 11 * k, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+            Text(unit).font(.system(size: max(11, 11 * k), weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
         }
     }
     /// Cardio à gauche, une pastille par série au centre.
@@ -173,7 +176,7 @@ struct WorkoutView: View {
                     .stroke(LinearGradient(colors: [WTheme.gradient[0], WTheme.gradient[1]], startPoint: .top, endPoint: .bottom), style: StrokeStyle(lineWidth: 7 * k, lineCap: .round))
                     .rotationEffect(.degrees(-90)).animation(.linear(duration: 1), value: left)
                 VStack(spacing: -1) {
-                    Text("REPOS").font(.system(size: 9 * k, weight: .bold)).foregroundStyle(left <= 10 ? WTheme.accent : .secondary)
+                    Text("Repos").font(.system(size: 11, weight: .bold)).foregroundStyle(left <= 10 ? WTheme.accent : .secondary)
                     Text(timerInterval: now...max(end, now), countsDown: true).font(.system(size: 22 * k, weight: .heavy, design: .rounded)).multilineTextAlignment(.center).lineLimit(1).minimumScaleFactor(0.6)
                 }.padding(.horizontal, 9 * k)
             }.frame(width: 80 * k, height: 80 * k).padding(4 * k).scaleEffect(left <= 3 ? 1.05 : 1).animation(.easeInOut(duration: 0.4), value: left <= 3)
@@ -193,15 +196,16 @@ struct WorkoutView: View {
             HStack(spacing: 9 * k) {
                 ExerciseImage(id: n.id, height: 80 * k)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Ensuite · \(i + 1)/\(s.current?.ex.count ?? 1)").font(.system(size: 11 * k, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                    Text("Ensuite, \(i + 1) sur \(s.current?.ex.count ?? 1)").font(.system(size: max(11, 11 * k), weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
                     Text(n.n).font(.system(size: 17 * k, weight: .heavy, design: .rounded)).lineLimit(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
                     Text(plan(n)).font(.system(size: 12 * k, weight: .semibold, design: .rounded)).foregroundStyle(WTheme.accent)
                 }
                 Spacer(minLength: 0)
             }
-            Button("C'est parti") { WatchModel.shared.go(to: i) }.buttonStyle(PrimaryAction())
+            Button("C'est parti") { WatchModel.shared.go(to: i) }.buttonStyle(PrimaryAction()).pinch()
+            WristBar(loads: loads, height: 22 * k)
         } else {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 46 * k)).foregroundStyle(WTheme.accent)
+            WristBar(loads: loads, height: 34 * k).padding(.vertical, 6)
             Text("Toutes tes séries sont faites").font(.system(size: 14 * k, weight: .bold, design: .rounded)).multilineTextAlignment(.center)
             Button("Terminer la séance") { options = true }.buttonStyle(PrimaryAction())
         }
@@ -250,6 +254,12 @@ struct WorkoutView: View {
                         Text("\(s.done ?? 0)/\(s.total ?? 0)").font(.system(.headline, design: .rounded).bold()).monospacedDigit()
                         Text("séries").font(.caption2).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, minHeight: 48).glass()
+                }
+                if let fuel = s.fuel?.on(Date()) {
+                    // Ferme d'abord cette fenêtre : la montre n'en présente qu'une à la fois.
+                    Button { options = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { WatchModel.shared.open = .water } } label: {
+                        Label("Boire · \(WristFuel.liters(fuel.n)) L", systemImage: "waterbottle.fill")
+                    }.buttonStyle(SecondaryAction())
                 }
                 ForEach(Array((s.current?.ex ?? []).enumerated()), id: \.offset) { i, e in
                     let d = e.sets.filter(\.ok).count

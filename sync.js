@@ -5,7 +5,9 @@
 const C = () => window.CARNET;
 const CFG_KEY = 'carnet-sync';
 const SERVER = 'https://carnet-sport-sync.nathanbouvier45.workers.dev';
-const LOCAL = new Set(['_mt', '_ldel', '_mdel', '_owner', 'inbox', 'seen']);
+const SOLO = !!window.CARNET_APP?.solo;
+// Braize Solo garde pour elle la séance en cours : deux apps sur le même iPhone ne doivent pas piloter la même. Une fois finie, elle se synchronise comme les autres.
+const LOCAL = new Set(['_mt', '_ldel', '_mdel', '_owner', 'inbox', 'seen', ...(SOLO ? ['draft'] : [])]);
 let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch (e) { }
 const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) { } };
 const base = () => (cfg.url || SERVER).replace(/\/+$/, '');
@@ -26,8 +28,9 @@ function track(S) {
   }
   const ids = new Set((S.log || []).map(l => l.id));
   if (lastIds) for (const id of lastIds) if (!ids.has(id) && !S._ldel.includes(id)) S._ldel.push(id);
+  const logged = lastIds && (ids.size !== lastIds.size || [...ids].some(id => !lastIds.has(id)));
   lastIds = ids; if (S._ldel.length > 800) S._ldel = S._ldel.slice(-800);
-  if (dirty && on()) { clearTimeout(timer); timer = setTimeout(() => run(), 20000); }
+  if (dirty && on()) { clearTimeout(timer); timer = setTimeout(() => run(), logged ? 1500 : 20000); } // séance ajoutée ou retirée : l'autre app doit vite la voir
 }
 const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 
@@ -91,7 +94,14 @@ function apply(S, M) {
 }
 const sortD = v => Array.isArray(v) ? v.map(sortD) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => (o[k] = sortD(v[k]), o), {}) : v;
 const canon = o => JSON.stringify(sortD(o));
-const payload = S => { const d = {}; for (const k of Object.keys(S)) if (!['inbox', 'seen'].includes(k)) d[k] = S[k]; return d; };
+const payload = (S, R) => {
+  const d = {}; for (const k of Object.keys(S)) if (!['inbox', 'seen'].includes(k)) d[k] = S[k];
+  if (SOLO) { // la séance en cours de Braize, déjà sur le serveur, repart telle quelle
+    delete d.draft; d._mt = { ...d._mt }; delete d._mt.draft;
+    if (R && 'draft' in R) d.draft = R.draft; if (R?._mt?.draft) d._mt.draft = R._mt.draft;
+  }
+  return d;
+};
 
 /* ---------- photos et GIF ---------- */
 const allLocal = () => new Promise(res => C().media.ready().then(() => C().media.tx(st => { const q = st.getAll(); q.onsuccess = () => res(q.result || []); }, true)));
@@ -135,18 +145,18 @@ async function run(opts = {}) {
   busy = true; clearTimeout(timer); setStatus('Synchro…');
   try {
     const S = C().S(); track(S);
-    if (cfg.strava) { try { const q = await api('/strava/pull' + (opts.loud ? '?force=1' : ''), { method: 'POST' }); if (q.ok) { const j = await q.json(); if (j.added > 0) cfg.stravaNew = j.added; } } catch (_) { } }
+    if (cfg.strava || (cfg.user && cfg.user.admin)) { try { const q = await api('/strava/pull' + (opts.loud ? '?force=1' : ''), { method: 'POST' }); if (q.ok) { const j = await q.json(); if (j.added > 0) cfg.stravaNew = j.added; } } catch (_) { } }
     let r = await (await api('/state')).json();
     if (r.data && !cfg.rev && !opts.choice) { if (!(S.log || []).length) opts.choice = 'theirs'; else { busy = false; setStatus(''); return firstChoice(); } }
     if (opts.choice === 'mine') { const now = Date.now(); for (const k of Object.keys(S)) if (!LOCAL.has(k)) S._mt[k] = now; }
     if (opts.choice === 'theirs') S._mt = {};
     for (let tries = 0; tries < 3; tries++) {
       const M = r.data ? merge(S, r.data) : null;
-      const changedHere = M && canon(payload({ ...S, ...M })) !== canon(payload(S));
+      const changedHere = M && canon(payload({ ...S, ...M }, r.data)) !== canon(payload(S, r.data));
       if (M && changedHere) apply(S, M);
-      const needPush = !r.data || dirty || opts.choice || canon(payload(S)) !== canon(r.data);
+      const needPush = !r.data || dirty || opts.choice || canon(payload(S, r.data)) !== canon(r.data);
       if (!needPush) { cfg.rev = r.rev; break; }
-      const p = await api('/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: r.rev || 0, data: payload(S) }) });
+      const p = await api('/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: r.rev || 0, data: payload(S, r.data) }) });
       if (p.status === 409) { r = await (await api('/state')).json(); continue; }
       if (!p.ok) throw new Error('serveur');
       cfg.rev = (await p.json()).rev; dirty = false; break;
@@ -155,7 +165,7 @@ async function run(opts = {}) {
     cfg.last = Date.now(); saveCfg();
     setStatus('✓ Synchronisé' + (m.down ? ` · ${m.down} média(s) reçu(s)` : '') + (m.up ? ` · ${m.up} envoyé(s)` : '') + (m.skipped ? ` · ${m.skipped} vidéo(s) trop lourde(s)` : ''));
     if (C().S().draft == null || document.body.dataset.view !== 'workout') C().render();
-    if (window.SOCIAL) window.SOCIAL.pullNotifs();
+    if (window.SOCIAL && !SOLO) window.SOCIAL.pullNotifs(); // en solo, les nouveautés restent à lire dans Braize
     if (cfg.stravaNew) { C().toast(cfg.stravaNew + ' sortie(s) Strava ajoutée(s)'); cfg.stravaNew = 0; saveCfg(); }
     else if (opts.loud) C().toast('Synchronisé ✓');
   } catch (e) {
@@ -210,7 +220,7 @@ document.addEventListener('click', async e => {
     if (a === 'save') await run({ loud: true });
     else if (a === 'login') { cfg.local = false; saveCfg(); C().render(); }
     else if (a === 'logout') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sûr ? Tes données seront retirées de cet appareil (elles restent sur ton compte)'; return; } await run(); try { await api('/auth/logout', { method: 'POST' }); } catch (_) { } await wipe(); }
-    else if (a === 'invite') { const j = await post('/invite'); const txt = `Viens t'entraîner avec moi sur Antares 💪 Muscu, course et vélo au même endroit. Crée ton compte avec ce lien (valable une seule fois) : ${j.url}`; try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (_) { return; } try { await navigator.clipboard.writeText(j.url); C().toast("Lien d'invitation copié (valable 30 jours)"); } catch (_) { C().sheet(`<h2>Lien d'invitation</h2><p class="small">${escA(j.url)}</p><button class="ghost wide" data-close>Fermer</button>`); } }
+    else if (a === 'invite') { const j = await post('/invite'); const txt = `Viens t'entraîner avec moi sur Braize 💪 Muscu, course et vélo au même endroit. Crée ton compte avec ce lien (valable une seule fois) : ${j.url}`; try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (_) { return; } try { await navigator.clipboard.writeText(j.url); C().toast("Lien d'invitation copié (valable 30 jours)"); } catch (_) { C().sheet(`<h2>Lien d'invitation</h2><p class="small">${escA(j.url)}</p><button class="ghost wide" data-close>Fermer</button>`); } }
     else if (a === 'pw') { await post('/me', { old: v('pwold'), pass: v('pwnew') }); C().toast('Mot de passe changé'); document.getElementById('pwold').value = document.getElementById('pwnew').value = ''; }
     else if (a === 'adcreate') { const j = await post('/admin/users', { name: v('adname'), u: v('adu'), pass: v('adpw') }); C().toast('Profil @' + j.u + ' créé'); }
     else if (a === 'adreset') { await post('/admin/reset', { u: v('adu'), pass: v('adpw') }); C().toast('Mot de passe de @' + v('adu').toLowerCase() + ' changé'); }
@@ -221,7 +231,10 @@ document.addEventListener('click', async e => {
     else if (a === 'mine' || a === 'theirs') { C().closeSheet(); await run({ choice: a, loud: true }); }
   } catch (err) { C().toast(err.message === 'Failed to fetch' ? 'Pas de connexion au serveur' : err.message); }
 });
+/* Fil et profil gardés pour s'afficher vite : ils appartiennent au compte. */
+const forget = () => { for (const k of ['carnet-socme', 'carnet-feed']) try { localStorage.removeItem(k); } catch (_) { } };
 async function wipe() {
+  forget();
   cfg = { url: cfg.url }; saveCfg();
   try { localStorage.removeItem('carnet-sport.v1'); } catch (_) { }
   try { await C().media.ready(); await C().media.tx(st => st.raw.clear()); } catch (_) { }
@@ -231,7 +244,7 @@ async function wipe() {
 /* connexion : appelée par l'écran de connexion */
 async function signIn(j) {
   const S = C().S();
-  if (S._owner && S._owner !== j.user.u) { cfg = { url: cfg.url, token: j.token, user: j.user }; saveCfg(); localStorage.removeItem('carnet-sport.v1'); try { await C().media.tx(st => st.raw.clear()); } catch (_) { } location.reload(); return; }
+  if (S._owner && S._owner !== j.user.u) { forget(); cfg = { url: cfg.url, token: j.token, user: j.user }; saveCfg(); localStorage.removeItem('carnet-sport.v1'); try { await C().media.tx(st => st.raw.clear()); } catch (_) { } location.reload(); return; }
   cfg = { url: cfg.url, token: j.token, user: j.user, rev: (j.claimed || (cfg.key && j.user.admin)) ? cfg.rev : undefined, strava: (j.claimed || (cfg.key && j.user.admin)) ? cfg.strava : false }; saveCfg();
   S._owner = j.user.u; C().save();
 }

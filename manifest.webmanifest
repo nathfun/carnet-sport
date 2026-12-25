@@ -1,6 +1,6 @@
 {
-  "name": "Carnet sport",
-  "short_name": "Carnet",
+  "name": "Braize",
+  "short_name": "Braize",
   "description": "Mes séances de muscu, mon chrono et ma flamme, même sans réseau.",
   "start_url": "./",
   "scope": "./",

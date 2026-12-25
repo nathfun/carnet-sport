@@ -1,0 +1,118 @@
+name: Déployer le serveur PROCHES
+# Vraies données de tes proches : ce serveur n'a volontairement aucune option d'effacement.
+# Il ne se met à jour que quand on avance la branche « proches ».
+on:
+  workflow_dispatch:
+  push:
+    branches: [proches]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tests
+        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1 && node tests/comptes.mjs | tail -1 && node tests/solo.mjs | tail -1
+      - name: Installer wrangler
+        run: npm i -g wrangler@3
+      - name: Configuration
+        run: |
+          sed -i 's/^name = "carnet-sport-sync"/name = "carnet-sport-sync-proches"/' wrangler.toml
+          find_id() { wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-proches")) | .id' | head -1; }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then wrangler kv namespace create carnet-sync-proches; ID=$(find_id); fi
+          [ -n "$ID" ] || { echo "::error::Impossible de créer la base des proches"; exit 1; }
+          sed -i "s/__KV_ID__/$ID/" wrangler.toml
+          printf '\n[vars]\nPROCHES = "1"\nCOACH_OPEN = "1"\nCOACH_CAP = "5"\nAPP_NAME = "Braize"\n' >> wrangler.toml
+      # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo. Personne d'autre n'y a accès (worker/index.js, solo).
+      - name: Lien Strava en lecture (administrateur)
+        run: printf '\n[[services]]\nbinding = "SOLO"\nservice = "carnet-sport-sync"\n' >> wrangler.toml
+      # Comptes dans une vraie base. Si la clé Cloudflare n'a pas le droit D1, le serveur continue avec KV, comme avant.
+      # Le journal est public et wrangler écrit le nom du compte (une adresse e-mail) quand il échoue : on masque toute adresse.
+      - name: Base des comptes (D1)
+        run: |
+          mask() { sed -E "s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+('s Account)?/***/g"; }
+          set -o pipefail
+          find_db() { wrangler d1 list --json | jq -r '.[] | select(.name == "carnet-comptes-proches") | .uuid' | head -1; } 2> /dev/null
+          DB=$(find_db || true)
+          if [ -z "$DB" ]; then wrangler d1 create carnet-comptes-proches --location weur 2>&1 | mask || true; DB=$(find_db || true); fi
+          if [ -z "$DB" ]; then echo "::warning::Base des comptes indisponible : la clé Cloudflare a-t-elle le droit « D1 : Modifier » ?"; echo "COMPTES=KV"; exit 0; fi
+          cp wrangler.toml avant.toml
+          printf '\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "carnet-comptes-proches"\ndatabase_id = "%s"\n' "$DB" >> wrangler.toml
+          # Les tables d'abord : sans elles, le serveur ne doit pas utiliser la base.
+          if wrangler d1 execute carnet-comptes-proches --remote --yes --file=schema.sql 2>&1 | mask; then echo "COMPTES=D1"; else mv avant.toml wrangler.toml; echo "::warning::Tables non créées"; echo "COMPTES=KV"; fi
+      - name: Déployer
+        run: wrangler deploy
+      - name: Clés
+        env:
+          SK: ${{ secrets.SYNC_KEY }}
+          AK: ${{ secrets.ANTHROPIC_API_KEY_PROCHES || secrets.ANTHROPIC_API_KEY }}
+          RK: ${{ secrets.RESEND_KEY }}
+          MF: ${{ secrets.MAIL_FROM }}
+          GID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GSEC: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          PK: ${{ secrets.APPLE_KEY }}
+          PKI: ${{ secrets.APPLE_KEY_ID }}
+          PT: ${{ secrets.APPLE_TEAM }}
+        run: |
+          put() { [ -z "$2" ] || printf '%s' "$2" | wrangler secret put "$1"; }
+          put SYNC_KEY "$SK"; put ANTHROPIC_API_KEY "$(printf '%s' "$AK" | tr -d '[:space:]')"; put RESEND_KEY "$RK"; put MAIL_FROM "$MF"
+          put GOOGLE_CLIENT_ID "$GID"; put GOOGLE_CLIENT_SECRET "$GSEC"; put APPLE_KEY "$PK"; put APPLE_KEY_ID "$PKI"; put APPLE_TEAM "$PT"
+      - name: Compte administrateur (la première fois)
+        env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.PROCHES_ADMIN_PASS }}" }
+        run: |
+          sleep 10
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-proches.$SUB.workers.dev"
+          if [ -n "$NP" ]; then jq -n '{u: "nathan", name: "Nathan", pass: env.NP, key: env.SK}' | curl -s -m 20 -o /dev/null -w 'PROCHES compte admin : HTTP %{http_code} (200 = créé, 409 = existe déjà)\n' -X POST -H 'Content-Type: application/json' --data-binary @- "$B/auth/claim"
+          else echo "PROCHES compte admin : secret PROCHES_ADMIN_PASS absent"; fi
+          # Mot de passe trop court exprès : la réponse montre que l'inscription est ouverte, sans créer de compte.
+          echo "PROCHES inscription : $(curl -s -m 20 -X POST -H 'Content-Type: application/json' -d '{"u":"essai","name":"x","pass":"court","email":"x@example.com"}' "$B/auth/register")"
+          echo "PROCHES statut : $(curl -s -m 20 "$B/auth/status")"
+      # Copie des anciens comptes, par petits lots. Sans effet une fois terminée. Le journal ne montre que des nombres.
+      - name: Copier les comptes dans la base
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          grep -q d1_databases wrangler.toml || { echo "Pas de base : rien à copier"; exit 0; }
+          sleep 10
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-proches.$SUB.workers.dev"; C=""
+          for I in $(seq 1 400); do
+            R=$(jq -n --arg c "$C" 'if $c == "" then {} else {cursor: $c} end' | curl -s -m 60 -X POST -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/migrate")
+            echo "COPIE $(echo "$R" | jq -c '{done, already, copied, fixed, total, error}')"
+            [ "$(echo "$R" | jq -r '.error // ""')" = "" ] || exit 1
+            [ "$(echo "$R" | jq -r .done)" = true ] && break
+            C=$(echo "$R" | jq -r '.cursor // ""'); [ -n "$C" ] || exit 1
+          done
+          echo "ADMIN $(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/admin/accounts" | jq -c '{total, recent, found, page: (.users | length)}')"
+      # Aucune donnée personnelle dans le journal : seulement ce qui est présent ou non.
+      - name: Le détail des sorties Strava arrive-t-il ?
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-proches.$SUB.workers.dev"; get() { curl -s -m 30 -H "Authorization: Bearer $SK" "$B$1"; }
+          echo "STRAVA_PROCHES $(get /strava/status | jq -c '{configured, connected, solo}')"
+          get /state > /tmp/st.json
+          for K in run bike; do
+            ID=$(jq -r --arg k $K '[.data.log[]? | select(.src == "strava" and .kind == $k)] | sort_by(.start) | last | .id // "" | sub("strava_"; "")' /tmp/st.json)
+            if [ -z "$ID" ]; then echo "STRAVA_PROCHES $K : aucune sortie"; else echo "STRAVA_PROCHES $K $(get "/strava/act/$ID" | jq -c 'if .s then {carte: ((.s.ll|length) > 1), cardio: ((.s.hr|length) > 1), vitesse: ((.s.v|length) > 1), altitude: ((.s.alt|length) > 1), puissance: ((.s.w|length) > 1), temps: ((.splits|length) > 0), efforts: ((.efforts|length) > 0)} else {erreur: true} end')"; fi
+          done
+          rm -f /tmp/st.json
+      # Mot de passe oublié : changer le secret PROCHES_ADMIN_PASS, puis envoyer un commit marqué [admin-proches]. Aucune donnée n'est touchée.
+      - name: Nouveau mot de passe administrateur (seulement si demandé)
+        if: contains(github.event.head_commit.message, '[admin-proches]')
+        env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.PROCHES_ADMIN_PASS }}" }
+        run: |
+          [ "${#NP}" -ge 8 ] || { echo "::error::PROCHES_ADMIN_PASS est absent ou fait moins de 8 caractères"; exit 1; }
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-proches.$SUB.workers.dev"
+          export U=$(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/me" | jq -r .u)
+          C=$(jq -n '{u: env.U, pass: env.NP}' | curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/reset")
+          echo "PROCHES nouveau mot de passe : HTTP $C"; [ "$C" = 200 ]
+          C=$(jq -n '{u: env.U, pass: env.NP}' | curl -s -m 20 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary @- "$B/auth/login")
+          echo "PROCHES connexion avec ce mot de passe : HTTP $C"; [ "$C" = 200 ]

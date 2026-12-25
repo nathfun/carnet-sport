@@ -33,7 +33,10 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
 
     private func handle(_ m: [String: Any]) {
         // la montre a servi pendant la séance : c'est elle qui l'enregistre dans Santé
-        if m["events"] != nil || m["action"] != nil { DispatchQueue.main.async { UserDefaults.standard.set(true, forKey: "watchUsed") } }
+        let events = (m["events"] as? Data).flatMap { try? JSONDecoder().decode([WristEvent].self, from: $0) }
+        // un verre d'eau noté sur la montre ne compte pas : seule une séance compte
+        let trained = m["events"] != nil && events?.allSatisfy { $0.action == "fuel" } != true
+        if trained || m["action"] != nil { DispatchQueue.main.async { UserDefaults.standard.set(true, forKey: "watchUsed") } }
         if let data = m["events"] as? Data, let json = String(data: data, encoding: .utf8) {
             DispatchQueue.main.async { NativeBridge.shared.receiveWatch(json) }
         }

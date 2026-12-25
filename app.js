@@ -47,7 +47,9 @@ window.PROFILE = {
   sports: () => S.set.sports || ['gym', 'run', 'bike'], has: k => (S.set.sports || ['gym', 'run', 'bike']).includes(k),
   goal: () => +S.set.goalPace || null, goalTxt: () => S.set.goalPace ? mmP(+S.set.goalPace) : '',
   fcmax: () => +S.set.fcmax || Math.round(208 - 0.7 * body().age),
-  zones: () => { const z = S.set.zones || {}, m = window.PROFILE.fcmax(); return { hr: z.hr || [.65, .81, .89, .97].map(f => Math.round(f * m)), pace: z.pace || null, src: S.set.zones ? 'strava' : 'fcmax' }; },
+  zones: () => { const z = S.set.zones || {}, m = window.PROFILE.fcmax(); const T = z.pace ? 0 : window.PROFILE.threshold(); return { hr: z.hr || [.65, .81, .89, .97].map(f => Math.round(f * m)), pace: z.pace || (T ? [1.29, 1.14, 1.06, .99, .9].map(f => Math.round(f * T)) : null), paceT: T, src: S.set.zones ? 'strava' : 'fcmax' }; },
+  /* Allure au seuil (tenue environ une heure), estimée d'après les courses de l'année : la formule de Riegel ramène chacune à 60 min. */
+  threshold: () => { let best = 0; for (const l of S.log) { if (l.kind !== 'run' || !(l.km >= 3) || !(l.sec > 600) || l.start < Date.now() - 365 * 864e5) continue; const p = l.sec / l.km * (3600 / l.sec) ** (.06 / 1.06); if (p > 150 && (!best || p < best)) best = p; } return Math.round(best); },
   me: () => { const b = body(), n = (window.SYNC && (window.SYNC.cfg().user || {}).name) || 'moi', sp = { gym: 'muscu', run: 'course à pied', bike: 'vélo' };
     return `Profil : ${n}, ${b.age} ans, ${b.h} cm, ${b.w} kg. Sports : ${window.PROFILE.sports().map(k => sp[k]).join(', ')}.${S.set.obj ? ' Objectifs : ' + S.set.obj : ''}${S.set.goalPace ? ' Objectif d\'allure en course : ' + mmP(+S.set.goalPace) + '/km.' : ''}${S.set.gym ? ' Salle : ' + S.set.gym + '.' : ''}`; },
 };
@@ -100,11 +102,20 @@ const lastDone = sid => { for (let i = S.log.length - 1; i >= 0; i--) if (S.log[
 const suggested = () => [...S.program].sort((a, b) => lastDone(a.id) - lastDone(b.id))[0];
 const weekCounts = () => { const m = new Map(); for (const s of S.log) { if ((s.kind === 'run' || s.kind === 'bike') && window.PROFILE.has('gym')) continue; const k = monday(s.start); m.set(k, (m.get(k) || 0) + 1); } return m; };
 function streak() {
-  const m = weekCounts(), goal = S.set.goal, W = 7 * 864e5; let wk = monday(Date.now()), n = 0;
+  const m = weekCounts(), goal = S.set.goal, prev = w => monday(w - 864e5); let wk = monday(Date.now()), n = 0;
   const thisWeek = m.get(wk) || 0, ok = thisWeek >= goal;
-  if (!ok) wk -= W;
-  while ((m.get(wk) || 0) >= goal) { n++; wk -= W; }
+  if (!ok) wk = prev(wk);
+  while ((m.get(wk) || 0) >= goal) { n++; wk = prev(wk); }
   return { n, ok, thisWeek };
+}
+/* La plus longue série de semaines validées, et ses dates (lundi de la première, lundi de la dernière). S.best garde un record plus ancien que le journal. */
+function bestStreak() {
+  const m = weekCounts(), goal = S.set.goal; let best = { n: 0, from: 0, to: 0 }, cur = null;
+  for (const wk of [...m.keys()].filter(k => m.get(k) >= goal).sort((a, b) => a - b)) {
+    cur = cur && monday(wk - 864e5) === cur.to ? { n: cur.n + 1, from: cur.from, to: wk } : { n: 1, from: wk, to: wk };
+    if (cur.n >= best.n) best = cur;
+  }
+  return (S.best || 0) > best.n ? { n: S.best, from: 0, to: 0 } : best;
 }
 const tonnage = () => S.log.reduce((a, s) => a + (s.vol || 0), 0);
 const prCount = () => S.log.reduce((a, s) => a + (s.prs || []).length, 0);
@@ -369,7 +380,7 @@ function coachPrompt(q) {
   const EXm = allEx();
   const recent = S.log.slice(-12).map(s => `- ${dateFr(s.start)} ${s.name} (${fmt((s.end - s.start) / 1000)}) : ` + (s.ex || []).map(e => `${e.n} ${setsTxt(e.sets)}`).join(' ; ') + (s.note ? ` | ressenti : ${s.note}` : '')).join('\n') || '- aucune séance enregistrée';
   const prog = S.program.map(s => `${s.name} : ` + s.ex.map(e => `${e.n} ${e.sets}×${e.reps}`).join(', ')).join('\n');
-  return `${window.PROFILE.me()} Je t'écris depuis mon appli Carnet sport.\n\nMon programme muscu :\n${prog}\n\nMes dernières séances :\n${recent}\n\nFlamme : ${streak().n} semaine(s) d'affilée.\n\nMa question : ${q}`;
+  return `${window.PROFILE.me()} Je t'écris depuis mon appli Braize.\n\nMon programme muscu :\n${prog}\n\nMes dernières séances :\n${recent}\n\nFlamme : ${streak().n} semaine(s) d'affilée.\n\nMa question : ${q}`;
 }
 const CAL0 = { age: 20, h: 176, w: 67, muscu: 4, dur: 75, run: 15, bike: 60, goal: 'recompo' };
 function calc(c) {
@@ -424,6 +435,7 @@ function prepareExercise(s) {
     if (pr && R) sets = [[.5, '8'], [.7, '5'], [.85, '2'], [.925, '1']].map(([p, h]) => ({ kg: r25(R.kg * p), r: '', ok: false, t: 'e', hint: h })).concat([{ kg: r25(R.kg + 2.5), r: '', ok: false, t: '' }, { kg: r25(R.kg + 5), r: '', ok: false, t: '' }]);
     const sg = !pr && window.PROG ? window.PROG.suggest(e) : null;
     if (sg) sets = sets.map(x => x.t === 'e' ? x : { ...x, kg: sg.kg, up: true });
+    const ck = !pr && !sg ? window.COACH?.load?.(e.id) : null; if (ck) sets = sets.map(x => x.t === 'e' ? x : { ...x, kg: ck });
     if (!pr && window.DELOAD && window.DELOAD.active()) sets = window.DELOAD.apply(sets);
     const sn = !sg && window.PROG ? window.PROG.stagnant(e.id) : null;
     return { id: e.id, n: e.n, reps: e.reps, rest: +e.rest || 90, q: e.q || e.n + ' technique', state: 'todo', sets, prog: sg ? sg.msg : '', stag: sn ? sn.msg : '' };
@@ -435,6 +447,7 @@ function start(sid, opts = {}) {
   const mk = prepareExercise(s);
   const back = opts.date && opts.date < new Date().setHours(0, 0, 0, 0) - 1 ? opts.date + 18 * 36e5 : opts.date ? null : null;
   S.draft = { id: uid(), sid: s ? s.id : '', kind: pr ? 'pr' : '', name: s ? s.name : 'Séance libre', start: back || Date.now(), back: !!(opts.date), cur: 0, rest: null, note: '', ex: s ? s.ex.map(mk) : [] };
+  window.FORME?.lighten(S.draft);
   mediaHidden = false; techOpen = false; helpOpen = false; unlockAudio();
   save(); wake(); go('workout'); launch(S.draft.name, !!opts.date);
   if (!s) addExSheet();
@@ -455,7 +468,7 @@ function discardDraft() {
 }
 function finish() {
   const D = S.draft; if (!D) return;
-  const ex = D.ex.map((e,watchIndex) => ({ watchIndex, id: e.id, n: e.n, sets: e.sets.map((s,watchRow)=>({...s,watchRow})).filter(s => s.ok).map(s => ({ watchRow:s.watchRow, kg: num(s.kg), r: parseInt(s.r) || 0, ...(s.t ? { t: s.t } : {}), ...(s.t === 'd' && (s.drops || []).some(p => num(p.kg) || parseInt(p.r)) ? { d: s.drops.filter(p => num(p.kg) || parseInt(p.r)).map(p => ({ kg: num(p.kg), r: parseInt(p.r) || 0 })) } : {}) })) })).filter(e => e.sets.length);
+  const ex = D.ex.map((e,watchIndex) => ({ watchIndex, id: e.id, n: e.n, sets: e.sets.map((s,watchRow)=>({...s,watchRow})).filter(s => s.ok).map(s => ({ watchRow:s.watchRow, kg: num(s.kg), r: parseInt(s.r) || 0, ...(s.t ? { t: s.t } : {}), ...(s.at && !D.back ? { at: s.at } : {}), ...(s.t === 'd' && (s.drops || []).some(p => num(p.kg) || parseInt(p.r)) ? { d: s.drops.filter(p => num(p.kg) || parseInt(p.r)).map(p => ({ kg: num(p.kg), r: parseInt(p.r) || 0 })) } : {}) })) })).filter(e => e.sets.length);
   const prs = ex.filter(e => { const R = REC.get(e.id); const m = Math.max(0, ...e.sets.filter(s => s.t !== 'e').map(s => s.kg)); return R && m > R.kg; }).map(e => e.n);
   const est = D.ex.reduce((a, e) => a + e.sets.filter(x => x.ok).length * (45 + e.rest), 0) * 1000;
   const entry = { id: D.id, sid: D.sid, name: D.name, start: D.start, end: D.back ? D.start + Math.max(15 * 60e3, est) : Date.now(), tech: D.ex.filter(e => (e.tech || []).length).map(e => ({ id: e.id, t: e.tech })), note: (D.note || '').trim(), ex, prs, vol: ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'e').reduce((b, s) => b + s.kg * s.r + dropsVol(s), 0), 0) };
@@ -624,7 +637,7 @@ function settingsInner() {
   </div><div id="prefs-account" class="tcard preferences">${window.SYNC ? window.SYNC.html() : ''}
   ${window.PUSH ? window.PUSH.html() : ''}
   </div><div class="tcard preferences"><div class="sec">Aide</div><button class="wide" data-act="goto" data-v="guide">📖 Revoir le guide de l'app</button>
-  <div class="sec">Version</div>${location.protocol==='file:'?'<p class="tiny">Carnet Test · version embarquée. Mise à jour depuis Xcode.</p>':'<button class="wide" data-act="upd">Rechercher une mise à jour</button>'}
+  <div class="sec">Version</div>${location.protocol==='file:'?'<p class="tiny">Braize · version embarquée. Mise à jour depuis Xcode.</p>':'<button class="wide" data-act="upd">Rechercher une mise à jour</button>'}
   </div><div id="prefs-backup" class="tcard preferences"><div class="sec">Sauvegarde</div>
   <p class="tiny">Copie de secours manuelle, utile si la synchro n'est pas activée. Pour passer tes séances, guides, photos et vidéos d'un appareil à l'autre : Exporter ici, envoie le fichier (AirDrop, iCloud Drive), puis Importer sur l'autre. Ce qui existe déjà n'est pas dupliqué.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:8px 0"><input type="checkbox" id="expmedia" checked style="width:22px;min-height:22px"> Inclure mes photos et vidéos</label>
@@ -734,7 +747,7 @@ document.addEventListener('click', async ev => {
     case 'export': { b.disabled = true; b.textContent = 'Préparation…'; const withMedia = $('#expmedia')?.checked; const { text, count } = await backupText(withMedia);
       const blob = new Blob([text], { type: 'application/json' });
       const name = 'carnet-sport-' + new Date().toISOString().slice(0, 10) + '.json', file = new File([blob], name, { type: 'application/json' });
-      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Carnet sport' }); } else throw 0; } catch (e) { if (e && e.name === 'AbortError') { b.disabled = false; b.textContent = 'Exporter mes données'; break; } const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); l.remove(); }
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Braize' }); } else throw 0; } catch (e) { if (e && e.name === 'AbortError') { b.disabled = false; b.textContent = 'Exporter mes données'; break; } const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = name; document.body.appendChild(l); l.click(); l.remove(); }
       b.disabled = false; b.textContent = 'Exporter mes données'; toast(count ? `Exporté avec ${count} photo(s)/vidéo(s)` : 'Fichier exporté'); break; }
   }
 });
@@ -759,7 +772,7 @@ document.addEventListener('change', async ev => {
   if (t.dataset.add && t.files.length) { await idbReady; for (const f of t.files) { if (f.size > 200e6) { toast('Vidéo trop lourde (max 200 Mo)'); continue; } await mediaTx(st => st.add({ ex: t.dataset.add, blob: f, type: f.type || '' })); } fillMedia(t.dataset.add); fillGymMedia(t.dataset.add); toast('Ajouté à cet exercice'); }
   else if (t.dataset.act === 'chartsel') { chartId = t.value; drawChart(); }
   else if (t.id === 'impf' && t.files[0]) {
-    try { const n = await restoreText(await t.files[0].text()); if (n) toast(n + ' photo(s)/vidéo(s) importée(s)'); closeSheet(); render(); toast('Données importées'); } catch (e) { toast("Ce fichier n'est pas une sauvegarde Carnet sport"); }
+    try { const n = await restoreText(await t.files[0].text()); if (n) toast(n + ' photo(s)/vidéo(s) importée(s)'); closeSheet(); render(); toast('Données importées'); } catch (e) { toast("Ce fichier n'est pas une sauvegarde Braize"); }
   }
 });
 document.addEventListener('toggle', ev => { const d = ev.target; if (d.open && d.dataset && d.dataset.mfor) fillMedia(d.dataset.mfor); }, true);
@@ -792,7 +805,7 @@ async function restoreText(txt) {
   if (Array.isArray(v.media) && v.media.length) { await idbReady; const hv = await new Promise(res => { if (!idb) return res([]); const q = idb.transaction('media').objectStore('media').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); for (const m of v.media) { if (!m || typeof m.data !== 'string' || !m.data.startsWith('data:') || hv.some(h => h.ex === m.ex && h.blob.size === m.size)) continue; const blob = await (await fetch(m.data)).blob(); await mediaTx(st => st.add({ ex: String(m.ex), blob, type: String(m.type || blob.type), ...(m.t ? { t: +m.t } : {}) })); n++; } }
   refreshRec(); save(); return n;
 }
-window.CARNET = { S: () => S, backupText, restoreText, coachPrompt: q => coachPrompt(q), QUICK: () => QUICK, save, render, go, openSection, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak, discardDraft };
+window.CARNET = { S: () => S, backupText, restoreText, coachPrompt: q => coachPrompt(q), QUICK: () => QUICK, save, render, go, openSection, toast, sheet, closeSheet, body, REC: () => REC, coach: vCoachClaude, settingsHtml, start, lastSets, metaOf, addExSheet, vProgram, vExos, planNew: sid => window.VIEWS.planNew(sid), ding, blip, unlockAudio, wakeOn, refreshRec, allEx, defaultProgram, prSession, checkBadges, prepareExercise, finish, streak, bestStreak, discardDraft };
 window.CARNET_fillMedia = fillMedia;
 window.CARNET.media = { ready: () => idbReady, list: mediaFor, tx: mediaTx };
 if (!['home', 'workout', 'program', 'progress', 'tools', 'me', 'lib', 'exo', 'progs', 'ana', 'social', 'gen', 'guide'].includes(view)) view = 'home';

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Site vitrine Braize</title>
+<meta name="claude:search" content="Maquette du site vitrine de Braize, une app de musculation, course et vélo pour iPhone et Apple Watch. Accueil animé au défilement, page Exercices (491 fiches animées), page Premium animée, page Nutrition (repères, semaine de repas, recettes, courses), connexion et espace compte d'exemple. Aide, Contact, Confidentialité et Conditions.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/*CSS*/
+</style></head><body>
+<header id="nav"><div class="w"><a class="logo" href="#accueil" aria-label="Braize, accueil"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="ic" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#ff9e42"/><stop offset="1" stop-color="#cc1a29"/></linearGradient></defs><rect width="1024" height="1024" fill="url(#ic)"/><path fill="#fff" d="M520 120C565 310 770 400 770 630A258 258 0 0 1 254 630C254 490 340 405 425 320C432 420 460 480 520 510C500 370 490 250 520 120Z"/><path d="M330 640H432L474 545L534 715L586 592L620 640H694" fill="none" stroke="#e2401c" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/></svg>Braize</a>
+<nav id="liens" aria-label="Menu"><a href="#exercices">Exercices</a><a href="#nutrition">Nutrition</a><a href="#premium">Premium</a><a href="#aide">Aide</a></nav>
+<a class="btn" id="co" href="#connexion">Se connecter</a><button id="menu" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="liens"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M3 7h18M3 17h18"/></svg></button></div></header>
+
+<main id="v-accueil" class="vue">
+<section id="film" class="pin"><div class="col"><div class="fond"></div><div class="w">
+<div class="txt" id="t0"><h1>Note ta séance. Braize prépare la suivante.</h1><p>L'app de musculation pour iPhone et Apple Watch. Tes charges, tes repos et tes progrès au même endroit, avec la course et le vélo.</p><div class="go"><a class="btn" href="#sortie">Bientôt sur l'App Store</a><a class="lien" href="#exercices">Voir les exercices</a></div></div>
+<div class="txt" id="t1"><h2>La barre se charge à chaque série</h2><p>Ta séance est une barre, chaque exercice est une plaque. Continue de défiler, ou valide sur le téléphone.</p></div>
+<div class="txt" id="t2"><h2>Ta dernière fois, sous les yeux</h2><p>Charge et répétitions de la séance précédente, sans rien chercher.</p></div>
+<div class="txt" id="t3"><h2>Le repos se lance tout seul</h2><p>Le décompte reste visible sur l'écran verrouillé de l'iPhone.</p></div>
+<div class="txt" id="t4"><h2>Séance finie, tout est noté</h2><p>Même en sous-sol, sans réseau : elle se synchronise en remontant.</p></div>
+<div id="tel"><div class="ph"><div class="ec"><div class="ecr" id="ea"><div class="sc"><div class="heure"><span>9:41</span></div><div class="in"><small>Aujourd'hui</small><strong>Haut du corps</strong><div style="margin:18px -20px 0"><svg id="b0" class="plq" viewBox="0 0 328 100" width="100%" aria-hidden="true"></svg></div><div class="nb"><div><b>6</b><span>exercices</span></div><div><b>52</b><span>minutes</span></div><div><b>18</b><span>séries</span></div></div><div class="bl">Commencer</div></div></div>
+<div class="pan"><h4>Cette semaine</h4><div class="ca jrs" id="jrs"></div><h4>Ensuite</h4><div class="ca" style="padding:4px 14px"><div class="li"><b>2<small>jours</small></b><div>Bas du corps<span>7 exercices</span></div></div><div class="li"><b>4<small>jours</small></b><div>Course facile<span>45 min en aisance</span></div></div></div></div></div><div class="ecr dem" id="eb1"><div class="heure"><span>9:41</span></div><div style="padding:8px 0 10px"><svg id="b1" class="plq" viewBox="0 0 328 74" width="100%" role="img" aria-label="Avancement de la séance"></svg></div><div class="tit"><b id="nom"></b><span id="fois"></span></div><div id="dm"></div><div id="rows"></div><button id="val"></button><div id="der" aria-live="polite"></div></div></div></div></div><div id="mascotte"></div></div></div></section>
+
+<section id="mots" class="pin"><div class="col"><p id="phrase" class="w">Tu soulèves, tu cours, tu roules, tu manges. Braize relie tout ça, et te dit quoi faire ensuite.</p></div></section>
+
+<section id="rails" class="cl"><div class="w ap"><h2>491 exercices, tous dessinés</h2><p class="mut">Le muscle qui travaille est en rouge. Cherche par muscle, par matériel ou par nom, et ouvre la fiche complète.</p><a class="btn p" href="#exercices">Parcourir les exercices</a></div><div class="rail" id="ra1"></div><div class="rail" id="ra2"></div></section>
+
+<section id="recuperation" class="nuit pin"><div class="col"><div class="w corps"><div><h2>Tu sais quels muscles sont prêts</h2><p class="mut">Braize estime ta récupération à partir de tes séries, de tes sorties et de ton ressenti.</p><div class="chips" id="cas" role="group" aria-label="Situation"></div><div id="mus" aria-live="polite"></div><div class="leg"><span><i style="background:#ff7a2e"></i>Récupère encore</span><span><i style="background:#4aa8ff"></i>Moins travaillé</span><span><i style="background:#c9c5cb"></i>En forme</span></div></div><canvas id="corps" role="img" aria-label="Corps vu de face et de dos, muscles colorés selon leur récupération"></canvas></div></div></section>
+
+<section id="assiette" class="pin"><div class="col"><div class="w"><div><h2>Ton assiette suit tes séances</h2><p>Plus de glucides les jours où tu t'entraînes, assez de protéines tous les jours. Compose ta semaine sur grand écran, retrouve-la sur ton iPhone.</p><a class="btn" href="#nutrition">Préparer ma semaine</a></div><div class="ass"><div id="an"></div><div id="pl"></div></div></div></div></section>
+
+<section id="ecran" class="pin"><div class="col"><div class="w ap"><h2>Prépare sur l'ordinateur, soulève avec la montre</h2><p>Un seul compte. La séance construite ici t'attend sur ton iPhone et à ton poignet.</p><a class="btn p" href="#connexion">Essayer l'espace</a></div><div id="fenetre"><div class="bf"><i></i><i></i><i></i></div><img src="img/espace.jpg" width="1440" height="900" alt="L'espace compte de Braize : une séance en cours de construction, avec les exercices, les séries et les muscles travaillés"></div></div></section>
+
+<section id="braizy"><div class="w"><div><h2>Braizy, la flamme qui te suit</h2><p>Elle grandit avec tes semaines de suite et donne un visage au coach. Elle se tait pendant tes séries, et ne te fait jamais de reproche si tu rates une semaine.</p><div class="chips" id="hum" role="group" aria-label="Situation de Braizy"></div><p class="fin">La discussion avec le coach utilise une intelligence artificielle, Claude d'Anthropic, seulement si tu l'acceptes. Elle peut se tromper et ne remplace pas un médecin.</p></div><div><p class="dit" id="dit" aria-live="polite"></p><div id="coach"></div></div></div></section>
+
+<section id="sports"><div class="w"><h2>Tout ton sport compte</h2><p class="mut">La musculation d'abord, et le reste autour.</p><div class="tri">
+<div class="b b1"><h3>Course et vélo</h3><p>Tes sorties arrivent d'Apple Santé, avec carte, allure et fréquence cardiaque. L'effort de la semaine additionne tous tes sports.</p><div class="im"><div class="sem" id="sem" role="img" aria-label="Effort sur huit semaines, par sport"></div><div class="clé"><span><i style="background:#d63a0c"></i>Muscu</span><span><i style="background:#ff9a3c"></i>Course</span><span><i style="background:#4a1509"></i>Vélo</span></div></div></div>
+<div class="b b2"><h3>Apple Watch</h3><p>Valide tes séries au poignet, même sans ton téléphone.</p><div class="im"><div class="mt"><div><span style="color:#ff9a54;font-weight:600">Développé couché</span><b>62,5 kg</b><span style="font-size:17px;margin-top:3px">8 rép. · série 2/4</span><u>Valider</u></div></div></div></div>
+<div class="b b4"><h3>Entre amis</h3><p>Fil d'actu, réactions et classement de ta salle. Tu choisis qui voit quoi.</p><div class="im amis"><div><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="22" fill="#d63a0c"/><text x="22" y="29" text-anchor="middle" fill="#fff" font-weight="700" font-size="19">L</text></svg><span><b>Léa</b> a battu son record au hip thrust</span></div><div><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="22" fill="#4a1509"/><text x="22" y="29" text-anchor="middle" fill="#fff" font-weight="700" font-size="19">M</text></svg><span><b>Malo</b> a couru 8,2 km</span></div></div></div>
+</div></div></section>
+
+<section id="prive"><div class="w"><h2>Tes données restent les tiennes</h2><div class="q" id="q"></div><a class="lien" href="#confidentialite">Lire la politique de confidentialité</a></div></section>
+
+<section id="fin"><div class="w" id="sortie"><div id="salut"></div><h2>Bientôt sur l'App Store</h2><p>Braize est en test avec un petit groupe. L'app demandera iOS 17 ou plus récent.</p><a class="btn" href="#aide">Voir les questions fréquentes</a></div></section>
+</main>
+
+<main id="v-exercices" class="vue page" hidden></main>
+<main id="v-nutrition" class="vue page" hidden></main>
+<main id="v-connexion" class="vue page" hidden></main>
+<main id="v-espace" class="vue" hidden></main>
+<main id="v-premium" class="vue" hidden></main>
+<main id="v-aide" class="vue page" hidden><div class="haut"><div class="w"><h1>Aide</h1><p>Les réponses aux questions les plus courantes.</p></div></div><div class="w aide" id="faq"></div></main>
+<main id="v-contact" class="vue page" hidden><div class="haut"><div class="w"><h1>Contact</h1><p>Un problème, une question, une idée.</p></div></div><div class="w"><div class="ct"><div><h3>Par e-mail</h3><p>Pour une question sur l'app, ton compte ou tes données.</p><span class="vide">Adresse de contact à ajouter ici</span></div><div><h3>Depuis l'app</h3><p>Le plus rapide pour un bug : ouvre les Réglages, puis « Signaler un problème ». La version de l'app et le modèle de ton iPhone sont joints au message.</p></div><div><h3>Supprimer ton compte</h3><p>Pas besoin d'écrire : Réglages, Compte, Mes données. Tout est effacé du serveur immédiatement.</p></div><div><h3>Signaler un contenu</h3><p>Dans l'app, touche le menu ⋯ d'un profil, d'une séance ou d'un plat. Les signalements sont examinés sous 24 heures.</p></div></div></div></main>
+<main id="v-confidentialite" class="vue page" hidden><div class="haut"><div class="w"><h1>Confidentialité et mentions légales</h1><p>Mise à jour le 25 décembre 2026. C'est le même texte que dans l'app.</p></div></div><div class="w"><div class="texte"><!--CONF--></div></div></main>
+<main id="v-conditions" class="vue page" hidden><div class="haut"><div class="w"><h1>Conditions d'utilisation</h1><p>Mise à jour le 25 décembre 2026. C'est le même texte que dans l'app.</p></div></div><div class="w"><div class="texte"><!--COND--></div></div></main>
+
+<footer><div class="w"><div><a class="logo" href="#accueil">Braize</a><p>Musculation, course et vélo, sur iPhone et Apple Watch. App Store, iPhone, Apple Watch et Apple Santé sont des marques d'Apple Inc.</p></div><div><b>Braize</b><a href="#exercices">Exercices</a><a href="#nutrition">Nutrition</a><a href="#premium">Premium</a><a href="#connexion">Mon espace</a></div><div><b>Informations</b><a href="#aide">Aide</a><a href="#contact">Contact</a><a href="#confidentialite">Confidentialité</a><a href="#conditions">Conditions</a></div></div></footer>
+<div id="maq"><p>Maquette. Écrans redessinés d'après l'app, avec des données d'exemple.</p></div>
+<dialog id="fen"></dialog><div id="avis" role="status"></div>
+
+<script src="demos/silhouette.js"></script><script src="demos/library.js"></script><script src="demos/dessin.js"></script><script src="demos/corps.js"></script><script src="demos/outils.js"></script><script src="demos/exos1.js"></script><script src="demos/exos2.js"></script><script src="demos/exos3.js"></script><script src="demos/exos4.js"></script><script src="demos/exos5.js"></script><script src="demos/exos6.js"></script><script src="demos/exos7.js"></script><script src="js/recettes.js"></script><script src="js/commun.js"></script><script src="js/compte.js"></script><script src="js/exercices.js"></script><script src="js/nutrition.js"></script><script src="js/espace.js"></script><script src="js/premium.js"></script><script src="js/accueil.js"></script>
+</body></html>

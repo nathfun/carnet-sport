@@ -1,12 +1,28 @@
 import SwiftUI
 import PhotosUI
 
-/// Photo de profil, gardée sur l'iPhone (l'app n'est que pour toi).
+/// Photo de profil : gardée sur l'iPhone (un fichier par compte), et une petite copie envoyée au serveur pour tes amis.
 final class ProfilePhoto: ObservableObject {
     static let shared = ProfilePhoto()
     @Published private(set) var image: UIImage?
-    private var url: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("profil.jpg") }
-    init() { image = UIImage(contentsOfFile: url.path) }
+    private var user = ""
+    private let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    private var url: URL { dir.appendingPathComponent(user.isEmpty ? "profil.jpg" : "profil-\(user).jpg") }
+    /// Montre la photo de ce compte. Sans photo sur cet iPhone, on reprend celle envoyée au serveur.
+    @MainActor func use(_ u: String) {
+        guard !u.isEmpty, u != user else { return }
+        user = u
+        AccountSwitch.adopt(dir.appendingPathComponent("profil.jpg"), url)
+        image = UIImage(contentsOfFile: url.path)
+        guard image == nil else { return }
+        Task { @MainActor in
+            struct A: Decodable { var img: String? }
+            guard let a = try? await Social.shared.get(A.self, "/social/avatar/\(u)"), let s = a.img, let d = Data(base64Encoded: s), let img = UIImage(data: d),
+                  user == u, image == nil else { return }
+            try? d.write(to: url); image = img
+            UserDefaults.standard.set(true, forKey: "avatarSent")
+        }
+    }
     func set(_ data: Data) {
         guard let img = UIImage(data: data) else { return }
         // carré centré, 600 px : léger et net partout
@@ -15,8 +31,12 @@ final class ProfilePhoto: ObservableObject {
         let out = r.image { _ in img.draw(in: CGRect(x: -(img.size.width - side) / 2 * s / side, y: -(img.size.height - side) / 2 * s / side, width: img.size.width * s / side, height: img.size.height * s / side)) }
         try? out.jpegData(compressionQuality: 0.85)?.write(to: url)
         image = out
+        Task { @MainActor in await Social.shared.uploadAvatar(out) }
     }
-    func remove() { try? FileManager.default.removeItem(at: url); image = nil }
+    func remove() {
+        try? FileManager.default.removeItem(at: url); image = nil
+        Task { @MainActor in await Social.shared.uploadAvatar(nil) }
+    }
 }
 
 /// Rond avec la photo, ou l'initiale sur un dégradé.
@@ -24,6 +44,8 @@ struct V3Avatar: View {
     let name: String
     var size: CGFloat = 54
     var ring: Color? = nil
+    var gold: Bool? = nil
+    @ObservedObject private var pro = Premium.shared
     @ObservedObject private var photo = ProfilePhoto.shared
     var body: some View {
         ZStack {
@@ -36,6 +58,7 @@ struct V3Avatar: View {
         }
         .frame(width: size, height: size).clipShape(Circle())
         .overlay { if let ring { Circle().stroke(ring, lineWidth: 3) } }
+        .v3Ring(gold ?? (pro.active && ring == nil), size: size)
     }
 }
 
@@ -63,7 +86,7 @@ struct V3AvatarEditor: View {
         .photosPicker(isPresented: $picker, selection: $item, matching: .images)
         .onChange(of: item) { _, it in
             guard let it else { return }
-            Task { if let d = try? await it.loadTransferable(type: Data.self) { await MainActor.run { photo.set(d); UINotificationFeedbackGenerator().notificationOccurred(.success) } }; await MainActor.run { item = nil } }
+            Task { if let d = try? await it.loadTransferable(type: Data.self) { await MainActor.run { photo.set(d); Haptic.note(.success) } }; await MainActor.run { item = nil } }
         }
         .fullScreenCover(isPresented: $camera) { CameraView { img in camera = false; if let d = img?.jpegData(compressionQuality: 0.9) { photo.set(d) } }.ignoresSafeArea() }
         .accessibilityLabel("Modifier ma photo de profil")

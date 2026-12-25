@@ -6,7 +6,10 @@ import ImageIO
 /// Décodées à part du reste : si un champ manque, l'app garde l'affichage web.
 struct V3: Decodable {
     struct User: Decodable { var name: String = "Moi"; var handle: String = ""; var admin: Bool? = nil; var since: Double = 0 }
-    struct Template: Decodable, Identifiable { let id: String; let name: String; let count: Int; let minutes: Int; let muscles: [String] }
+    struct Template: Decodable, Identifiable { let id: String; let name: String; let count: Int; let minutes: Int; let muscles: [String]
+        /// Dernière fois que la séance a été faite, en millisecondes. 0 : jamais.
+        var last: Double?
+    }
     struct Upcoming: Decodable, Identifiable {
         let day, name, kind, sid, sub: String
         var pid: String?; var at: Double?; var note: String?; var moment: String?; var `repeat`: Bool?; var days: [Int]?; var done: Bool?
@@ -22,13 +25,16 @@ struct V3: Decodable {
         var planned: Template?
         var week: [Int] = []
         var flame = 0, sessions = 0, goal = 1
+        var flameBest: FlameBest?
         var runKm: Double = 0
         var volume = 0
         var upcoming: [Upcoming] = []
         var done: [Done]?
         var todayPlans: [Slot]?
     }
-    struct Done: Decodable, Identifiable { let id, name, kind: String; let at: Double; let min: Int; let km, sec: Double; let vol, prs: Int; let elev: Double }
+    /// La plus longue série. Sans dates, elle est plus ancienne que le journal.
+    struct FlameBest: Decodable { var n = 0; var from = 0.0, to = 0.0 }
+    struct Done: Decodable, Identifiable { let id, name, kind: String; let at: Double; let min: Int; let km, sec: Double; let vol, prs: Int; let elev: Double; var ex: Int? }
     struct Entry: Decodable, Identifiable { let id, name, kind, sub: String; let at: Double }
     struct Progress: Decodable {
         var month = ""
@@ -84,6 +90,7 @@ struct V3: Decodable {
         var sug: Double?
         var deload: Bool?
         var stag: String?
+        var coach: CoachTip?
     }
     // Pages supplémentaires
     struct CalDay: Decodable { var k: [String] = []; var n: [String] = []; var p: [String] = []; var i: [String]?; var s: [String]?; var pp: [Slot]? }
@@ -93,8 +100,11 @@ struct V3: Decodable {
     struct GymPerf: Decodable { var count = 0; var tons: Double = 0; var records = 0; var avg = 0; var weeks: [Double] = []; var months: [Month] = []; var e1: [Rec] = []; var ex: [ExPerf] = [] }
     struct CardioPerf: Decodable { var count = 0; var km: Double = 0; var longest: Double = 0; var pace: Double? = 0; var weeks: [Double] = [] }
     struct Perf: Decodable { var gym = GymPerf(); var run = CardioPerf(); var bike = CardioPerf() }
+    /// Sports choisis (la muscu est toujours là).
+    var hasRun: Bool { settings.sports.lowercased().contains("course") }
+    var hasBike: Bool { settings.sports.lowercased().contains("vélo") }
     struct Settings: Decodable { var sports = ""; var pace = ""; var fcmax = 0; var ftp = 0; var perWeek = 1; var exRest = 90; var theme = ""; var objective = ""; var rem: Rem? }
-    struct Rem: Codable, Equatable { var before = true, eve = false, flame = true, idle = true, weigh = false }
+    struct Rem: Codable, Equatable { var before = true, eve = false, flame = true, idle = true, weigh = false; var app: String? }
     struct MEx: Decodable, Identifiable { let id, n: String; let sets: Int; let reps: String; let rest: Int; let ss: Bool; let m: [String] }
     struct Model: Decodable, Identifiable { let id: String; let ex: [MEx]; let last: Double }
     struct FoodRow: Decodable { let n, e: String; let g, kcal: Double; let m: String }
@@ -115,9 +125,9 @@ struct V3: Decodable {
     struct Body: Decodable { var weights: [Weight] = []; var meas: [Meas] = []; var logs: [Double] = []; var comp: [Comp]? }
     struct PVTile: Decodable { let l, v, s: String }
     struct PVChart: Decodable { let t: String; let v: [Double]; let x: [String]; let f, n: String; var goal: Double?; var inv: Bool? }
-    struct PVRec: Decodable { let e, l, v, s: String }
+    struct PVRec: Decodable { let e, l, v, s: String; var id: String? }
     struct PVRow: Decodable, Identifiable { let id, t, s, v, v2: String }
-    struct PVFrise: Decodable { let d, t: String }
+    struct PVFrise: Decodable { let d, t: String; var id: String? }
     struct PVLast: Decodable, Identifiable { let id, e, t, s: String }
     struct ExLast: Decodable { let t: Double; let sets: [ExoSet] }
     struct ExInfoRec: Decodable { let kg: Double; let r: Int; let e1, t: Double }
@@ -133,7 +143,13 @@ struct V3: Decodable {
     struct MonthR: Decodable { let name: String; let gym, gymPrev: Int; let vol, volPrev: Double; let prs: Int; let run, bike: Double; let minutes: Int; let weeks: [Double]; let w0, w1: Double }
     struct WeekR: Decodable { let gym: Int; let run, bike: Double; let minutes: Int; let vol: Double; let goal: Int }
     struct PV: Decodable { var run: PView?; var bike: PView?; var gym: PView?; var month: MonthR?; var week: WeekR? }
-    struct LibEx: Decodable, Identifiable, Hashable { let id, n, m, eq: String }
+    struct LibEx: Decodable, Identifiable, Hashable {
+        let id, n, m, eq: String
+        /// Faisable avec le matériel de sa salle (vrai si aucune salle n'est réglée) ; z : zone à surligner pour les étirements.
+        var ok: Bool?; var z: String?
+        var zone: String { (z ?? "").isEmpty ? m : z! }
+        static let muscles = ["Pecs", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Avant-bras", "Cardio", "Mobilité"]
+    }
     var pv = PV()
     var lib: [LibEx] = []
     var cal: [String: CalDay] = [:]
@@ -188,11 +204,11 @@ final class V3Store: ObservableObject {
     @Published var videos: [String: URL] = [:]
     struct ASet: Decodable, Hashable { let t: String; let kg: Double; let r: Double }
     struct AEx: Decodable { let n: String; let sets: [ASet]; let vol: Double }
-    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var ex: [AEx]?; var cmp: Cmp? }
+    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var hide: Bool?; var pub: ActPub?; var ex: [AEx]?; var cmp: Cmp? }
     struct HistItem: Decodable, Identifiable { let id, name, kind: String; let at: Double; let sub: String }
     struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
     struct Split: Decodable { let km, sec, hr, elev: Double }
-    struct Effort: Decodable { let n: String; let sec: Double; let pr: Bool }
+    struct Effort: Decodable { let n: String; let sec: Double; var dist: Double?; let pr: Bool }
     @Published var exos: [String: V3.Exo] = [:]
     @Published var exinfo: [String: V3.ExInfo] = [:]
     @Published var mediaIDs: Set<String> = []
@@ -207,8 +223,9 @@ final class V3Store: ObservableObject {
     struct CoachPrompt: Decodable { let p: String; let open: Bool }
     @Published var acct: Acct?
     @Published var newTpl: String?
-    struct AdUser: Decodable, Equatable, Hashable { let name, u: String; let admin: Bool }
+    struct AdUser: Decodable, Equatable, Hashable { let name, u: String; let admin: Bool; var created: Double?; var via: String? }
     struct AcctRes: Decodable, Equatable { let a: String; let ok: Bool; let msg: String; var text: String?; var url: String?; var users: [AdUser]?; var n: Int?
+        var q: String?; var skip, total, recent, found: Int?
     }
     @Published var acctRes: AcctRes?
     struct RecapFav: Decodable, Hashable { let n: String; let sets: Int; let m: String }
@@ -245,7 +262,7 @@ final class V3Store: ObservableObject {
         let text = (0..<n).map { backupParts[$0] ?? "" }.joined()
         backupParts = [:]
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("antares-\(f.string(from: Date())).json")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("braize-\(f.string(from: Date())).json")
         do { try text.write(to: url, atomically: true, encoding: .utf8); backupCount = b["count"] as? Int ?? 0; backupFile = url } catch { backupError = true }
     }
     @Published var calc: Calc?
@@ -258,8 +275,9 @@ final class V3Store: ObservableObject {
         var id = "", run = false
         var ll: [[Double]] = [], t: [Double] = [], d: [Double] = [], v: [Double] = [], hr: [Double] = [], alt: [Double] = [], w: [Double] = []
         var dist = 0.0, moving = 0.0, elev = 0.0, hrAvg = 0.0, hrMax = 0.0, cad = 0.0, vMax = 0.0, watts = 0.0, ftp = 0.0
+        var cal = 0.0, elapsed = 0.0, goal = 0.0
         var splits: [Split] = [], efforts: [Effort] = [], zones: [Zone] = []
-        enum K: String, CodingKey { case id, run, ll, t, d, v, hr, alt, w, dist, moving, elev, hrAvg, hrMax, cad, vMax, watts, ftp, splits, efforts, zones }
+        enum K: String, CodingKey { case id, run, ll, t, d, v, hr, alt, w, dist, moving, elev, hrAvg, hrMax, cad, vMax, watts, ftp, cal, elapsed, goal, splits, efforts, zones }
         init(from dec: Decoder) throws {
             let c = try dec.container(keyedBy: K.self)
             func n(_ k: K) -> Double { ((try? c.decodeIfPresent(Double.self, forKey: k)) ?? nil) ?? 0 }
@@ -268,6 +286,7 @@ final class V3Store: ObservableObject {
             ll = ((try? c.decodeIfPresent([[Double]].self, forKey: .ll)) ?? nil) ?? []
             t = a(.t); d = a(.d); v = a(.v); hr = a(.hr); alt = a(.alt); w = a(.w)
             dist = n(.dist); moving = n(.moving); elev = n(.elev); hrAvg = n(.hrAvg); hrMax = n(.hrMax); cad = n(.cad); vMax = n(.vMax); watts = n(.watts); ftp = n(.ftp)
+            cal = n(.cal); elapsed = n(.elapsed); goal = n(.goal)
             splits = ((try? c.decodeIfPresent([Split].self, forKey: .splits)) ?? nil) ?? []
             efforts = ((try? c.decodeIfPresent([Effort].self, forKey: .efforts)) ?? nil) ?? []
             zones = ((try? c.decodeIfPresent([Zone].self, forKey: .zones)) ?? nil) ?? []
@@ -276,6 +295,8 @@ final class V3Store: ObservableObject {
     struct CmpRow: Decodable { let t, v, km: Double; let me: Bool }
     struct Cmp: Decodable { let run: Bool; var goal = 0.0; var avg = 0.0; let notes: [[String]]; let rows: [CmpRow] }
     @Published var routes: [String: Route] = [:]
+    /// Sorties dont le détail n'a pas pu être lu : la valeur dit si c'est faute de réseau.
+    @Published var noRoute: [String: Bool] = [:]
     @Published var analysis: [String: Analysis] = [:]
     @Published var history: [HistItem] = []
     @Published var foods: [Food] = []
@@ -297,7 +318,8 @@ final class V3Store: ObservableObject {
         case "exinfo": if let e = try? JSONDecoder().decode(V3.ExInfo.self, from: data) { exinfo[e.id] = e }
         case "medialist": if let l = try? JSONDecoder().decode(IDs.self, from: data) { mediaIDs = Set(l.ids) }
         case "exo": if let e = try? JSONDecoder().decode(V3.Exo.self, from: data) { exos[e.id] = e }
-        case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r }
+        case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r; noRoute[r.id] = nil }
+        case "noroute": if let id = body["id"] as? String { noRoute[id] = body["off"] as? Bool ?? false }
         case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history
         case "nsearch": foods = (try? JSONDecoder().decode(V3List<Food>.self, from: data))?.list ?? []
         default: break
@@ -314,10 +336,13 @@ final class V3Store: ObservableObject {
         }
     }
     private var lastAsk: [String: Date] = [:]
+    /// Photos de progrès, démonstrations perso et bilans du compte d'avant.
+    func forget() { photos = []; media = [:]; videos = [:]; animData = [:]; lastAsk = [:]; recap = nil; acct = nil; acctRes = nil }
 
     func receive(_ raw: Any?) {
         guard let raw, let json = try? JSONSerialization.data(withJSONObject: raw),
               let v = try? JSONDecoder().decode(V3.self, from: json) else { return }
+        MainActor.assumeIsolated { AccountSwitch.check(v.user.handle) } // toujours appelé par la page, sur le fil principal
         data = v
         if let id = v.workout?.ex.id { ask(id) }
         // Pour Siri : la réponse doit marcher même app fermée.
@@ -328,7 +353,8 @@ final class V3Store: ObservableObject {
     }
     /// Demande la démonstration d'un exercice (photo, GIF ou vidéo) à la vue web, au plus toutes les 4 s.
     func ask(_ id: String) {
-        guard media[id] == nil, videos[id] == nil, Date().timeIntervalSince(lastAsk[id] ?? .distantPast) > 4 else { return }
+        // Inutile de charger un GIF quand le dessin de l'app le remplace.
+        guard !V3DemoChoice.shared.drawn(id), media[id] == nil, videos[id] == nil, Date().timeIntervalSince(lastAsk[id] ?? .distantPast) > 4 else { return }
         lastAsk[id] = Date()
         PhoneUI.shared.command("media", id)
     }
@@ -384,5 +410,7 @@ enum Fmt {
     static func tons(_ kg: Int) -> String { kg >= 1000 ? num(Double(kg) / 1000) + " t" : "\(kg) kg" }
     static func shortDate(_ ms: Double) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "d MMM"; return f.string(from: Date(timeIntervalSince1970: ms / 1000)) }
     static func minutes(_ m: Int) -> String { m >= 60 ? "\(m / 60) h \(String(format: "%02d", m % 60))" : "\(m) min" }
+    /// Le même sport en icône au trait.
+    static func symbol(_ kind: String) -> String { kind == "run" ? "figure.run" : kind == "bike" ? "figure.outdoor.cycle" : "dumbbell" }
     static func emoji(_ kind: String) -> String { kind == "run" ? "🏃" : kind == "bike" ? "🚴" : "🏋️" }
 }

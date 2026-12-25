@@ -1,0 +1,140 @@
+name: Déployer le serveur de TEST (V2)
+# Serveur séparé pour la V2 : ses propres données, aucun lien avec le vrai serveur.
+on:
+  workflow_dispatch:
+    inputs:
+      reset:
+        description: "Effacer toutes les données du serveur de TEST"
+        type: boolean
+        default: false
+  push:
+    branches: ['v2/**']
+    paths: ['worker/**', '.github/workflows/sync-worker-dev.yml']
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Installer wrangler
+        run: npm i -g wrangler@3
+      - name: Configuration de test
+        run: |
+          sed -i 's/^name = "carnet-sport-sync"/name = "carnet-sport-sync-dev"/' wrangler.toml
+          ID=$(wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-dev")) | .id' | head -1)
+          if [ "${{ inputs.reset }}" = "true" ] && [ -n "$ID" ]; then
+            echo "Remise à zéro du serveur de test"
+            wrangler kv namespace delete --namespace-id "$ID" || true
+            wrangler d1 delete carnet-comptes-dev --skip-confirmation || true
+            ID=""
+          fi
+          if [ -z "$ID" ]; then
+            wrangler kv namespace create carnet-sync-dev
+            ID=$(wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-dev")) | .id' | head -1)
+          fi
+          [ -n "$ID" ] || { echo "::error::Impossible de créer la base KV de test"; exit 1; }
+          sed -i "s/__KV_ID__/$ID/" wrangler.toml
+          printf '\n[vars]\nDEV = "1"\nCOACH_CAP = "5"\n' >> wrangler.toml
+          # Le site d'essai (site.yml) : seule adresse où la connexion Google peut revenir en dehors de l'app.
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          [ -z "$SUB" ] || [ "$SUB" = null ] || echo "SITE = \"https://braize.$SUB.workers.dev\"" >> wrangler.toml
+          cat wrangler.toml
+      # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo (Strava n'accepte qu'un serveur par app).
+      - name: Lien Strava en lecture (administrateur)
+        run: printf '\n[[services]]\nbinding = "SOLO"\nservice = "carnet-sport-sync"\n' >> wrangler.toml
+      # Comptes dans une vraie base. Si la clé Cloudflare n'a pas le droit D1, le serveur continue avec KV, comme avant.
+      # Le journal est public et wrangler écrit le nom du compte (une adresse e-mail) quand il échoue : on masque toute adresse.
+      - name: Base des comptes (D1)
+        run: |
+          mask() { sed -E "s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+('s Account)?/***/g"; }
+          set -o pipefail
+          find_db() { wrangler d1 list --json | jq -r '.[] | select(.name == "carnet-comptes-dev") | .uuid' | head -1; } 2> /dev/null
+          DB=$(find_db || true)
+          if [ -z "$DB" ]; then wrangler d1 create carnet-comptes-dev --location weur 2>&1 | mask || true; DB=$(find_db || true); fi
+          if [ -z "$DB" ]; then echo "::warning::Base des comptes indisponible : la clé Cloudflare a-t-elle le droit « D1 : Modifier » ?"; echo "COMPTES=KV"; exit 0; fi
+          cp wrangler.toml avant.toml
+          printf '\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "carnet-comptes-dev"\ndatabase_id = "%s"\n' "$DB" >> wrangler.toml
+          # Les tables d'abord : sans elles, le serveur ne doit pas utiliser la base.
+          if wrangler d1 execute carnet-comptes-dev --remote --yes --file=schema.sql 2>&1 | mask; then echo "COMPTES=D1"; else mv avant.toml wrangler.toml; echo "::warning::Tables non créées"; echo "COMPTES=KV"; fi
+      - name: Déployer
+        run: wrangler deploy
+      - name: Clé de synchro (pour créer le compte admin de test)
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: '[ -z "$SK" ] || printf "%s" "$SK" | wrangler secret put SYNC_KEY'
+      # Copie des anciens comptes, par petits lots. Sans effet une fois terminée. Le journal ne montre que des nombres.
+      - name: Copier les comptes dans la base
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          grep -q d1_databases wrangler.toml || { echo "Pas de base : rien à copier"; exit 0; }
+          sleep 10
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-dev.$SUB.workers.dev"; C=""
+          for I in $(seq 1 400); do
+            R=$(jq -n --arg c "$C" 'if $c == "" then {} else {cursor: $c} end' | curl -s -m 60 -X POST -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/migrate")
+            echo "COPIE $(echo "$R" | jq -c '{done, already, copied, fixed, total, error}')"
+            [ "$(echo "$R" | jq -r '.error // ""')" = "" ] || exit 1
+            [ "$(echo "$R" | jq -r .done)" = true ] && break
+            C=$(echo "$R" | jq -r '.cursor // ""'); [ -n "$C" ] || exit 1
+          done
+          echo "ADMIN $(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/admin/accounts" | jq -c '{total, recent, found, page: (.users | length)}')"
+      - name: Connexion Google (si configurée)
+        env: { GID: "${{ secrets.GOOGLE_CLIENT_ID }}", GSEC: "${{ secrets.GOOGLE_CLIENT_SECRET }}" }
+        run: |
+          if [ -n "$GID" ] && [ -n "$GSEC" ]; then
+            printf '%s' "$GID" | wrangler secret put GOOGLE_CLIENT_ID
+            printf '%s' "$GSEC" | wrangler secret put GOOGLE_CLIENT_SECRET
+          else echo "Secrets Google absents : connexion Google désactivée"; fi
+      - name: Coach IA (si la clé est là)
+        env: { AK: "${{ secrets.ANTHROPIC_API_KEY }}" }
+        run: |
+          if [ -n "$AK" ]; then printf '%s' "$AK" | tr -d '[:space:]' | wrangler secret put ANTHROPIC_API_KEY; echo "COACH_IA=branché"; else echo "COACH_IA=pas de clé"; fi
+      - name: Essai réel du coach (seulement si demandé)
+        if: contains(github.event.head_commit.message, '[essai-ia]')
+        env: { AK: "${{ secrets.ANTHROPIC_API_KEY }}", ESSAI: "${{ contains(github.event.head_commit.message, '[hors-sujet]') && 'hors' || '' }}" }
+        run: '[ -z "$AK" ] || node ../tests/coach-reel.mjs'
+      - name: Le coach répond-il sur le serveur déployé ?
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          sleep 8
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          for P in status admin; do echo "COACH_$P $(curl -s -m 20 -w ' HTTP %{http_code}' -H "Authorization: Bearer $SK" "https://carnet-sport-sync-dev.$SUB.workers.dev/coach/$P" | jq -Rc 'sub("\"users\":\\[[^]]*\\]";"")' | cut -c1-300)"; done
+      # Aucune donnée personnelle dans le journal : seulement ce qui est présent ou non.
+      - name: Le détail des sorties Strava arrive-t-il ?
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-dev.$SUB.workers.dev"; get() { curl -s -m 30 -H "Authorization: Bearer $SK" "$B$1"; }
+          echo "STRAVA_V2 $(get /strava/status | jq -c '{configured, connected, solo}')"
+          get /state > /tmp/st.json
+          for K in run bike; do
+            ID=$(jq -r --arg k $K '[.data.log[]? | select(.src == "strava" and .kind == $k)] | sort_by(.start) | last | .id // "" | sub("strava_"; "")' /tmp/st.json)
+            if [ -z "$ID" ]; then echo "STRAVA_V2 $K : aucune sortie"; else echo "STRAVA_V2 $K $(get "/strava/act/$ID" | jq -c 'if .s then {carte: ((.s.ll|length) > 1), cardio: ((.s.hr|length) > 1), vitesse: ((.s.v|length) > 1), altitude: ((.s.alt|length) > 1), puissance: ((.s.w|length) > 1), temps: ((.splits|length) > 0), efforts: ((.efforts|length) > 0)} else {erreur: true} end')"; fi
+          done
+          rm -f /tmp/st.json
+      # Le mot de passe vient du secret TEST_ADMIN_PASS, à supprimer après usage.
+      - name: Compte admin de test (seulement si demandé)
+        if: contains(github.event.head_commit.message, '[admin-test]')
+        env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.TEST_ADMIN_PASS }}" }
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          B="https://carnet-sport-sync-dev.$SUB.workers.dev"
+          ME=$(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/me")
+          echo "ADMIN_TEST pseudo=$(echo "$ME" | jq -r .u) admin=$(echo "$ME" | jq -r .admin) email=$(echo "$ME" | jq -r 'if (.email // "") == "" then "non" else "oui" end')"
+          if [ -n "$NP" ]; then
+            export U=$(echo "$ME" | jq -r .u)
+            jq -n '{u: env.U, pass: env.NP}' | curl -s -m 20 -o /dev/null -w 'ADMIN_TEST nouveau mot de passe : HTTP %{http_code}\n' -X POST -H "Authorization: Bearer $SK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/reset"
+          fi
+      - name: Envoi d'e-mails (si configuré)
+        env: { RK: "${{ secrets.RESEND_KEY }}", MF: "${{ secrets.MAIL_FROM }}" }
+        run: |
+          if [ -n "$RK" ]; then printf '%s' "$RK" | wrangler secret put RESEND_KEY; else echo "Pas de clé Resend : e-mails désactivés"; fi
+          if [ -n "$MF" ]; then printf '%s' "$MF" | wrangler secret put MAIL_FROM; fi
+      - name: Adresse
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          echo "## ✅ Serveur de test prêt : \`https://carnet-sport-sync-dev.$SUB.workers.dev\`" >> $GITHUB_STEP_SUMMARY

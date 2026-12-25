@@ -10,18 +10,27 @@ struct V3AnalysisSheet: View {
     @ObservedObject var store = V3Store.shared
     @ObservedObject var ui = PhoneUI.shared
     @Environment(\.dismiss) private var dismiss
+    @State private var publish = false
+    @ObservedObject private var pro = Premium.shared
     var body: some View {
         NavigationStack {
             ScrollView {
                 if let a = store.analysis[id] {
                     VStack(alignment: .leading, spacing: 16) {
                         HStack(spacing: 12) {
-                            Text(Fmt.emoji(a.kind ?? "gym")).font(.system(size: 40))
+                            V3Badge(Fmt.emoji(a.kind ?? "gym"), size: 56)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(a.name ?? "Séance").font(.system(size: 26, weight: .heavy))
+                                Text(a.name ?? "Séance").font(.title.weight(.heavy))
                                 if let t = a.start { Text(Date(timeIntervalSince1970: t / 1000).formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "fr_FR")))).font(.subheadline).foregroundStyle(.secondary) }
                             }
                         }
+                        if pro.unlocked && a.kind == "gym" { CoachDayBody(id: id) }
+                        if let t = a.pub?.txt, !t.isEmpty { Text(t).font(.body).fixedSize(horizontal: false, vertical: true) }
+                        if let ph = a.pub?.ph, !ph.isEmpty { SPhotoStrip(u: store.data?.user.handle ?? "", ids: ph) }
+                        Button { publish = true } label: {
+                            Label(AppMode.solo && (a.hide == true || a.pub?.txt.isEmpty == false || a.pub?.ph.isEmpty == false) ? "Modifier les photos et le texte" : a.hide == true ? "Masquée du fil · Modifier" : a.pub?.txt.isEmpty == false || a.pub?.ph.isEmpty == false ? "Modifier ma publication" : "Ajouter des photos et un texte", systemImage: a.hide == true ? "eye.slash" : "camera")
+                                .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46)
+                        }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
                         if let r = store.routes[id] { V3ActivityDetail(r: r) }
                         else { LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                             if let m = a.minutes, m > 0 { V3Tile(emoji: "⏱️", value: Fmt.minutes(m), label: "durée") }
@@ -35,8 +44,9 @@ struct V3AnalysisSheet: View {
                             if let h = a.hr, h > 0 { V3Tile(emoji: "❤️", value: "\(Int(h))", unit: " bpm", label: "cardio moyen") }
                             if let p = a.prs, !p.isEmpty { V3Tile(emoji: "🏆", value: "\(p.count)", label: "record\(p.count > 1 ? "s" : "")") }
                         } }
+                        if (a.kind == "run" || a.kind == "bike") && store.routes[id] == nil { V3RouteMissing(id: id, start: a.start ?? 0, run: a.kind == "run") }
                         if let c = a.cmp, c.rows.count > 1 { V3CardioCompare(c: c) }
-                        if let p = a.prs, !p.isEmpty { Text("🏆 " + p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
+                        if let p = a.prs, !p.isEmpty { Text(symbol: "trophy.fill", p.joined(separator: ", ")).font(.callout.weight(.semibold)).foregroundStyle(V3C.accentSoft) }
                         if let ex = a.ex, !ex.isEmpty {
                             V3Header("Exercices")
                             ForEach(Array(ex.enumerated()), id: \.offset) { _, e in
@@ -64,6 +74,42 @@ struct V3AnalysisSheet: View {
         }
         .preferredColorScheme(V3C.scheme)
         .onAppear { ui.command("analysis", id) }
+        .sheet(isPresented: $publish) { if let a = store.analysis[id] { SActEditor(id: id, name: a.name ?? "Séance", pub: a.pub ?? ActPub(txt: "", ph: []), hide: a.hide ?? false) } }
+    }
+}
+
+/// La carte et les courbes arrivent après le résumé : on dit qu'elles chargent, et pourquoi si elles manquent.
+struct V3RouteMissing: View {
+    let id: String
+    let start: Double
+    let run: Bool
+    @ObservedObject private var store = V3Store.shared
+    @State private var busy = false
+    /// Ce que Santé a répondu quand la carte n'y est pas.
+    @State private var why = ""
+    /// Santé d'abord pour cette sortie, puis pour toutes les autres : un seul geste suffit.
+    private func search() {
+        Haptic.select(); busy = true; why = ""
+        Task {
+            let r = await HealthImport.shared.detail(of: id, start: start, run: run)
+            why = r ?? ""
+            busy = false
+            if r == nil { await HealthImport.shared.sync(request: true) }
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let off = store.noRoute[id] {
+                Label("Carte et courbes indisponibles", systemImage: off ? "wifi.slash" : "map").font(.headline)
+                Text(off ? "Tu es hors connexion. Une fois chargé, le détail reste sur ton iPhone." : why.isEmpty ? "Elles peuvent être dans Apple Santé. Le résumé reste juste." : why)
+                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button { if off || !HealthImport.shared.importCardio { Haptic.select(); store.noRoute[id] = nil; PhoneUI.shared.command("analysis", id) } else { search() } } label: {
+                    Label(busy ? "Lecture de Santé…" : off || !HealthImport.shared.importCardio ? "Réessayer" : "Chercher dans Apple Santé", systemImage: off ? "arrow.clockwise" : "heart.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 44)
+                }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule()).disabled(busy)
+            } else {
+                HStack(spacing: 12) { ProgressView(); Text("Chargement de la carte, du cardio et des zones…").font(.subheadline).foregroundStyle(.secondary) }
+            }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
     }
 }
 
@@ -73,12 +119,13 @@ struct V3HistoryPage: View {
     @ObservedObject var store = V3Store.shared
     @ObservedObject var ui = PhoneUI.shared
     @State private var kind = "all"
+    @State private var query = ""
     @State private var detail: IDBox?
     @Namespace private var ns
     private var groups: [(String, [V3Store.HistItem])] {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "LLLL yyyy"
         var out: [(String, [V3Store.HistItem])] = []
-        for h in store.history where kind == "all" || h.kind == kind {
+        for h in store.history where (kind == "all" || h.kind == kind) && (query.isEmpty || h.name.localizedCaseInsensitiveContains(query)) {
             let k = f.string(from: Date(timeIntervalSince1970: h.at / 1000)).capitalized
             if let i = out.firstIndex(where: { $0.0 == k }) { out[i].1.append(h) } else { out.append((k, [h])) }
         }
@@ -88,19 +135,20 @@ struct V3HistoryPage: View {
         V3Page(title: "Historique") {
             HStack(spacing: 8) {
                 ForEach([("all", "Tout"), ("gym", "🏋️ Muscu"), ("run", "🏃 Course"), ("bike", "🚴 Vélo")], id: \.0) { k in
-                    Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) { kind = k.0 } } label: {
-                        Text(k.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 12).frame(height: 34).foregroundStyle(kind == k.0 ? Color.white : V3C.ink)
+                    Button { withAnimation(V3Motion.pass) { kind = k.0 } } label: {
+                        Text(glyph: k.1).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 12).frame(height: 34).foregroundStyle(kind == k.0 ? Color.white : V3C.ink)
                             .background { if kind == k.0 { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "k", in: ns) } else { Capsule().fill(V3C.fill) } }
                     }.buttonStyle(.plain)
                 }
             }
+            if !query.isEmpty && groups.isEmpty { ContentUnavailableView.search(text: query) }
             if store.history.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(40) }
             ForEach(groups, id: \.0) { g in
                 V3Header("\(g.0) · \(g.1.count)")
                 VStack(spacing: 0) {
                     ForEach(g.1) { h in
                         Button { detail = IDBox(id: h.id) } label: {
-                            V3Row(leading: Text(Fmt.emoji(h.kind)).font(.system(size: 24)).frame(width: 34), title: h.name,
+                            V3Row(leading: V3Badge(Fmt.emoji(h.kind)), title: h.name,
                                   subtitle: Date(timeIntervalSince1970: h.at / 1000).formatted(.dateTime.weekday(.abbreviated).day().locale(Locale(identifier: "fr_FR"))).capitalized + " · " + h.sub)
                         }.buttonStyle(V3PressStyle())
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -109,6 +157,7 @@ struct V3HistoryPage: View {
                 }.v3Card()
             }
         }
+        .searchable(text: $query, prompt: "Chercher une séance")
         .onAppear { ui.command("history") }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
     }
@@ -122,32 +171,32 @@ struct V3ExercisePicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var muscle = "Tous"
     @State private var query = ""
+    @AppStorage("libMine") private var mine = true
     @Namespace private var ns
     var body: some View {
-        let muscles = ["Tous"] + ["Pecs", "Dos", "Épaules", "Biceps", "Triceps", "Quadriceps", "Ischios", "Fessiers", "Mollets", "Abdos", "Avant-bras"].filter { m in d.lib.contains { $0.m == m } }
-        let list = d.lib.filter { (muscle == "Tous" || $0.m == muscle) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
+        let muscles = ["Tous"] + V3.LibEx.muscles.filter { m in d.lib.contains { $0.m == m } }
+        let list = d.lib.filter { (!mine || $0.ok != false) && (muscle == "Tous" || $0.m == muscle) && (query.isEmpty || $0.n.localizedCaseInsensitiveContains(query)) }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Rechercher", text: $query) }
-                        .padding(.horizontal, 14).frame(height: 44).v3Glass(Capsule())
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(muscles, id: \.self) { m in
-                                Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) { muscle = m } } label: {
+                                Button { withAnimation(V3Motion.pass) { muscle = m } } label: {
                                     Text(m).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34).foregroundStyle(m == muscle ? Color.white : V3C.ink)
                                         .background { if m == muscle { Capsule().fill(V3C.accent).matchedGeometryEffect(id: "c", in: ns) } else { Capsule().fill(V3C.fill) } }
                                 }.buttonStyle(.plain)
                             }
                         }
                     }
+                    if d.lib.contains(where: { $0.ok == false }) { V3SalleChip(on: $mine) }
                     LazyVStack(spacing: 0) {
                         ForEach(list) { e in
-                            Button { UIImpactFeedbackGenerator(style: .light).impactOccurred(); pick(e); dismiss() } label: {
+                            Button { Haptic.hit(.light); pick(e); dismiss() } label: {
                                 HStack(spacing: 12) {
-                                    BodyPair(muscles: [e.m], height: 34).frame(width: 42, height: 42).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                    BodyPair(muscles: [e.zone], height: 34).frame(width: 42, height: 42).background(V3C.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink).lineLimit(2)
+                                        Text(e.n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink).lineLimit(2)
                                         Text([e.m, e.eq].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
                                     }
                                     Spacer()
@@ -162,6 +211,7 @@ struct V3ExercisePicker: View {
             }
             .background(V3Background())
             .navigationTitle("Ajouter un exercice").navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rechercher un exercice")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
         }.preferredColorScheme(V3C.scheme)
     }
@@ -191,7 +241,7 @@ struct V3ModelEditor: View {
                         HStack(spacing: 12) {
                             BodyPair(muscles: e.m, height: 36).frame(width: 42, height: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(e.n).font(.system(size: 16, weight: .semibold)).foregroundStyle(V3C.ink)
+                                Text(e.n).font(.callout.weight(.semibold)).foregroundStyle(V3C.ink)
                                 Text("\(e.sets) × \(e.reps) · repos \(e.rest) s\(e.ss ? " · superset" : "")").font(.footnote).foregroundStyle(.secondary)
                             }
                         }
@@ -267,7 +317,7 @@ struct V3PacePage: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach([("5 km", 5.0), ("10 km", 10.0), ("Semi", 21.0975), ("Marathon", 42.195)], id: \.0) { p in
-                        Button { withAnimation(.spring(response: 0.3)) { km = p.1 } } label: {
+                        Button { withAnimation(V3Motion.touch) { km = p.1 } } label: {
                             Text(p.0).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36).foregroundStyle(abs(km - p.1) < 0.01 ? Color.white : V3C.ink)
                                 .background(Capsule().fill(abs(km - p.1) < 0.01 ? V3C.accent : V3C.fill))
                         }.buttonStyle(.plain)
@@ -306,51 +356,6 @@ struct V3PacePage: View {
     }
 }
 
-// MARK: - Ajouter un aliment
-
-struct V3FoodSearch: View {
-    @ObservedObject var store = V3Store.shared
-    @ObservedObject var ui = PhoneUI.shared
-    @Environment(\.dismiss) private var dismiss
-    @State private var q = ""
-    @State private var pick: V3Store.Food?
-    @State private var grams: Double = 100
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(store.foods) { f in
-                    Button { pick = f; grams = f.pg } label: {
-                        HStack(spacing: 12) {
-                            Text(f.e).font(.title2)
-                            VStack(alignment: .leading) { Text(f.n).foregroundStyle(V3C.ink); Text("\(Fmt.num(f.kcal, 0)) kcal · \(Fmt.num(f.p)) g prot. pour 100 g").font(.footnote).foregroundStyle(.secondary) }
-                        }
-                    }.listRowBackground(V3C.card)
-                }
-            }
-            .scrollContentBackground(.hidden).background(V3Background())
-            .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: "Poulet, riz, skyr…")
-            .onChange(of: q) { _, v in ui.command("nsearch", v) }
-            .onAppear { ui.command("nsearch", "") }
-            .navigationTitle("Ajouter un aliment").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
-            .sheet(item: $pick) { f in
-                VStack(spacing: 16) {
-                    Text("\(f.e) \(f.n)").font(.title3.weight(.bold)).padding(.top, 24)
-                    Text(f.pl.isEmpty ? "" : "Portion : \(f.pl) (\(Fmt.num(f.pg, 0)) g)").font(.footnote).foregroundStyle(.secondary)
-                    HStack(spacing: 18) {
-                        V3RoundButton(symbol: "minus") { grams = max(5, grams - 10) }
-                        (Text(Fmt.num(grams, 0)).font(.system(size: 44, weight: .bold, design: .rounded)) + Text(" g").font(.title3).foregroundColor(.secondary)).monospacedDigit()
-                        V3RoundButton(symbol: "plus") { grams += 10 }
-                    }
-                    Text("\(Fmt.num(f.kcal * grams / 100, 0)) kcal · \(Fmt.num(f.p * grams / 100)) g de protéines").v3Rounded(15).foregroundStyle(.secondary)
-                    Button { UINotificationFeedbackGenerator().notificationOccurred(.success); ui.command("eat", f.id, extra: ["g": grams]); pick = nil; dismiss() } label: { Text("Ajouter") }
-                        .buttonStyle(V3PrimaryStyle(height: 52))
-                }.padding(.horizontal, 20).presentationDetents([.height(360)]).preferredColorScheme(V3C.scheme)
-            }
-        }.preferredColorScheme(V3C.scheme)
-    }
-}
-
 // MARK: - Photos de progrès (prendre, importer, supprimer)
 
 struct V3PhotosPage: View {
@@ -366,7 +371,7 @@ struct V3PhotosPage: View {
         let r = UIGraphicsImageRenderer(size: size).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
         guard let data = r.jpegData(compressionQuality: 0.85) else { return }
         ui.command("addphoto", "data:image/jpeg;base64," + data.base64EncodedString())
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptic.note(.success)
     }
     var body: some View {
         V3Page(title: "Mes photos") {

@@ -25,7 +25,7 @@ struct V3PlanSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 8) {
-                        Text(Fmt.emoji(item.kind)).font(.system(size: 34))
+                        V3Badge(Fmt.emoji(item.kind), size: 52)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(fr)).capitalized).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
                             Text([item.moment, item.repeat ? "chaque " + item.days.sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }.map { dayNames[$0] }.joined(separator: ", ") : "une seule fois"].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -34,7 +34,7 @@ struct V3PlanSheet: View {
                         Spacer()
                         if item.done { Label("Faite", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.bold)).foregroundStyle(V3C.green) }
                     }
-                    Text(item.name).font(.system(size: 26, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+                    Text(item.name).font(.title.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
                     if !item.note.isEmpty { Text(item.note).font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     if item.kind == "gym" {
                         if let t {
@@ -55,7 +55,7 @@ struct V3PlanSheet: View {
                                 }
                             }
                             if !item.done {
-                                Button { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); dismiss(); ui.command("start", item.sid) } label: { Label("Commencer", systemImage: "play.fill") }
+                                Button { Haptic.hit(.medium); dismiss(); ui.command("start", item.sid) } label: { Label("Commencer", systemImage: "play.fill") }
                                     .buttonStyle(V3PrimaryStyle(height: 52))
                             }
                             if let edit {
@@ -67,14 +67,10 @@ struct V3PlanSheet: View {
                             Text("Cette séance a été supprimée de tes modèles.").foregroundStyle(.secondary)
                         }
                     } else {
-                        Text("Le suivi se fait dans Strava : la sortie arrive toute seule dans l'app.").font(.footnote).foregroundStyle(.secondary)
+                        Text("Enregistre ta sortie avec ta montre ou ton app habituelle : elle arrive toute seule dans l'app via Apple Santé.").font(.footnote).foregroundStyle(.secondary)
                         HStack(spacing: 10) {
-                            Link(destination: URL(string: "https://www.strava.com/dashboard")!) {
-                                Text("Ouvrir Strava").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 50)
-                                    .background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule())
-                            }
                             if !item.done && isPast {
-                                Button { UINotificationFeedbackGenerator().notificationOccurred(.success); ui.command("plandone", item.pid, extra: ["at": item.at]); dismiss() } label: {
+                                Button { Haptic.note(.success); ui.command("plandone", item.pid, extra: ["at": item.at]); dismiss() } label: {
                                     Text("Marquer faite").font(.headline).frame(maxWidth: .infinity).frame(height: 50)
                                 }.buttonStyle(.plain).foregroundStyle(V3C.ink).v3Glass(Capsule(), interactive: true)
                             }
@@ -89,7 +85,7 @@ struct V3PlanSheet: View {
                     }.font(.subheadline.weight(.semibold)).padding(.top, 6)
                 }.padding(20)
             }
-            .background(V3Background())
+            .background(V3SheetBackground())
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("OK") { dismiss() }.fontWeight(.semibold) } }
             .confirmationDialog(item.repeat ? "Retirer cette séance de toutes les semaines ?" : "Retirer cette séance de l'agenda ?", isPresented: $confirmDel, titleVisibility: .visible) {
                 Button("Retirer", role: .destructive) { ui.command("plandel", item.pid); dismiss() }
@@ -125,8 +121,8 @@ struct V3PlanNew: View {
                     V3Header("Quel genre de séance ?")
                     HStack(spacing: 10) {
                         ForEach([("muscu", "🏋️", "Muscu"), ("run", "🏃", "Course"), ("bike", "🚴", "Vélo")], id: \.0) { k in
-                            Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.3)) { kind = k.0 } } label: {
-                                VStack(spacing: 4) { Text(k.1).font(.system(size: 28)); Text(k.2).font(.subheadline.weight(.semibold)) }
+                            Button { Haptic.select(); withAnimation(V3Motion.touch) { kind = k.0 } } label: {
+                                VStack(spacing: 4) { V3Glyph(k.1, size: 26, tint: kind == k.0 ? .white : nil).frame(height: 32); Text(k.2).font(.subheadline.weight(.semibold)) }
                                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                                     .foregroundStyle(kind == k.0 ? Color.white : V3C.ink)
                                     .background(kind == k.0 ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -163,7 +159,7 @@ struct V3PlanNew: View {
                             HStack(spacing: 6) {
                                 ForEach(dayLetters, id: \.0) { d in
                                     let on = days.contains(d.0)
-                                    Button { UISelectionFeedbackGenerator().selectionChanged(); if on { days.remove(d.0) } else { days.insert(d.0) } } label: {
+                                    Button { Haptic.select(); if on { days.remove(d.0) } else { days.insert(d.0) } } label: {
                                         Text(d.1).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).frame(height: 40)
                                             .foregroundStyle(on ? Color.white : V3C.ink).background(Circle().fill(on ? V3C.accent : V3C.fill))
                                     }.buttonStyle(.plain)
@@ -193,7 +189,7 @@ struct V3PlanNew: View {
     func create() {
         let p: [String: Any] = ["kind": kind, "sid": kind == "muscu" ? from : "", "name": name, "note": note, "repeat": weekly ? "week" : "once",
                                 "date": Calendar.current.startOfDay(for: day).timeIntervalSince1970 * 1000, "days": weekly ? Array(days) : [Calendar.current.component(.weekday, from: day) - 1], "moment": moment]
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptic.note(.success)
         ui.command("plannew", "", extra: ["p": p])
         dismiss()
     }
@@ -236,8 +232,8 @@ struct V3GeneratorPage: View {
             if sports.count > 1 {
                 HStack(spacing: 10) {
                     ForEach(sports, id: \.self) { k in
-                        Button { UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.spring(response: 0.3)) { setKind(k) } } label: {
-                            VStack(spacing: 4) { Text(Fmt.emoji(k)).font(.system(size: 26)); Text(k == "gym" ? "Muscu" : k == "run" ? "Course" : "Vélo").font(.subheadline.weight(.semibold)) }
+                        Button { Haptic.select(); withAnimation(V3Motion.touch) { setKind(k) } } label: {
+                            VStack(spacing: 4) { V3Glyph(Fmt.emoji(k), size: 26, tint: kind == k ? .white : nil).frame(height: 32); Text(k == "gym" ? "Muscu" : k == "run" ? "Course" : "Vélo").font(.subheadline.weight(.semibold)) }
                                 .frame(maxWidth: .infinity).padding(.vertical, 12)
                                 .foregroundStyle(kind == k ? Color.white : V3C.ink)
                                 .background(kind == k ? AnyShapeStyle(V3C.accentGradient) : AnyShapeStyle(V3C.card), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -266,8 +262,8 @@ struct V3GeneratorPage: View {
         V3Flow(spacing: 8) {
             ForEach(opts, id: \.0) { o in
                 let on = sel.wrappedValue.contains(o.0)
-                Button { UISelectionFeedbackGenerator().selectionChanged(); if on { sel.wrappedValue.remove(o.0) } else { sel.wrappedValue.insert(o.0) } } label: {
-                    Text(o.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 36)
+                Button { Haptic.select(); if on { sel.wrappedValue.remove(o.0) } else { sel.wrappedValue.insert(o.0) } } label: {
+                    Text(glyph: o.1).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 38)
                         .foregroundStyle(on ? Color.white : V3C.ink).background(Capsule().fill(on ? V3C.accent : V3C.fill))
                 }.buttonStyle(.plain)
             }
@@ -279,7 +275,7 @@ struct V3GeneratorPage: View {
             ForEach(dayLetters, id: \.0) { d in
                 let on = days.contains(d.0)
                 Button {
-                    UISelectionFeedbackGenerator().selectionChanged()
+                    Haptic.select()
                     if on { if days.count > 1 { days.removeAll { $0 == d.0 } } } else if days.count < maxN { days.append(d.0) }
                 } label: {
                     Text(d.1).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).frame(height: 40)
@@ -294,7 +290,7 @@ struct V3GeneratorPage: View {
             q("Ton niveau", "", V3Pills(options: [("debutant", "Débutant"), ("inter", "Quelques mois"), ("confirme", "Plus d'un an")], selected: level) { level = $0 })
             daysPicker
             q("Durée d'une séance", "", V3Pills(options: [45, 60, 75, 90].map { ("\($0)", "\($0) min") }, selected: "\(dur)") { dur = Int($0) ?? 60 })
-            q("Ton matériel", "Les machines guident le mouvement : plus sûr quand on s'entraîne seul.", V3Pills(options: [("machines", "⚙️ Machines et poulies"), ("all", "🏋️ Tout (haltères, barres…)")], selected: eq) { eq = $0 })
+            q("Ton matériel", (store.data?.lib.contains { $0.ok == false } == true ? "Seuls les exercices faisables dans ta salle seront choisis. " : "") + "Les machines guident le mouvement : plus sûr quand on s'entraîne seul.", V3Pills(options: [("machines", "⚙️ Machines et poulies"), ("all", "🏋️ Tout (haltères, barres…)")], selected: eq) { eq = $0 })
             q("Zones prioritaires", "Facultatif : une série et un exercice de plus pour ces zones.", multi(["Pecs", "Dos", "Épaules", "Bras", "Jambes", "Fessiers", "Abdos"].map { ($0, $0) }, $prio))
             q("Des douleurs ?", "Les exercices qui les sollicitent le plus sont écartés. En cas de douleur, demande l'avis d'un médecin.", multi([("genoux", "Genoux"), ("dos", "Bas du dos"), ("épaules", "Épaules")], $pain))
         } else if kind == "run" {
@@ -309,13 +305,13 @@ struct V3GeneratorPage: View {
             q("Durée du plan", "", V3Pills(options: [6, 8, 10, 12].map { ("\($0)", "\($0) semaines") }, selected: "\(weeks)") { weeks = Int($0) ?? 8 })
         }
         Button {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            Haptic.hit(.medium)
             var o: [String: Any] = ["kind": kind, "goal": goal, "days": days]
             if kind == "gym" { o["level"] = level; o["dur"] = dur; o["eq"] = eq; o["prio"] = Array(prio); o["pain"] = Array(pain) }
             else { o["weeks"] = weeks; if kind == "bike" { o["km"] = km } }
             store.genOut = nil
             ui.command("gen", "", extra: ["o": o])
-            withAnimation(.spring(response: 0.4)) { showOut = true }
+            withAnimation(V3Motion.pass) { showOut = true }
         } label: { Label("Créer mon programme", systemImage: "sparkles") }.buttonStyle(V3PrimaryStyle(height: 54))
     }
     @ViewBuilder func preview(_ o: V3Store.GenOut) -> some View {
@@ -355,12 +351,12 @@ struct V3GeneratorPage: View {
         } else {
             ProgressView().frame(maxWidth: .infinity, minHeight: 120)
         }
-        Button { withAnimation(.spring(response: 0.4)) { showOut = false } } label: { Label("Modifier mes réponses", systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
+        Button { withAnimation(V3Motion.pass) { showOut = false } } label: { Label("Modifier mes réponses", systemImage: "chevron.left").font(.subheadline.weight(.semibold)) }
             .foregroundStyle(V3C.accentSoft).padding(.top, 4)
     }
     func apply(_ mode: String) {
         applied = true
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Haptic.note(.success)
         ui.command("genapply", mode, extra: ["plan": plan])
     }
 }
@@ -398,7 +394,7 @@ struct V3BackupSection: View {
         .onChange(of: store.restored) { _, r in
             guard let r else { return }; busy = false
             message = r.ok ? "Données importées\(r.media > 0 ? ", avec \(r.media) photo(s) ou vidéo(s)" : "")." : "Ce fichier n'est pas une sauvegarde de l'app."
-            UINotificationFeedbackGenerator().notificationOccurred(r.ok ? .success : .error)
+            Haptic.note(r.ok ? .success : .error)
         }
         .sheet(item: Binding(get: { share.map { IDBox(id: $0.path) } }, set: { if $0 == nil { share = nil } })) { b in
             ActivitySheet(url: URL(fileURLWithPath: b.id)).presentationDetents([.medium, .large])

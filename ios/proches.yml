@@ -1,0 +1,69 @@
+# Version « Proches » : tout est inclus, distribuée avec TestFlight.
+#   cd ios && ./proches.sh
+# L'identifiant com.nathfun.sport restera celui de l'app publique : tes proches garderont l'app et leurs données.
+include:
+  - project.yml
+name: AntaresProches
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    # Numéro de l'envoi (jour.heure), donné par proches.sh : TestFlight refuse deux envois avec le même numéro.
+    CURRENT_PROJECT_VERSION: "${CARNET_BUILD}"
+    DEVELOPMENT_TEAM: ${CARNET_TEAM}
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG CARNET_EMBED CARNET_PROCHES"
+    Release:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "CARNET_EMBED CARNET_PROCHES"
+targets:
+  CarnetSport:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.sport
+    info:
+      path: ProchesPlists/Phone/Info.plist
+      properties:
+        CFBundleDisplayName: Braize
+        CFBundleName: Braize
+        CarnetContact: ${CARNET_CONTACT}
+    entitlements:
+      path: ProchesPlists/Phone/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nathfun.sport]
+  CarnetWidget:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.sport.widget
+    info:
+      path: ProchesPlists/Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Braize
+    entitlements:
+      path: ProchesPlists/Widget/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nathfun.sport]
+  CarnetWatch:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.sport.watchkitapp
+    info:
+      path: ProchesPlists/Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Braize
+        WKCompanionAppBundleIdentifier: com.nathfun.sport
+    entitlements:
+      path: ProchesPlists/Watch/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nathfun.sport]
+  CarnetComplication:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.sport.watchkitapp.dial
+    info:
+      path: ProchesPlists/Complication/Info.plist
+      properties:
+        CFBundleDisplayName: Braize
+    entitlements:
+      path: ProchesPlists/Complication/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nathfun.sport]

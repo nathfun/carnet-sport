@@ -11,6 +11,8 @@ enum WTheme {
         case "rouge": return Color(red: 0.84, green: 0.07, blue: 0.1)
         case "bleu": return Color(red: 0.08, green: 0.58, blue: 0.55)
         case "rose": return Color(red: 0.84, green: 0.28, blue: 0.7)
+        case "or": return Color(red: 0.76, green: 0.53, blue: 0.14)
+        case "carbone": return Color(red: 0.42, green: 0.48, blue: 0.56)
         default: return Color(red: 0.94, green: 0.29, blue: 0.07)
         }
     }
@@ -19,6 +21,8 @@ enum WTheme {
         case "rouge": return [Color(red: 0.95, green: 0.25, blue: 0.22), Color(red: 0.78, green: 0.05, blue: 0.08), Color(red: 0.27, green: 0.01, blue: 0.03)]
         case "bleu": return [Color(red: 0.3, green: 0.88, blue: 0.72), Color(red: 0.2, green: 0.5, blue: 0.9), Color(red: 0.36, green: 0.2, blue: 0.72)]
         case "rose": return [Color(red: 1, green: 0.52, blue: 0.74), Color(red: 0.68, green: 0.27, blue: 0.88), Color(red: 0.22, green: 0.2, blue: 0.72)]
+        case "or": return [Color(red: 1, green: 0.87, blue: 0.55), Color(red: 0.85, green: 0.62, blue: 0.2), Color(red: 0.55, green: 0.34, blue: 0.07)]
+        case "carbone": return [Color(red: 0.93, green: 0.95, blue: 0.98), Color(red: 0.5, green: 0.55, blue: 0.62), Color(red: 0.12, green: 0.13, blue: 0.16)]
         default: return [Color(red: 1, green: 0.7, blue: 0.24), Color(red: 0.94, green: 0.27, blue: 0.07), Color(red: 0.5, green: 0.04, blue: 0.03)]
         }
     }
@@ -27,6 +31,8 @@ enum WTheme {
         case "rouge": return Color(red: 0.29, green: 0.02, blue: 0.034)
         case "bleu": return Color(red: 0.034, green: 0.238, blue: 0.23)
         case "rose": return Color(red: 0.306, green: 0.06, blue: 0.255)
+        case "or": return Color(red: 0.38, green: 0.26, blue: 0.06)
+        case "carbone": return Color(red: 0.17, green: 0.19, blue: 0.225)
         default: return Color(red: 0.34, green: 0.076, blue: 0.025)
         }
     }
@@ -36,6 +42,8 @@ enum WTheme {
         case "rouge": return [Color(red: 0.86, green: 0.1, blue: 0.11), Color(red: 0.56, green: 0.02, blue: 0.05)]
         case "bleu": return [Color(red: 0.05, green: 0.54, blue: 0.51), Color(red: 0.2, green: 0.36, blue: 0.85)]
         case "rose": return [Color(red: 0.86, green: 0.26, blue: 0.6), Color(red: 0.42, green: 0.26, blue: 0.86)]
+        case "or": return [Color(red: 0.78, green: 0.55, blue: 0.15), Color(red: 0.5, green: 0.31, blue: 0.06)]
+        case "carbone": return [Color(red: 0.38, green: 0.42, blue: 0.48), Color(red: 0.13, green: 0.14, blue: 0.17)]
         default: return [Color(red: 0.95, green: 0.36, blue: 0.06), Color(red: 0.78, green: 0.12, blue: 0.05)]
         }
     }
@@ -78,6 +86,36 @@ struct Glass: ViewModifier {
         content
             .background(hot ? AnyShapeStyle(LinearGradient(colors: [WTheme.accent.opacity(0.34), Color.white.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(WTheme.surface), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(hot ? WTheme.accent.opacity(0.6) : Color.white.opacity(0.14), lineWidth: hot ? 1.5 : 1))
+    }
+}
+extension View {
+    /// Double tap (pincer deux fois les doigts) : lance l'action principale, sans toucher l'écran. watchOS 11 et montres compatibles.
+    @ViewBuilder func pinch(_ on: Bool = true) -> some View {
+        if #available(watchOS 11.0, *) { handGestureShortcut(.primaryAction, isEnabled: on) } else { self }
+    }
+}
+
+/// La barre de la séance, la même que sur l'iPhone : une plaque par exercice.
+struct WristBar: View {
+    let loads: [Double]
+    var height: CGFloat = 20
+    var body: some View {
+        let L = Array(loads.prefix(12)), n = max(L.count - 1, 3)
+        HStack(spacing: 3) {
+            ForEach(Array(L.enumerated()), id: \.offset) { i, v in
+                let h = height * (1 - 0.45 * CGFloat(i) / CGFloat(n))
+                ZStack(alignment: .bottom) {
+                    Color(white: 0.12)
+                    LinearGradient(colors: [WTheme.gradient[0], WTheme.gradient[1]], startPoint: .top, endPoint: .bottom).frame(height: h * min(max(v, 0), 1))
+                }
+                .frame(width: height * 0.38, height: h).clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 2.5, style: .continuous).strokeBorder(Color.white.opacity(v >= 1 ? 0.25 : 0.45), lineWidth: 0.8))
+            }
+        }
+        .frame(height: height)
+        .background { Capsule().fill(Color(white: 0.5)).frame(height: 2.5).padding(.horizontal, -6) }.padding(.horizontal, 6)
+        .animation(.spring(duration: 0.5, bounce: 0.25), value: loads)
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(loads.filter { $0 >= 1 }.count) exercices terminés sur \(loads.count)")
     }
 }
 extension View { func glass(hot: Bool = false, radius: CGFloat = 20) -> some View { modifier(Glass(hot: hot, radius: radius)) } }
@@ -148,6 +186,8 @@ struct ContentView: View {
         .background(RadialGradient(colors: [WTheme.glow, .black], center: .top, startRadius: 0, endRadius: 230).ignoresSafeArea())
         .tint(WTheme.accent)
         .id(palette)
+        .sheet(item: $model.open) { fuelScreen($0) }
+        .onOpenURL { if $0.scheme == "carnet" { model.show($0.host() ?? "") } }
         .onChange(of: palette) { WatchImages.shared.reset() }
         .onChange(of: model.state.active) { was, now in
             guard now, !was, !model.state.indoor, let st = model.state.start, Date().timeIntervalSince1970 * 1000 - st < 20_000 else { return }
@@ -160,6 +200,13 @@ struct ContentView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { launch = 0 }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func fuelScreen(_ s: FuelScreen) -> some View {
+        switch s {
+        case .water: WaterView()
+        case .take(let k): if let t = model.state.fuel?.takes.first(where: { $0.k == k }) { TakeView(take: t) }
         }
     }
 
@@ -180,21 +227,26 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "flame.fill").foregroundStyle(LinearGradient(colors: WTheme.gradient, startPoint: .top, endPoint: .bottom))
-                    Text("Antares").font(.system(.title3, design: .rounded).weight(.heavy))
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Braize").font(.system(.title3, design: .rounded).weight(.heavy))
                 }.padding(.leading, 4)
                 if model.waiting { Label("En attente de synchro", systemImage: "arrow.triangle.2.circlepath").font(.caption2).foregroundStyle(.secondary).padding(.leading, 4) }
+                let fuel = model.state.fuel?.on(Date()), take = fuel?.next(Date()), dueNow = take.map { $0.due <= Date() } ?? false
+                if let take, dueNow { TakeCard(take: take) }
                 if let plans = model.state.plans, !plans.isEmpty {
                     ForEach(Array(plans.enumerated()), id: \.element.sid) { index, plan in
                         Button { WKHaptic.start(); model.begin(plan) } label: { planCard(plan, first: index == 0) }
-                            .buttonStyle(.plain).accessibilityHint("Lancer cette séance")
+                            .buttonStyle(.plain).pinch(index == 0).accessibilityHint("Lancer cette séance")
                     }
-                    Text("CARDIO EN SALLE · SANS L'IPHONE").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).padding(.top, 6).padding(.leading, 4)
+                    if let fuel { WaterCard(fuel: fuel) }
+                    if let take, !dueNow { TakeCard(take: take) }
+                    Text("Cardio en salle, sans l'iPhone").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6).padding(.leading, 4)
                     HStack(spacing: 6) {
                         cardio("figure.run", "Tapis") { indoor("indoor-run", "Tapis de course") }
                         cardio("figure.indoor.cycle", "Vélo") { indoor("indoor-bike", "Vélo en salle") }
                     }
                 } else {
-                    Text("Ouvre Antares sur l'iPhone pour importer tes séances.").font(.footnote).foregroundStyle(.secondary).padding(10).glass()
+                    if let fuel { WaterCard(fuel: fuel) }
+                    Text("Ouvre l'app sur l'iPhone pour importer tes séances.").font(.footnote).foregroundStyle(.secondary).padding(10).glass()
                 }
             }.padding(.horizontal, 2)
         }
@@ -203,9 +255,10 @@ struct ContentView: View {
     private func planCard(_ plan: WristPlan, first: Bool) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                if first { Text("AUJOURD'HUI").font(.system(size: 10, weight: .bold)).foregroundStyle(WTheme.accent) }
+                if first { Text("Aujourd'hui").font(.caption2.weight(.bold)).foregroundStyle(WTheme.accent) }
                 Text(plan.name).font(.system(first ? .title3 : .headline, design: .rounded).weight(.bold)).lineLimit(2).minimumScaleFactor(0.75)
                 Text("\(plan.ex.count) exercices · \(plan.ex.flatMap(\.sets).count) séries").font(.caption2).foregroundStyle(.secondary)
+                if first { WristBar(loads: Array(repeating: 0, count: plan.ex.count), height: 18).padding(.top, 3) }
             }
             Spacer(minLength: 2)
             Image(systemName: "play.fill").font(.system(size: first ? 15 : 12, weight: .bold)).foregroundStyle(.white)

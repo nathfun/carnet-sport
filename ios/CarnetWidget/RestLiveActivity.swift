@@ -5,7 +5,12 @@ import WidgetKit
 
 @main
 struct CarnetWidgetBundle: WidgetBundle {
-    var body: some Widget { RestLiveActivity(); TodayWidget(); WeekWidget() }
+    var body: some Widget { 
+        RestLiveActivity()
+        TodayWidget()
+        WeekWidget()
+        if #available(iOS 18.0, *) { StartControl(); ValidateControl() }
+    }
 }
 
 /// Compte à rebours qui ne plante pas si la fin est déjà passée.
@@ -43,17 +48,27 @@ private func kgText(_ s: RestAttributes.ContentState) -> String {
     return [kg.isEmpty ? nil : kg + " kg", (s.reps ?? "").isEmpty ? nil : "× " + (s.reps ?? "")].compactMap { $0 }.joined(separator: " ")
 }
 
-/// Une pastille par série de l'exercice.
-private struct SetDots: View {
+/// La barre de la séance, la même que dans l'app : une plaque par exercice, qui se remplit série après série.
+private struct MiniBar: View {
     let s: RestAttributes.ContentState
     var body: some View {
-        let n = min(s.setCount ?? 0, 10), cur = (s.setIndex ?? 1) - 1
-        HStack(spacing: 4) {
-            ForEach(0..<max(n, 0), id: \.self) { i in
-                Capsule().fill(i < cur ? AnyShapeStyle(LinearGradient(colors: WColor.gradient(s.palette), startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(Color.white.opacity(i == cur ? 0.6 : 0.2)))
-                    .frame(width: i == cur ? 18 : 10, height: 5)
-            }
+        let n = min(max(s.exCount ?? 0, 0), 12), cur = (s.exIndex ?? 1) - 1
+        let part = Double((s.setIndex ?? 1) - 1) / Double(max(s.setCount ?? 1, 1))
+        HStack(spacing: 3) {
+            ForEach(0..<n, id: \.self) { i in plate(i, fill: i < cur ? 1 : i == cur ? part : 0, now: i == cur, n: n) }
         }
+        .frame(height: 16)
+        .background { Capsule().fill(Color.white.opacity(0.35)).frame(height: 2).padding(.horizontal, -5) }.padding(.horizontal, 5)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Exercice \(cur + 1) sur \(n)")
+    }
+    private func plate(_ i: Int, fill: Double, now: Bool, n: Int) -> some View {
+        let h: CGFloat = 16 - 7 * CGFloat(i) / CGFloat(max(n - 1, 3))
+        return ZStack(alignment: .bottom) {
+            Color(white: 0.17)
+            LinearGradient(colors: WColor.gradient(s.palette), startPoint: .top, endPoint: .bottom).frame(height: h * min(max(fill, 0), 1))
+        }
+        .frame(width: 7, height: h).clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 2, style: .continuous).strokeBorder(Color.white.opacity(now ? 0.9 : 0.3), lineWidth: now ? 1.2 : 0.7))
     }
 }
 
@@ -70,18 +85,18 @@ struct RestLiveActivity: Widget {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Série \(s.setIndex ?? 1)/\(s.setCount ?? 1)").font(.caption2.weight(.bold)).foregroundStyle(accent)
                         Text(s.exercise).font(.headline).lineLimit(1)
-                    }.padding(.leading, 4)
+                    }.padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if resting, let e = s.restEnd { RestRing(end: e, total: s.restTotal, palette: s.palette, size: 52, line: 5) }
-                    else { Text(kgText(s)).font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(accent).padding(.trailing, 4) }
+                    else { Text(kgText(s)).font(.system(size: 20, weight: .heavy, design: .rounded)).contentTransition(.numericText()).foregroundStyle(accent).padding(.trailing, 6) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
                         HStack {
-                            SetDots(s: s)
+                            MiniBar(s: s)
                             Spacer()
-                            Text(resting ? "Ensuite · " + s.detail : s.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(resting ? "Ensuite : " + s.detail : s.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Buttons(resting: resting, palette: s.palette)
                     }
@@ -109,23 +124,22 @@ private struct LockScreenView: View {
     let session: String
     let restEnd: Date?
     var body: some View {
-        let accent = WColor.accent(s.palette)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Image(systemName: "flame.fill").font(.caption2).foregroundStyle(LinearGradient(colors: WColor.gradient(s.palette), startPoint: .top, endPoint: .bottom))
-                        Text(restEnd != nil ? "\(session) · repos" : "\(session) · série \(s.setIndex ?? 1)/\(s.setCount ?? 1) · exo \(s.exIndex ?? 1)/\(s.exCount ?? 1)")
-                            .font(.caption2.weight(.bold)).foregroundStyle(accent).lineLimit(1)
+                        Text(restEnd != nil ? "\(session), repos" : "\(session), série \(s.setIndex ?? 1) sur \(s.setCount ?? 1)")
+                            .font(.caption.weight(.semibold)).foregroundStyle(WColor.gradient(s.palette)[0]).lineLimit(1)
                     }
                     Text(s.exercise).font(.system(size: 17, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
                     if restEnd == nil, !kgText(s).isEmpty {
-                        Text(kgText(s)).font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundStyle(accent).lineLimit(1)
+                        Text(kgText(s)).font(.system(size: 25, weight: .heavy, design: .rounded)).contentTransition(.numericText()).foregroundStyle(.white).lineLimit(1)
                     } else {
-                        Text("Ensuite · " + s.detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                        Text("Ensuite : " + s.detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                     }
                     HStack(spacing: 8) {
-                        SetDots(s: s)
+                        MiniBar(s: s)
                         if let st = s.start { Text(st, style: .timer).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.white.opacity(0.6)).frame(width: 52, alignment: .leading) }
                     }
                 }
@@ -134,7 +148,7 @@ private struct LockScreenView: View {
             }
             Buttons(resting: restEnd != nil, palette: s.palette)
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, 16).padding(.vertical, 11)
         .foregroundStyle(.white)
         .background {
             ZStack {

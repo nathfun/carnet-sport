@@ -20,15 +20,22 @@ extension WorkoutState {
     }
 
     mutating func record(_ event: WristEvent) {
+        if event.action == "fuel" {
+            fuel?.record(event.what ?? "", k: event.k, n: event.n, at: event.at)
+            return
+        }
+        var keep = fuel
         if event.action == "start", let plan = event.plan {
             self = WorkoutState(active: true, owner: event.owner, workoutID: event.id,
-                                plans: plans, current: plan, session: plan.name, start: event.at)
+                                plans: plans, current: plan, session: plan.name, start: event.at, fuel: keep)
             focus(0)
             return
         }
         guard workoutID == event.id else { return }
         if event.action == "finish" || event.action == "discard" {
-            self = WorkoutState(active: false, discarded: event.action == "discard" ? event.id : nil, owner: owner, plans: plans)
+            // Une séance de muscu finie : c'est l'heure des protéines, même sans l'iPhone.
+            if event.action == "finish", !indoor { keep?.done = true }
+            self = WorkoutState(active: false, discarded: event.action == "discard" ? event.id : nil, owner: owner, plans: plans, fuel: keep)
             return
         }
         if event.action == "plus15" || event.action == "skipRest" {
