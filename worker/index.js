@@ -249,7 +249,7 @@ async function linkSocial(env, user, t) {
 }
 const unb64 = s => { const b = String(s).replace(/-/g, '+').replace(/_/g, '/'); return Uint8Array.from(atob(b + '='.repeat((4 - b.length % 4) % 4)), c => c.charCodeAt(0)); };
 const b64 = x => btoa(String.fromCharCode(...(typeof x === 'string' ? new TextEncoder().encode(x) : new Uint8Array(x)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const APPLE_APPS = env => String(env.APPLE_APPS || (env.PROCHES === '1' ? 'com.nathfun.sport' : 'com.nathfun.carnettest')).split(',');
+const APPLE_APPS = env => String(env.APPLE_APPS || (env.PROCHES === '1' ? 'com.nathfun.sport,com.nathfun.solo' : 'com.nathfun.carnettest')).split(',');
 /* Vérifie le jeton d'identité d'Apple : signature avec les clés publiques d'Apple, émetteur, app, date et nonce. */
 async function appleIdentity(env, token, nonce) {
   const no = { error: 'Connexion avec Apple refusée. Réessaie.' };
@@ -977,6 +977,14 @@ export default {
       const txt = JSON.stringify(next); if (txt.length > 15e6) return json(req, { error: 'Données trop volumineuses.' }, 413);
       await env.KV.put(stKey(me), txt);
       return json(req, { rev: next.rev, at: next.at });
+    }
+
+    // Braize Solo : les séances de l'ancienne app solo, en lecture et pour l'administrateur seulement.
+    if (p === '/solo/log' && req.method === 'POST') {
+      if (!user.admin) return json(req, { error: 'Réservé à l\'administrateur.', why: 'admin' }, 403);
+      const s = await solo(env, user, '/state'), d = s && s.data;
+      if (!d || !Array.isArray(d.log)) return json(req, { error: "L'ancienne app solo ne répond pas. Réessaie dans un moment.", why: 'solo' }, 502);
+      return json(req, { log: d.log, lib: Array.isArray(d.lib) ? d.lib : [] });
     }
 
     // ---- Strava : routes de l'app ----

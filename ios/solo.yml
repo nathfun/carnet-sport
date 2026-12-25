@@ -1,0 +1,71 @@
+# « Braize Solo » : la même app que Proches, sur le même compte, sans la communauté (option CARNET_SOLO).
+#   cd ios && ./solo.sh
+# Son identifiant est à part : elle s'installe à côté de Braize, sans jamais la remplacer.
+include:
+  - project.yml
+name: BraizeSolo
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    # Numéro de l'envoi (jour.heure), donné par solo.sh.
+    CURRENT_PROJECT_VERSION: "${CARNET_BUILD}"
+    DEVELOPMENT_TEAM: ${CARNET_TEAM}
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG CARNET_EMBED CARNET_PROCHES CARNET_SOLO"
+    Release:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "CARNET_EMBED CARNET_PROCHES CARNET_SOLO"
+targets:
+  CarnetSport:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.solo
+    info:
+      path: SoloPlists/Phone/Info.plist
+      properties:
+        CFBundleDisplayName: Braize Solo
+        CFBundleName: Braize Solo
+        CarnetContact: ${CARNET_CONTACT}
+        # Pas de lien « antares:// » : les liens d'amis doivent ouvrir Braize, jamais cette app.
+        CFBundleURLTypes:REPLACE: []
+    entitlements:
+      path: SoloPlists/Phone/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nathfun.solo]
+  CarnetWidget:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.solo.widget
+    info:
+      path: SoloPlists/Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Braize Solo
+    entitlements:
+      path: SoloPlists/Widget/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nathfun.solo]
+  CarnetWatch:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.solo.watchkitapp
+    info:
+      path: SoloPlists/Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Braize Solo
+        WKCompanionAppBundleIdentifier: com.nathfun.solo
+    entitlements:
+      path: SoloPlists/Watch/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nathfun.solo]
+  CarnetComplication:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathfun.solo.watchkitapp.dial
+    info:
+      path: SoloPlists/Complication/Info.plist
+      properties:
+        CFBundleDisplayName: Braize Solo
+    entitlements:
+      path: SoloPlists/Complication/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.nathfun.solo]

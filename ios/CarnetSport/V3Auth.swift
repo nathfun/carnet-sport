@@ -94,7 +94,7 @@ struct V3Auth: View {
                 } else {
                     if m != "login" { input("Prénom", $name, .name, content: .givenName); Divider() }
                     if m == "register" { input("E-mail", $email, .email, content: .emailAddress).keyboardType(.emailAddress); Divider() }
-                    input(m == "login" ? "Pseudo ou e-mail" : "Pseudo (visible par tes amis)", $user, .user, content: .username)
+                    input(m == "login" ? "Pseudo ou e-mail" : (AppMode.solo ? "Pseudo" : "Pseudo (visible par tes amis)"), $user, .user, content: .username)
                     Divider()
                     secure(m == "login" ? "Mot de passe" : "Mot de passe (8 caractères min.)", $pass, .pass, content: m == "login" ? .password : .newPassword)
                     if m == "register" { Divider(); secure("Confirme le mot de passe", $pass2, .pass2, content: .newPassword) }

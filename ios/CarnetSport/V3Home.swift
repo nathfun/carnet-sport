@@ -27,6 +27,8 @@ struct V3Home: View {
     @State private var side = 0
     @ScaledMetric(relativeTo: .largeTitle) private var big: CGFloat = 48
 
+    /// Le fil et les profils : avec un compte, et jamais dans Braize Solo.
+    private var community: Bool { !AppMode.solo && !d.user.handle.isEmpty }
     private var stamp: String { "\(d.home.sessions)-\(d.home.done?.count ?? 0)-\(d.home.planned?.id ?? "")" }
     private var doneToday: V3.Done? { d.home.done?.first }
     /// La séance de muscu qui attend, tant que rien n'a été fait aujourd'hui.
@@ -59,7 +61,7 @@ struct V3Home: View {
                 }
             }
             .scrollIndicators(.hidden)
-            .refreshable { await social.refresh() }
+            .refreshable { if AppMode.solo { ui.command("acctdo", "save"); try? await Task.sleep(nanoseconds: 1_200_000_000) } else { await social.refresh() } }
             .background(V3Scene())
             .overlay(alignment: .top) { topFade }
             .overlay(alignment: .top) { pill { withAnimation(V3Motion.pass) { proxy.scrollTo("today", anchor: .top) } } }
@@ -73,8 +75,8 @@ struct V3Home: View {
             }
         }
         // Le fil se charge d'avance : la pastille « Communauté » est juste, et il est prêt quand on l'ouvre.
-        .task { if !d.user.handle.isEmpty, !social.loaded { await social.refresh() } }
-        .onChange(of: social.openProfile) { _, u in if let u { social.openProfile = nil; push(.person(u)) } }
+        .task { if community, !social.loaded { await social.refresh() } }
+        .onChange(of: social.openProfile) { _, u in if let u { social.openProfile = nil; if !AppMode.solo { push(.person(u)) } } }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
         .sheet(item: $brief) { CoachBriefSheet(b: $0).presentationDetents([.medium, .large]).presentationDragIndicator(.visible) }
         .sheet(item: $planSel) { p in V3PlanSheet(item: p, edit: { id in push(.modelEdit(id)) }) }
@@ -117,7 +119,7 @@ struct V3Home: View {
     }
 
     private var avatar: some View {
-        Button { push(d.user.handle.isEmpty ? .settings : .socProfile) } label: {
+        Button { push(community ? .socProfile : .settings) } label: {
             V3Avatar(name: d.user.name, size: 40)
                 .overlay(alignment: .topTrailing) {
                     if social.fresh > 0 { Circle().fill(Color.red).frame(width: 13, height: 13).overlay(Circle().stroke(Color.black, lineWidth: 2)).offset(x: 2, y: -2) }
@@ -125,7 +127,7 @@ struct V3Home: View {
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(V3PressStyle()).tourAnchor("avatar")
-        .accessibilityLabel(social.fresh > 0 ? "Mon profil, \(social.fresh) nouveautés" : "Mon profil")
+        .accessibilityLabel(!community ? "Réglages" : social.fresh > 0 ? "Mon profil, \(social.fresh) nouveautés" : "Mon profil")
     }
 
     /// Une seule information et une seule action, selon le moment de la journée.
@@ -316,8 +318,8 @@ struct V3Home: View {
         VStack(alignment: .leading, spacing: 26) {
             V3Grip()
             V3RecapBanner(d: d)
-            if !d.user.handle.isEmpty { V3Segment(options: ["Ma journée", social.fresh > 0 ? "Communauté (\(social.fresh))" : "Communauté"], selected: $side) }
-            if side == 1 && !d.user.handle.isEmpty { SFeedSection(d: d).tourAnchor("feed").id("feed").transition(.opacity) }
+            if community { V3Segment(options: ["Ma journée", social.fresh > 0 ? "Communauté (\(social.fresh))" : "Communauté"], selected: $side) }
+            if side == 1 && community { SFeedSection(d: d).tourAnchor("feed").id("feed").transition(.opacity) }
             else { mine.transition(.opacity) }
         }
         .modifier(V3Panel(covered: $covered))

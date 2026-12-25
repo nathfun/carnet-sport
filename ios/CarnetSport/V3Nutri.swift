@@ -261,7 +261,7 @@ struct V3NutritionPage: View {
     static let to = ["matin": "au petit-déjeuner", "midi": "au déjeuner", "collation": "à la collation", "soir": "au dîner"]
     var more: some View {
         V3Group {
-            NavigationLink(value: V3Route.recipes) { V3Row(leading: V3Badge("🍳"), title: "Recettes", subtitle: "Les tiennes et celles de la communauté") }.buttonStyle(V3PressStyle())
+            NavigationLink(value: V3Route.recipes) { V3Row(leading: V3Badge("🍳"), title: "Recettes", subtitle: AppMode.solo ? "Celles de l'app et les tiennes" : "Les tiennes et celles de la communauté") }.buttonStyle(V3PressStyle())
             V3Divider(inset: 62)
             NavigationLink(value: V3Route.nutReview) { V3Row(leading: V3Badge("📈"), title: "Bilan", subtitle: "Ta vraie dépense et tes graphiques", pro: true) }.buttonStyle(V3PressStyle())
         }

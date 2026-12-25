@@ -144,7 +144,7 @@ final class HealthImport {
 
     /// Une seule fois, au premier import : c'est la personne qui décide si ses amis voient ses sorties.
     private func askShare() async {
-        guard UserDefaults.standard.object(forKey: "healthShare") == nil,
+        guard !AppMode.solo, UserDefaults.standard.object(forKey: "healthShare") == nil,
               let yes = await choose("Montrer tes sorties à tes amis ?", "Ils verront la distance, la durée et le dénivelé. Jamais la carte ni ton cardio. Tu peux changer d'avis dans Réglages › Apple Santé.", no: "Non, seulement moi", yes: "Oui, les montrer") else { return }
         UserDefaults.standard.set(yes, forKey: "healthShare")
     }

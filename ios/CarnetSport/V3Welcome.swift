@@ -169,7 +169,7 @@ struct V3Welcome: View {
     private static let words: [(Page, String, String)] = [
         (.p1, "Suis chaque\nséance", "Charges, séries, repos : tout est noté, et tu sais quoi soulever la prochaine fois."),
         (.p2, "Garde ta flamme\nallumée", "Muscu, course ou vélo : chaque semaine active la fait grandir."),
-        (.p3, "Une app\nqui te ressemble", "Tes sports, ta salle, tes objectifs et tes amis : tout s'adapte à toi."),
+        (.p3, "Une app\nqui te ressemble", AppMode.solo ? "Tes sports, ta salle, tes objectifs : tout s'adapte à toi." : "Tes sports, ta salle, tes objectifs et tes amis : tout s'adapte à toi."),
     ]
     private func captions(_ w: CGFloat, _ s: CGFloat) -> some View {
         let talking = shown.map { !$0.isForm } ?? false
@@ -374,7 +374,7 @@ struct WelcomeSheet: View {
     }
     private var lead: String {
         switch ask {
-        case .pseudo: return "C'est le nom que tes amis verront dans l'app."
+        case .pseudo: return AppMode.solo ? "C'est ton nom dans l'app." : "C'est le nom que tes amis verront dans l'app."
         case .link(_, let e): return "\(e) est déjà utilisé. Donne ton mot de passe une fois pour relier les deux."
         case .forgot: return sent ? "Si un compte existe avec cette adresse, tu vas recevoir un lien. Pense aux spams." : "Donne l'e-mail de ton compte : tu recevras un lien pour choisir un nouveau mot de passe."
         }

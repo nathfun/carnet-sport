@@ -121,6 +121,7 @@ struct SActEditor: View {
     @State private var ready = false
     private var me: String { V3Store.shared.data?.user.handle ?? "" }
     private var who: String {
+        if AppMode.solo { return hidden || soc.me?.privacy.vis == "private" ? "Toi seul la vois" : soc.me?.privacy.vis == "public" ? "Dans Braize, visible par tout le monde" : "Dans Braize, visible par tes amis" }
         switch soc.me?.privacy.vis { case "public": return "Visible par tout le monde"; case "private": return "Ton profil est privé : toi seul la vois"; default: return "Visible par tes amis" }
     }
     var body: some View {
@@ -135,14 +136,14 @@ struct SActEditor: View {
                     }.v3Card()
                     HStack { Label(who, systemImage: hidden ? "eye.slash" : "eye"); Spacer(); Text("\(txt.count)/500").monospacedDigit().foregroundStyle(txt.count > 500 ? Color.red : Color.secondary) }.font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
                     V3Group {
-                        Toggle(isOn: $hidden) { VStack(alignment: .leading, spacing: 1) { Text("Masquer du fil").font(.callout.weight(.semibold)); Text("La séance reste dans ton historique").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
+                        Toggle(isOn: $hidden) { VStack(alignment: .leading, spacing: 1) { Text(AppMode.solo ? "Garder pour moi" : "Masquer du fil").font(.callout.weight(.semibold)); Text("La séance reste dans ton historique").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10)
                     }
                     Text("La position GPS de tes photos est retirée avant l'envoi. Ta note privée de séance n'est jamais publiée.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                     if !err.isEmpty { Text(err).font(.footnote).foregroundStyle(.red) }
                 }.padding(16)
             }
             .scrollDismissesKeyboard(.interactively).background(V3Background())
-            .navigationTitle("Ma publication").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(AppMode.solo ? "Photos et texte" : "Ma publication").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { cancel() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Enregistrer") { save() }.bold().disabled(busy || txt.count > 500) }
@@ -188,7 +189,7 @@ struct SActEditor: View {
         drop(pub.ph.filter { !ph.contains($0) })
         Haptic.note(.success)
         // le temps que la synchro parte, puis le fil se recharge
-        Task { try? await Task.sleep(nanoseconds: 3_000_000_000); await Social.shared.refresh() }
+        Task { try? await Task.sleep(nanoseconds: 3_000_000_000); if !AppMode.solo { await Social.shared.refresh() } }
         dismiss()
     }
 }

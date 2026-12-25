@@ -130,16 +130,16 @@ struct V3AccountPage: View {
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
                 Text("Tu utilises l'app sans compte").font(.headline)
-                Text("Tout reste sur cet iPhone, sans synchro avec tes autres appareils ni amis.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Tout reste sur cet iPhone, sans synchro avec tes autres appareils\(AppMode.solo ? "" : " ni amis").").font(.subheadline).foregroundStyle(.secondary)
                 Button { ui.command("acctdo", "login") } label: { Text("Me connecter ou créer un compte") }.buttonStyle(V3PrimaryStyle(height: 48))
             }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
         if a.on {
             V3Group {
                 V3ActionRow(icon: "arrow.triangle.2.circlepath", title: "Synchroniser maintenant", busy: busy == "save") { act("save") }; V3Divider(inset: 58)
-                if !AppMode.proches || store.data?.user.admin == true { V3ActionRow(icon: "person.badge.plus", title: AppMode.proches ? "Inviter un proche" : "Inviter un ami", busy: busy == "invite") { busy = "invite"; ui.command("acctx", "invite") }; V3Divider(inset: 58) }
-                if a.admin { link(.accounts, "person.2", "Comptes de l'app"); V3Divider(inset: 58) }
-                link(.security, "key", a.admin ? "Mot de passe et administration" : "Mot de passe")
+                if !AppMode.solo && (!AppMode.proches || store.data?.user.admin == true) { V3ActionRow(icon: "person.badge.plus", title: AppMode.proches ? "Inviter un proche" : "Inviter un ami", busy: busy == "invite") { busy = "invite"; ui.command("acctx", "invite") }; V3Divider(inset: 58) }
+                if a.admin && !AppMode.solo { link(.accounts, "person.2", "Comptes de l'app"); V3Divider(inset: 58) }
+                link(.security, "key", a.admin && !AppMode.solo ? "Mot de passe et administration" : "Mot de passe")
             }
             V3DataSection(admin: a.admin)
         }
@@ -177,6 +177,7 @@ struct V3AccountPage: View {
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
         // reste
         V3Header("Sauvegarde et import")
+        if AppMode.solo { V3SoloImport() }
         V3BackupSection()
         V3Header("Calendrier et aide")
         V3Group {
@@ -520,7 +521,7 @@ struct V3SecurityPage: View {
     @State private var rsPw = ""
     @State private var busy = ""
     @State private var msg: (String, Bool)?
-    var admin: Bool { store.acct?.admin ?? false }
+    var admin: Bool { !AppMode.solo && store.acct?.admin == true }
     func run(_ a: String, _ extra: [String: Any] = [:]) { busy = a; msg = nil; Haptic.hit(.light); ui.command("acctx", a, extra: extra) }
     var body: some View {
         V3Page(title: admin ? "Sécurité" : "Mot de passe") {

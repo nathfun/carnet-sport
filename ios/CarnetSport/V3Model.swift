@@ -104,7 +104,7 @@ struct V3: Decodable {
     var hasRun: Bool { settings.sports.lowercased().contains("course") }
     var hasBike: Bool { settings.sports.lowercased().contains("vélo") }
     struct Settings: Decodable { var sports = ""; var pace = ""; var fcmax = 0; var ftp = 0; var perWeek = 1; var exRest = 90; var theme = ""; var objective = ""; var rem: Rem? }
-    struct Rem: Codable, Equatable { var before = true, eve = false, flame = true, idle = true, weigh = false }
+    struct Rem: Codable, Equatable { var before = true, eve = false, flame = true, idle = true, weigh = false; var app: String? }
     struct MEx: Decodable, Identifiable { let id, n: String; let sets: Int; let reps: String; let rest: Int; let ss: Bool; let m: [String] }
     struct Model: Decodable, Identifiable { let id: String; let ex: [MEx]; let last: Double }
     struct FoodRow: Decodable { let n, e: String; let g, kcal: Double; let m: String }

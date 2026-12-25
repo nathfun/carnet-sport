@@ -175,7 +175,7 @@ struct PlatEditor: View {
     @State private var por = 1
     @State private var min = 20
     @State private var when: Set<String> = ["midi", "soir"]
-    @State private var vis = "public"
+    @State private var vis = AppMode.solo ? "me" : "public"
     @State private var rights = false
     @State private var calc: PlatCalc?
     @State private var pick: PhotosPickerItem?
@@ -203,7 +203,7 @@ struct PlatEditor: View {
                     prep
                     share
                     if !err.isEmpty { Text(err).font(.footnote).foregroundStyle(.red) }
-                    Button(vis == "me" ? "Enregistrer" : "Publier") { save() }.buttonStyle(V3PrimaryStyle(height: 54)).disabled(!can).opacity(can ? 1 : 0.5)
+                    Button(vis == "me" || AppMode.solo ? "Enregistrer" : "Publier") { save() }.buttonStyle(V3PrimaryStyle(height: 54)).disabled(!can).opacity(can ? 1 : 0.5)
                 }.padding(16).padding(.bottom, 30)
             }
             .scrollDismissesKeyboard(.interactively).background(V3Background())
@@ -255,12 +255,12 @@ struct PlatEditor: View {
         }
     }
     @ViewBuilder var share: some View {
-        V3Header("Qui peut le voir ?")
+        if !AppMode.solo { V3Header("Qui peut le voir ?")
         V3Group {
             opt("public", "🌍", "Tout le monde", "Il rejoint la base commune, avec ton pseudo"); V3Divider(inset: 58)
             opt("friends", "👥", "Mes amis", ""); V3Divider(inset: 58)
             opt("me", "🔒", "Moi seulement", "")
-        }
+        } }
         if needRights {
             Toggle(isOn: $rights) { VStack(alignment: .leading, spacing: 2) { Text("J'ai le droit d'utiliser cette photo").font(.callout.weight(.semibold)); Text("Je l'ai prise, ou elle est libre de droits.").font(.footnote).foregroundStyle(.secondary) } }.tint(V3C.accent).padding(16).v3Card(20)
         }

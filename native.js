@@ -34,6 +34,8 @@ function remCfg() { return { before: true, eve: false, flame: true, idle: true, 
 function reminders() {
   const S = C().S(), V = window.VIEWS, out = [], R = remCfg();
   if (!V || !V.plansAll) return out;
+  // Une seule des deux apps envoie les rappels, sinon chacun arriverait en double.
+  if ((R.app === 'solo') !== !!window.CARNET_APP?.solo) return out;
   const now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
   for (let k = 0; k < 14; k++) {
     const day = new Date(y, m, d + k), ps = k === 0 ? (V.plannedToday ? V.plannedToday() : []) : V.plansAll(day.getTime());
@@ -577,7 +579,7 @@ function command(m) {
       sub:kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg · ${Math.round(((l.end||l.start)-l.start)/6e4)} min${l.prs?.length?' · '+l.prs.length+' PR':''}`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km${l.sec?' · '+Math.round(l.sec/60)+' min':''}`}));
     post('history',{list:L}); return; }
   /* Nutrition V3 : une question, une réponse (voir API dans nutri2.js). */
-  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('salle')?window.SALLE:fn.startsWith('coachia')?window.COACHIA:fn.startsWith('coach')?window.COACH:fn.startsWith('forme')?window.FORME:window.NUTRI, no=e=>post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}), yes=data=>{ post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }, data=M.call(fn,m.a);
+  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('solo')?window.SOLO:fn.startsWith('salle')?window.SALLE:fn.startsWith('coachia')?window.COACHIA:fn.startsWith('coach')?window.COACH:fn.startsWith('forme')?window.FORME:window.NUTRI, no=e=>post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}), yes=data=>{ post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }, data=M.call(fn,m.a);
     if(typeof data?.then==='function') data.then(yes).catch(no); else yes(data); }catch(e){ post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}); } return; }
   if(m.op==='nsearch'){ post('nsearch',{list:window.NUTRI?.search?.(m.value)||[]}); return; }
   if(m.op==='eat'){ const g=Math.round(+m.g); if(g>0&&g<3000) window.NUTRI?.add?.(String(m.value),g); c.render(); sync(); return; }
@@ -758,6 +760,8 @@ function healthDetail(a,name) {
 async function healthRun({entries=[],weights=[],comp=[],owner,share=false}) {
   const c=C(), S=c.S();
   if (String(S._owner||'')!==owner || window.AUTH?.gate()) return;
+  // Braize Solo ne pose pas la question : une nouvelle sortie suit le dernier choix fait dans Braize.
+  if (window.CARNET_APP?.solo) { const last=S.log.filter(l=>l.health).at(-1); share=!!last && !last.hide; }
   let added=0, measured=0, failed=0, found=0; const done=[];
   try {
     await c.media.ready();
@@ -1022,7 +1026,7 @@ function sync() {
   refreshScreen();
   const s = JSON.stringify(wristState());
   if (s !== lastState) { lastState = s; transmit(JSON.parse(s)); }
-  const S = C().S(), sig = JSON.stringify([S.plans, S.program.map(p => p.id + p.name), S.log.length, !!S.draft, S.set.goal, new Date().toDateString(), window.NUTRI?.fuelSig?.() || '']);
+  const S = C().S(), sig = JSON.stringify([S.plans, S.program.map(p => p.id + p.name), S.log.length, !!S.draft, S.set.goal, S.set.rem?.app, new Date().toDateString(), window.NUTRI?.fuelSig?.() || '']);
   if (sig !== lastRem || Date.now() - remAt > 6 * 36e5) { lastRem = sig; remAt = Date.now(); post('reminders', { items: reminders() }); }
 }
 

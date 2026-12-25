@@ -11,13 +11,14 @@ final class V3Tour: ObservableObject {
         let title: String
         let text: String
     }
-    static let steps: [Step] = [
+    static let steps: [Step] = all.filter { !(AppMode.solo && $0.anchor == "feed") }
+    private static let all: [Step] = [
         Step(tab: "home", anchor: nil, icon: "hand.wave.fill", title: "Bienvenue", text: "Je te fais faire le tour en 1 minute. Touche « Suivant » pour avancer, ou « Passer » si tu préfères découvrir seul."),
         Step(tab: "home", anchor: "today", icon: "play.circle.fill", title: "Ta séance du jour", text: "Ce qui est prévu aujourd'hui s'affiche ici. Touche Commencer : l'app te guide série par série, avec les chronos de repos."),
         Step(tab: "home", anchor: "week", icon: "calendar", title: "Ta semaine", text: "Tes jours d'entraînement de la semaine. Touche-la pour ouvrir le calendrier et planifier tes séances."),
         Step(tab: "home", anchor: "flame", icon: "flame.fill", title: "Ta flamme, Braizy", text: "Chaque semaine où tu atteins ton objectif de séances, elle grandit. Ne la laisse pas s'éteindre !"),
         Step(tab: "home", anchor: "feed", icon: "person.2.fill", title: "La communauté", text: "Touche « Communauté » sur l'accueil : les séances de tes amis et des gens de ta salle. Tu peux ajouter des photos et un texte aux tiennes."),
-        Step(tab: "home", anchor: "avatar", icon: "person.crop.circle.fill", title: "Ton profil", text: "Ta photo, ta carte athlète avec ton QR code pour ajouter des amis, ta confidentialité et les réglages."),
+        Step(tab: "home", anchor: "avatar", icon: "person.crop.circle.fill", title: "Ton profil", text: AppMode.solo ? "Ta photo, ton compte et tous les réglages." : "Ta photo, ta carte athlète avec ton QR code pour ajouter des amis, ta confidentialité et les réglages."),
         Step(tab: "program", anchor: "tab:program", icon: "dumbbell.fill", title: "Séances", text: "Tes séances et ton calendrier. Dis-moi où tu t'entraînes : la bibliothèque et tes programmes s'adaptent au matériel de ta salle."),
         Step(tab: "progress", anchor: "tab:progress", icon: "chart.bar.fill", title: "Progrès", text: "Ton journal, tes records, ta charge max, les courbes de chaque exercice, tes mesures et tes bilans du mois."),
         Step(tab: "tools", anchor: "tab:tools", icon: "square.grid.2x2.fill", title: "Outils", text: "Le journal de tes repas, le scanner de produits et plus de 200 recettes. Et aussi les chronos et ta charge max. La petite étoile dorée signale ce qui est dans Premium."),

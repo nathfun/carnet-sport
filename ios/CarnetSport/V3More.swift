@@ -28,7 +28,7 @@ struct V3AnalysisSheet: View {
                         if let t = a.pub?.txt, !t.isEmpty { Text(t).font(.body).fixedSize(horizontal: false, vertical: true) }
                         if let ph = a.pub?.ph, !ph.isEmpty { SPhotoStrip(u: store.data?.user.handle ?? "", ids: ph) }
                         Button { publish = true } label: {
-                            Label(a.hide == true ? "Masquée du fil · Modifier" : a.pub?.txt.isEmpty == false || a.pub?.ph.isEmpty == false ? "Modifier ma publication" : "Ajouter des photos et un texte", systemImage: a.hide == true ? "eye.slash" : "camera")
+                            Label(AppMode.solo && (a.hide == true || a.pub?.txt.isEmpty == false || a.pub?.ph.isEmpty == false) ? "Modifier les photos et le texte" : a.hide == true ? "Masquée du fil · Modifier" : a.pub?.txt.isEmpty == false || a.pub?.ph.isEmpty == false ? "Modifier ma publication" : "Ajouter des photos et un texte", systemImage: a.hide == true ? "eye.slash" : "camera")
                                 .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46)
                         }.buttonStyle(.plain).foregroundStyle(V3C.accentSoft).background(V3C.fill, in: Capsule())
                         if let r = store.routes[id] { V3ActivityDetail(r: r) }

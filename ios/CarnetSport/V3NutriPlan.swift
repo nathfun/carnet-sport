@@ -216,7 +216,8 @@ struct V3RecipesPage: View {
     @State private var create = false
     @State private var list = false
     @State private var stamp = 0
-    static let sources: [(String, String)] = [("", "Tout"), ("f", "❤️ Préférées"), ("members", "Membres"), ("friends", "Amis"), ("mine", "Mes plats")]
+    static let sources: [(String, String)] = AppMode.solo ? [("", "Tout"), ("f", "❤️ Préférées"), ("mine", "Mes plats")] : [("", "Tout"), ("f", "❤️ Préférées"), ("members", "Membres"), ("friends", "Amis"), ("mine", "Mes plats")]
+    private static let noFav: String = AppMode.solo ? "Touche le cœur d'une recette pour la garder ici." : "Touche le cœur d'une recette, ou enregistre le plat d'un membre, pour le garder ici."
     static let tagNames: [(String, String)] = [("r", "15 min ou moins"), ("e", "Pas cher"), ("v", "Végé")]
     /// Nombre de « j'aime » à partir duquel un plat de membre rejoint la liste « Tout ».
     static let minLikes = 3
@@ -256,12 +257,12 @@ struct V3RecipesPage: View {
             }
             if more, src == "members" { Button("Voir plus") { Task { await fetch(reset: false); await mix() } }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).frame(maxWidth: .infinity).frame(height: 48).v3Card(24) }
             if !err.isEmpty { VStack(spacing: 8) { Text(err).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center); Button("Réessayer") { stamp += 1 }.foregroundStyle(V3C.accentSoft) }.frame(maxWidth: .infinity) }
-            if src.isEmpty { Text("Les portions des recettes sont calculées pour toi. Celles des membres sont affichées pour une part.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
+            if src.isEmpty { Text(AppMode.solo ? "Les portions des recettes sont calculées pour toi." : "Les portions des recettes sont calculées pour toi. Celles des membres sont affichées pour une part.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
         } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
     }
     var emptyCard: some View {
         VStack(spacing: 12) {
-            Text(!q.isEmpty ? "Rien trouvé pour « \(q) »." : src == "f" ? "Touche le cœur d'une recette, ou enregistre le plat d'un membre, pour le garder ici." : src == "friends" ? "Tes amis n'ont pas encore partagé de plat." : src == "members" ? "Aucun plat de membre ici pour l'instant. Publie le premier !" : src == "mine" ? "Crée ton premier plat : photo, ingrédients, et les calories se calculent toutes seules." : "Aucune recette avec ces filtres.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(!q.isEmpty ? "Rien trouvé pour « \(q) »." : src == "f" ? Self.noFav : src == "friends" ? "Tes amis n'ont pas encore partagé de plat." : src == "members" ? "Aucun plat de membre ici pour l'instant. Publie le premier !" : src == "mine" ? "Crée ton premier plat : photo, ingrédients, et les calories se calculent toutes seules." : "Aucune recette avec ces filtres.").foregroundStyle(.secondary).multilineTextAlignment(.center)
             if src != "f" { Button("Créer un plat") { create = true }.buttonStyle(V3PrimaryStyle(height: 48)) }
         }.frame(maxWidth: .infinity).padding(24).v3Card()
     }
@@ -319,6 +320,7 @@ struct V3RecipesPage: View {
         if let v = await nut.get(MixRes.self, "mix", a), !Task.isCancelled { d = v }
     }
     func load() async {
+        if AppMode.solo { mem = []; await mix(); return }   // seulement les recettes de l'app et les tiennes
         err = ""; let social = src == "members" || src == "friends"
         // les recettes de l'app s'affichent tout de suite, même sans réseau ; les plats des membres s'ajoutent ensuite
         if !social { if src != "" { mem = [] }; await mix(); if src != "" { return } }

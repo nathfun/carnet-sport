@@ -59,7 +59,7 @@ struct V3RouteView: View {
                 case .generator: V3GeneratorPage()
                 case .security: V3SecurityPage()
                 case .accounts: V3AccountsPage()
-                case .backup: V3Page(title: "Sauvegarde") { V3BackupSection() }
+                case .backup: V3Page(title: "Sauvegarde") { if AppMode.solo { V3SoloImport() }; V3BackupSection() }
                 case .exercise(let id): V3ExoPage(id: id)
                 case .socProfile: SMyProfilePage(d: d)
                 case .person(let u): SPersonPage(u: u)
@@ -470,12 +470,12 @@ struct V3SettingsPage: View {
             }.buttonStyle(V3PressStyle())
             NavigationLink(value: V3Route.premium) {
                 V3Row(leading: V3StarShape().fill(V3Gold.ink).frame(width: 20, height: 20).frame(width: 32, height: 32).background(V3Gold.fill, in: RoundedRectangle(cornerRadius: 9)),
-                      title: AppMode.proches ? "Tout est inclus" : "Premium", subtitle: AppMode.proches ? "Tu fais partie des premiers" : pro.active ? "Actif" : "Coach, alimentation avancée et thèmes exclusifs")
+                      title: AppMode.proches ? "Tout est inclus" : "Premium", subtitle: AppMode.solo ? "Coach, alimentation et thèmes" : AppMode.proches ? "Tu fais partie des premiers" : pro.active ? "Actif" : "Coach, alimentation avancée et thèmes exclusifs")
             }.buttonStyle(V3PressStyle()).v3Card()
-            V3Group {
+            if !AppMode.solo { V3Group {
                 NavigationLink(value: V3Route.feedback) { V3Row(leading: Image(systemName: "exclamationmark.bubble").font(.system(size: 19)).foregroundStyle(V3C.accentSoft).frame(width: 32), title: "Signaler un problème", subtitle: "Un bug, une idée, une remarque") }.buttonStyle(V3PressStyle())
                 if d.user.admin == true { V3Divider(inset: 62); NavigationLink(value: V3Route.feedbacks) { V3Row(leading: Image(systemName: "tray.full").font(.system(size: 18)).foregroundStyle(V3C.accentSoft).frame(width: 32), title: "Messages reçus", subtitle: "Toi seul les vois") }.buttonStyle(V3PressStyle()) }
-            }
+            } }
             V3Header("Profil sportif")
             V3Group {
                 sportsRow; V3Divider(inset: 58)
@@ -935,6 +935,16 @@ struct V3RemindersCard: View {
         let d = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(r))) ?? [:]
         ui.command("setpref", "", extra: ["key": "rem", "rem": d])
     }
+    /// Braize et Braize Solo partagent ces réglages : une seule des deux envoie les rappels.
+    var source: some View {
+        let here = AppMode.solo ? "solo" : "main"
+        return Toggle(isOn: Binding(get: { (r.app ?? "main") == here }, set: { r.app = $0 ? here : (AppMode.solo ? "main" : "solo"); save() })) {
+            HStack(spacing: 14) {
+                Image(systemName: "iphone").font(.system(size: 18, weight: .medium)).foregroundStyle(V3C.accentSoft).frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) { Text("Envoyer depuis cette app").font(.callout); Text(AppMode.solo ? "Sinon, c'est Braize qui les envoie" : "Sinon, c'est Braize Solo qui les envoie").font(.caption).foregroundStyle(.secondary) }
+            }
+        }.tint(V3C.accent).padding(.horizontal, 16).frame(minHeight: 58)
+    }
     var body: some View {
         V3Group {
             row("bell.badge", "1 h avant une séance prévue", "Le jour J, selon le moment choisi", \.before); V3Divider(inset: 58)
@@ -942,6 +952,7 @@ struct V3RemindersCard: View {
             row("flame", "Flamme en danger", "Samedi 10 h et dimanche 17 h si la semaine n'est pas validée", \.flame); V3Divider(inset: 58)
             row("figure.walk", "Après 4 jours sans sport", "Une relance à 18 h, sauf si une séance est déjà prévue", \.idle); V3Divider(inset: 58)
             row("scalemass", "Pesée du lundi", "À 8 h, au réveil", \.weigh)
+            if AppMode.solo || r.app == "solo" { V3Divider(inset: 58); source }
         }
         .onAppear { if !loaded { r = initial; loaded = true } }
     }

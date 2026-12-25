@@ -282,7 +282,13 @@ struct V3PremiumPage: View {
     private var day: String { guard let d = pro.until else { return "" }; let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "d MMMM yyyy"; return f.string(from: d) }
     var body: some View {
         V3Page(title: AppMode.proches ? "Tout est inclus" : "Premium") {
-            if AppMode.proches {
+            if AppMode.solo {
+                VStack(alignment: .leading, spacing: 10) {
+                    V3ProStar(size: 34)
+                    Text("Toute l'app est à toi").font(.title2.weight(.bold))
+                    Text("Le coach, l'alimentation avancée et les thèmes, sans rien payer.").foregroundStyle(.secondary)
+                }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+            } else if AppMode.proches {
                 VStack(alignment: .leading, spacing: 10) {
                     V3ProStar(size: 34)
                     Text("Merci d'être parmi les premiers").font(.title2.weight(.bold))

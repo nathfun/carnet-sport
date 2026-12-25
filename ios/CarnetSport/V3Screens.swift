@@ -426,7 +426,7 @@ struct V3Tools: View {
     private let groups: [(String, [Tool])] = [
         ("Alimentation", [Tool(icon: "🍎", name: "Nutrition", text: "Ta journée, tes repas et l'eau", route: .nutrition),
                           Tool(icon: "📷", name: "Scanner", text: "Un code-barres, deux notes", route: .scanner),
-                          Tool(icon: "🍳", name: "Recettes", text: "Plus de 200 idées, et celles des membres", route: .recipes),
+                          Tool(icon: "🍳", name: "Recettes", text: AppMode.solo ? "Plus de 200 idées, et tes plats" : "Plus de 200 idées, et celles des membres", route: .recipes),
                           Tool(icon: "🔥", name: "Calories", text: "Ton objectif et ta dépense", route: .nutGoal),
                           Tool(icon: "📈", name: "Bilan", text: "Ta vraie dépense, en graphiques", route: .nutReview),
                           Tool(icon: "❤️", name: "Mes goûts", text: "Ton régime et ce que tu n'aimes pas", route: .nutPrefs)]),
@@ -606,9 +606,9 @@ struct V3AthleteCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("BRAIZE").font(.subheadline.weight(.heavy)).tracking(2.2).foregroundStyle(V3C.accent)
                 HStack(alignment: .top, spacing: 14) {
-                    QRCodeView(text: Social.link(d.user.handle.isEmpty ? d.user.name : d.user.handle)).frame(width: 118, height: 118)
+                    if !AppMode.solo { QRCodeView(text: Social.link(d.user.handle.isEmpty ? d.user.name : d.user.handle)).frame(width: 118, height: 118) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Scanne pour m'ajouter").font(.caption).foregroundStyle(.gray)
+                        if !AppMode.solo { Text("Scanne pour m'ajouter").font(.caption).foregroundStyle(.gray) }
                         Text(d.user.name).font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         Text("\(d.me.sessions) séances · \(Image(systemName: "flame.fill")) \(d.home.flame) · depuis \(sinceText)").font(.footnote).foregroundStyle(.gray)
                         ForEach(Array(prs.enumerated()), id: \.offset) { _, p in

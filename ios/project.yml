@@ -84,6 +84,8 @@ targets:
         buildPhase: resources
       - path: ../salle.js
         buildPhase: resources
+      - path: ../solo.js
+        buildPhase: resources
       - path: ../plan.js
         buildPhase: resources
       - path: ../push.js

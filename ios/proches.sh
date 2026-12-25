@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prépare la version « Proches » et l'ouvre dans Xcode.
+# Prépare la version « Proches » et l'ouvre dans Xcode (solo.sh : la même chose pour Braize Solo).
 # Le Team ID et l'e-mail de contact sont demandés une seule fois et restent sur ce Mac (fichier .proches.env, jamais envoyé sur GitHub).
 cd "$(dirname "$0")" || exit 1
 [ -f .proches.env ] && . ./.proches.env
@@ -14,4 +14,4 @@ if [ -z "$CARNET_TEAM" ] || [ -z "$CARNET_CONTACT" ] || [ "$1" = "changer" ]; th
 fi
 CARNET_BUILD=$(date +%y%m%d.%H%M) # chaque préparation a son propre numéro pour TestFlight
 export CARNET_TEAM CARNET_CONTACT CARNET_BUILD
-xcodegen generate --spec proches.yml && open AntaresProches.xcodeproj
+xcodegen generate --spec "${CARNET_SPEC:-proches.yml}" && open "${CARNET_PROJECT:-AntaresProches}.xcodeproj"

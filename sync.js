@@ -5,7 +5,9 @@
 const C = () => window.CARNET;
 const CFG_KEY = 'carnet-sync';
 const SERVER = 'https://carnet-sport-sync.nathanbouvier45.workers.dev';
-const LOCAL = new Set(['_mt', '_ldel', '_mdel', '_owner', 'inbox', 'seen']);
+const SOLO = !!window.CARNET_APP?.solo;
+// Braize Solo garde pour elle la séance en cours : deux apps sur le même iPhone ne doivent pas piloter la même. Une fois finie, elle se synchronise comme les autres.
+const LOCAL = new Set(['_mt', '_ldel', '_mdel', '_owner', 'inbox', 'seen', ...(SOLO ? ['draft'] : [])]);
 let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch (e) { }
 const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) { } };
 const base = () => (cfg.url || SERVER).replace(/\/+$/, '');
@@ -26,8 +28,9 @@ function track(S) {
   }
   const ids = new Set((S.log || []).map(l => l.id));
   if (lastIds) for (const id of lastIds) if (!ids.has(id) && !S._ldel.includes(id)) S._ldel.push(id);
+  const logged = lastIds && (ids.size !== lastIds.size || [...ids].some(id => !lastIds.has(id)));
   lastIds = ids; if (S._ldel.length > 800) S._ldel = S._ldel.slice(-800);
-  if (dirty && on()) { clearTimeout(timer); timer = setTimeout(() => run(), 20000); }
+  if (dirty && on()) { clearTimeout(timer); timer = setTimeout(() => run(), logged ? 1500 : 20000); } // séance ajoutée ou retirée : l'autre app doit vite la voir
 }
 const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 
@@ -91,7 +94,14 @@ function apply(S, M) {
 }
 const sortD = v => Array.isArray(v) ? v.map(sortD) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => (o[k] = sortD(v[k]), o), {}) : v;
 const canon = o => JSON.stringify(sortD(o));
-const payload = S => { const d = {}; for (const k of Object.keys(S)) if (!['inbox', 'seen'].includes(k)) d[k] = S[k]; return d; };
+const payload = (S, R) => {
+  const d = {}; for (const k of Object.keys(S)) if (!['inbox', 'seen'].includes(k)) d[k] = S[k];
+  if (SOLO) { // la séance en cours de Braize, déjà sur le serveur, repart telle quelle
+    delete d.draft; d._mt = { ...d._mt }; delete d._mt.draft;
+    if (R && 'draft' in R) d.draft = R.draft; if (R?._mt?.draft) d._mt.draft = R._mt.draft;
+  }
+  return d;
+};
 
 /* ---------- photos et GIF ---------- */
 const allLocal = () => new Promise(res => C().media.ready().then(() => C().media.tx(st => { const q = st.getAll(); q.onsuccess = () => res(q.result || []); }, true)));
@@ -142,11 +152,11 @@ async function run(opts = {}) {
     if (opts.choice === 'theirs') S._mt = {};
     for (let tries = 0; tries < 3; tries++) {
       const M = r.data ? merge(S, r.data) : null;
-      const changedHere = M && canon(payload({ ...S, ...M })) !== canon(payload(S));
+      const changedHere = M && canon(payload({ ...S, ...M }, r.data)) !== canon(payload(S, r.data));
       if (M && changedHere) apply(S, M);
-      const needPush = !r.data || dirty || opts.choice || canon(payload(S)) !== canon(r.data);
+      const needPush = !r.data || dirty || opts.choice || canon(payload(S, r.data)) !== canon(r.data);
       if (!needPush) { cfg.rev = r.rev; break; }
-      const p = await api('/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: r.rev || 0, data: payload(S) }) });
+      const p = await api('/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: r.rev || 0, data: payload(S, r.data) }) });
       if (p.status === 409) { r = await (await api('/state')).json(); continue; }
       if (!p.ok) throw new Error('serveur');
       cfg.rev = (await p.json()).rev; dirty = false; break;
@@ -155,7 +165,7 @@ async function run(opts = {}) {
     cfg.last = Date.now(); saveCfg();
     setStatus('✓ Synchronisé' + (m.down ? ` · ${m.down} média(s) reçu(s)` : '') + (m.up ? ` · ${m.up} envoyé(s)` : '') + (m.skipped ? ` · ${m.skipped} vidéo(s) trop lourde(s)` : ''));
     if (C().S().draft == null || document.body.dataset.view !== 'workout') C().render();
-    if (window.SOCIAL) window.SOCIAL.pullNotifs();
+    if (window.SOCIAL && !SOLO) window.SOCIAL.pullNotifs(); // en solo, les nouveautés restent à lire dans Braize
     if (cfg.stravaNew) { C().toast(cfg.stravaNew + ' sortie(s) Strava ajoutée(s)'); cfg.stravaNew = 0; saveCfg(); }
     else if (opts.loud) C().toast('Synchronisé ✓');
   } catch (e) {

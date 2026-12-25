@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       # Les Mac avec Xcode 27 manquent souvent : macos-26 vérifie au moins le code Swift, sans la nouvelle icône (voir « sans icône » dans le journal).
-      matrix: { include: [{ os: xcode-27, spec: proches.yml, proj: AntaresProches, conf: Release }, { os: macos-26, spec: proches.yml, proj: AntaresProches, conf: Release }] }
+      matrix: { include: [{ os: xcode-27, spec: proches.yml, proj: AntaresProches, conf: Release }, { os: macos-26, spec: proches.yml, proj: AntaresProches, conf: Release }, { os: macos-26, spec: solo.yml, proj: BraizeSolo, conf: Release }] }
     defaults: { run: { working-directory: ios } }
     steps:
       - uses: actions/checkout@v4

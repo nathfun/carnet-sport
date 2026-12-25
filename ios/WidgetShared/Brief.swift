@@ -99,6 +99,7 @@ struct Brief:Codable,Equatable {
     static var group:String {
         let id=Bundle.main.bundleIdentifier ?? ""
         if id.hasPrefix("com.nathfun.sport") { return "group.com.nathfun.sport" }
+        if id.hasPrefix("com.nathfun.solo") { return "group.com.nathfun.solo" }
         return id.hasPrefix("com.nathfun.carnettest") ? "group.com.nathfun.carnettest" : "group.com.nathfun.carnetsport"
     }
     static var storage:UserDefaults? {

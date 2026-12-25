@@ -38,7 +38,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.websiteDataStore = .default()
         let ucc = WKUserContentController()
-        ucc.addUserScript(WKUserScript(source: "window.CARNET_APP = { platform: 'ios', native: 1 };",
+        ucc.addUserScript(WKUserScript(source: "window.CARNET_APP = { platform: 'ios', native: 1, solo: \(AppMode.solo) };",
                                        injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController = ucc
         webView = WKWebView(frame: .zero, configuration: cfg)

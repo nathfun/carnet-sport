@@ -109,7 +109,7 @@ struct Connections: View {
                 Section {
                     Button("Autoriser Apple Santé") { Task { await HealthImport.shared.sync(request:true) } }
                     Toggle("Importer automatiquement (sorties et pesées)",isOn:$automatic)
-                    Toggle("Montrer mes nouvelles sorties à mes amis",isOn:$share)
+                    if !AppMode.solo { Toggle("Montrer mes nouvelles sorties à mes amis",isOn:$share) }
                     Toggle("Enregistrer mes séances de muscu",isOn:$write)
                     if !model.notice.isEmpty { Text(model.notice).font(.footnote) }
                 } header: { Text("Apple Santé") } footer: {
