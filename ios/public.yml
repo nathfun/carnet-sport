@@ -1,0 +1,12 @@
+# Version publique de Braize, pour l'App Store : la même app que Proches, où Premium se paie (option CARNET_PUBLIC).
+#   cd ios && ./public.sh
+# Même identifiant que Proches : elle la remplace sur l'iPhone et garde le compte et les données. ./proches.sh pour revenir en arrière.
+include:
+  - proches.yml
+name: BraizePublic
+settings:
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG CARNET_EMBED CARNET_PROCHES CARNET_PUBLIC"
+    Release:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "CARNET_EMBED CARNET_PROCHES CARNET_PUBLIC"

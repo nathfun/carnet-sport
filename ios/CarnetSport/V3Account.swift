@@ -14,6 +14,12 @@ enum AppMode {
     #else
     static let solo = false
     #endif
+    /// Tout est inclus, sans achat. Faux dans la version publique (CARNET_PUBLIC), où Premium se paie.
+    #if CARNET_PUBLIC
+    static let free = false
+    #else
+    static let free = proches
+    #endif
     /// Le nom sous l'icône : le changer dans le projet suffit, tous les textes suivent.
     static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Braize"
     /// Adresse de contact, ajoutée à la compilation et jamais écrite dans le dépôt public.
@@ -107,7 +113,7 @@ struct V3DataSection: View {
                 .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
         }.buttonStyle(V3PressStyle()).v3Card()
         NSourceButton(title: "Sources des calculs et des aliments")
-        Text(AppMode.solo ? "Ce compte est le même que dans Braize : ce que tu changes ici change aussi là-bas." : "La suppression efface définitivement ton compte, tes séances, tes photos, tes amis et tes commentaires du serveur.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+        Text(AppMode.solo ? "Ce compte est le même que dans Braize : ce que tu changes ici change aussi là-bas." : "La suppression efface définitivement ton compte, tes séances, tes photos, tes amis et tes commentaires du serveur.\(AppMode.free ? "" : " Elle n'annule pas un abonnement Premium : annule-le d'abord dans les réglages de ton compte Apple.")").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             .sheet(item: Binding(get: { file.map { IDBox(id: $0.path) } }, set: { if $0 == nil { file = nil } })) { b in ActivitySheet(url: URL(fileURLWithPath: b.id)) }
             .onAppear { PhoneUI.shared.command("medialist") }
             .task { struct M: Decodable { var email: String? }; if let m = try? await Social.shared.get(M.self, "/me") { mail = m.email ?? "" } }

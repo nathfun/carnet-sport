@@ -23,12 +23,20 @@ import StoreKit
     private var admin: Bool { V3Store.shared.data?.user.admin == true }
     /// Réservé à l'administrateur : voir l'app comme quelqu'un sans abonnement. Ne peut que retirer l'accès, jamais l'ouvrir.
     @Published var asFree = UserDefaults.standard.bool(forKey: "adminAsFree") { didSet { UserDefaults.standard.set(asFree, forKey: "adminAsFree") } }
-    private var hidden: Bool { asFree && admin && !AppMode.proches }
+    private var hidden: Bool { asFree && admin && !AppMode.free }
     /// L'administrateur garde l'accès pour tester.
-    var unlocked: Bool { !hidden && (active || admin || AppMode.proches) }
+    var unlocked: Bool { !hidden && (active || granted || admin || AppMode.free) }
+
+    /// Accordé par le serveur : compte d'avant la sortie publique (offert), ou abonnement pris sur un autre appareil.
+    /// Gardé par compte sur l'iPhone, pour rester ouvert sans réseau.
+    private var handle: String { V3Store.shared.data?.user.handle ?? "" }
+    private var kept: [String: Double] { handle.isEmpty ? [:] : UserDefaults.standard.dictionary(forKey: "premiumServer-\(handle)") as? [String: Double] ?? [:] }
+    var gift: Bool { !AppMode.free && !hidden && kept["gift"] == 1 }
+    var granted: Bool { gift || !hidden && (kept["until"] ?? 0) > Date().timeIntervalSince1970 * 1000 }
+    private struct Server: Decodable { var pro: Bool; var gift: Bool?; var until: Double? }
 
     func start() {
-        guard !AppMode.proches else { active = true; loading = false; return } // tout est inclus : aucun achat, rien à demander à l'App Store
+        guard !AppMode.free else { active = true; loading = false; return } // tout est inclus : aucun achat, rien à demander à l'App Store
         guard listener == nil else { return }
         listener = Task { @MainActor [weak self] in
             for await r in StoreKit.Transaction.updates {
@@ -48,7 +56,7 @@ import StoreKit
         loading = false
     }
     func refresh() async {
-        guard !AppMode.proches else { active = true; return }
+        guard !AppMode.free else { active = true; return }
         var found: StoreKit.Transaction?, jws = ""
         for await r in StoreKit.Transaction.currentEntitlements {
             if case .verified(let t) = r, [Self.monthlyID, Self.yearlyID].contains(t.productID), t.revocationDate == nil { found = t; jws = r.jwsRepresentation }
@@ -62,11 +70,18 @@ import StoreKit
         for s in states {
             if case .verified(let i) = s.renewalInfo, i.currentProductID == plan { renews = i.willAutoRenew }
         }
-        // Fin de l'abonnement : on revient à une couleur gratuite.
-        let lost = !unlocked && V3Store.shared.data != nil && V3C.palette.premium
-        if lost { UserDefaults.standard.set("orange", forKey: "v3Accent") }
         // Le serveur vérifie l'achat, puis montre l'anneau aux autres.
-        if V3Store.shared.data?.user.handle.isEmpty == false { _ = try? await Social.shared.call("/me/premium", "POST", ["jws": jws]) }
+        let who = handle
+        guard !who.isEmpty else { return }
+        var reply = try? await Social.shared.get(Server.self, "/me/premium", "POST", ["jws": jws])
+        // Reçu refusé (remboursé, par exemple) : on demande quand même ce que le serveur accorde à ce compte.
+        if reply == nil, !jws.isEmpty { reply = try? await Social.shared.get(Server.self, "/me/premium", "POST", ["jws": ""]) }
+        guard let r = reply else { return }
+        let new: [String: Double] = ["gift": r.gift == true ? 1 : 0, "until": r.pro ? r.until ?? 0 : 0]
+        let key = "premiumServer-\(who)"
+        if UserDefaults.standard.dictionary(forKey: key) as? [String: Double] != new { objectWillChange.send(); UserDefaults.standard.set(new, forKey: key) }
+        // Fin de l'abonnement : on revient à une couleur gratuite. Seulement après la réponse du serveur, qui peut avoir offert Premium.
+        if !unlocked && V3C.palette.premium { UserDefaults.standard.set("orange", forKey: "v3Accent") }
     }
     func buy(_ p: Product) async {
         busy = true; error = ""
@@ -88,7 +103,7 @@ import StoreKit
         catch { self.error = "Restauration annulée." }
         busy = false
     }
-    /// « Soit 1,67 € par mois »
+    /// « Soit 2,92 € par mois »
     var yearlyPerMonth: String? { yearly.map { ($0.price / 12).formatted($0.priceFormatStyle) } }
     /// Économie de l'annuel par rapport à douze mois.
     var saving: Int? {
@@ -142,7 +157,7 @@ struct V3ProStar: View {
 /// « Cette étoile signale ce qui est inclus dans Premium. »
 struct V3ProStarLegend: View {
     var body: some View {
-        HStack(spacing: 8) { V3ProStar(size: 16).accessibilityHidden(true); Text(AppMode.proches ? "Cette étoile signale ce qui fera partie de l'abonnement plus tard. Pour toi, tout est inclus." : "Cette étoile signale tout ce que Premium débloque dans l'app.").font(.footnote).foregroundStyle(.secondary) }
+        HStack(spacing: 8) { V3ProStar(size: 16).accessibilityHidden(true); Text(AppMode.free ? "Cette étoile signale ce qui fera partie de l'abonnement plus tard. Pour toi, tout est inclus." : "Cette étoile signale tout ce que Premium débloque dans l'app.").font(.footnote).foregroundStyle(.secondary) }
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -281,19 +296,31 @@ struct V3PremiumPage: View {
     private var product: Product? { pro.plan == Premium.yearlyID ? pro.yearly : pro.monthly }
     private var day: String { guard let d = pro.until else { return "" }; let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "d MMMM yyyy"; return f.string(from: d) }
     var body: some View {
-        V3Page(title: AppMode.proches ? "Tout est inclus" : "Premium") {
+        V3Page(title: AppMode.free ? "Tout est inclus" : "Premium") {
             if AppMode.solo {
                 VStack(alignment: .leading, spacing: 10) {
                     V3ProStar(size: 34)
                     Text("Toute l'app est à toi").font(.title2.weight(.bold))
                     Text("Le coach, l'alimentation avancée et les thèmes, sans rien payer.").foregroundStyle(.secondary)
                 }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
-            } else if AppMode.proches {
+            } else if AppMode.free {
                 VStack(alignment: .leading, spacing: 10) {
                     V3ProStar(size: 34)
                     Text("Merci d'être parmi les premiers").font(.title2.weight(.bold))
                     Text("Tu as toute l'app, sans rien payer : le coach, l'alimentation avancée et les thèmes. En échange, dis-moi ce qui te plaît et ce qui coince.").foregroundStyle(.secondary)
                     NavigationLink(value: V3Route.feedback) { Text("Donner mon avis") }.buttonStyle(V3PrimaryStyle(height: 50)).padding(.top, 6)
+                }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+            } else if pro.gift && !pro.active {
+                VStack(alignment: .leading, spacing: 10) {
+                    V3ProStar(size: 34)
+                    Text("Premium t'est offert").font(.title2.weight(.bold))
+                    Text("Tu étais là avant la sortie de \(AppMode.name) : tu gardes le coach, l'alimentation avancée et les thèmes, à vie et sans rien payer. Merci !").foregroundStyle(.secondary)
+                }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+            } else if pro.granted && !pro.active {
+                VStack(alignment: .leading, spacing: 10) {
+                    V3ProStar(size: 34)
+                    Text("Premium est actif").font(.title2.weight(.bold))
+                    Text("Ton abonnement a été pris avec un autre compte Apple. Pour le changer ou l'annuler, utilise l'appareil où tu t'es abonné.").foregroundStyle(.secondary)
                 }.fixedSize(horizontal: false, vertical: true).padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
             } else if pro.active {
                 VStack(alignment: .leading, spacing: 4) {
@@ -319,8 +346,8 @@ struct V3PremiumPage: View {
                 if !pro.error.isEmpty { Text(pro.error).font(.footnote).foregroundStyle(.secondary) }
             }
             V3ProStarLegend().padding(.horizontal, 16)
-            if pro.unlocked { Button { CoachUI.shared.intro = true } label: { V3Row(leading: V3ProStar(size: 22).frame(width: 26), title: "Revoir la présentation", subtitle: AppMode.proches ? "Le coach, l'alimentation et le reste" : "Tout ce que Premium débloque").v3Card(22) }.buttonStyle(V3PressStyle()) }
-            if store.data?.user.admin == true && !AppMode.proches {
+            if pro.unlocked { Button { CoachUI.shared.intro = true } label: { V3Row(leading: V3ProStar(size: 22).frame(width: 26), title: "Revoir la présentation", subtitle: AppMode.free ? "Le coach, l'alimentation et le reste" : "Tout ce que Premium débloque").v3Card(22) }.buttonStyle(V3PressStyle()) }
+            if store.data?.user.admin == true && !AppMode.free {
                 V3Header("Test (toi seul le vois)")
                 Toggle(isOn: Binding(get: { pro.asFree }, set: { pro.asFree = $0; Task { await pro.refresh() } })) {
                     VStack(alignment: .leading, spacing: 2) { Text("Voir l'app sans Premium").font(.callout.weight(.semibold)); Text("Comme quelqu'un qui n'est pas ou plus abonné. Un thème exclusif repasse à l'orange.").font(.footnote).foregroundStyle(.secondary) }

@@ -58,7 +58,7 @@ struct V3Avatar: View {
         }
         .frame(width: size, height: size).clipShape(Circle())
         .overlay { if let ring { Circle().stroke(ring, lineWidth: 3) } }
-        .v3Ring(gold ?? (pro.active && ring == nil), size: size)
+        .v3Ring(gold ?? ((pro.active || pro.granted) && ring == nil), size: size)
     }
 }
 

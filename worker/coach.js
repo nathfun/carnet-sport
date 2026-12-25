@@ -4,7 +4,7 @@
 import { getAccount } from './accounts.js';
 const HAIKU = 'claude-haiku-5-5', SONNET = 'claude-sonnet-5-6';
 const PRICE = { [HAIKU]: [.1, .5], [SONNET]: [2, 10] };
-const T1 = 500000, T2 = 1000000, DAILY = 3, PER_MIN = 8, CONSENT = 1;
+const T1 = 250000, T2 = 500000, DAILY = 3, PER_MIN = 8, CONSENT = 1;
 const usd = (m, i, o) => Math.ceil(i * PRICE[m][0] + o * PRICE[m][1]);
 
 /* ---------- compteur (un par personne, plus un pour toute l'app) ---------- */
@@ -12,13 +12,18 @@ export class CoachMeter {
   constructor(state) { this.s = state.storage; }
   async fetch(req) {
     const b = await req.json(), now = Date.now(), out = o => new Response(JSON.stringify(o));
+    if (b.op === 'forget') { await this.s.delete('w:' + b.who); return out({ ok: true }); }
     if (b.op === 'wipe') { await this.s.deleteAll(); return out({ ok: true }); }
     let m = (await this.s.get('m')) || {}; if (m.p !== b.p) m = { p: b.p, c: 0, n: 0, h: [], w: m.w || [], d: m.d, dn: m.dn };
     if (m.d !== b.d) { m.d = b.d; m.dn = 0; } m.h = (m.h || []).filter(x => now - x.t < 120e3); m.w = (m.w || []).filter(t => now - t < 60e3); m.dn ||= 0;
     const used = m.c + m.h.reduce((a, x) => a + x.e, 0), tier = used >= T2 ? 2 : used >= T1 ? 1 : 0, left = tier === 2 ? Math.max(0, DAILY - m.dn) : -1;
-    if (b.op === 'peek') return out({ tier, left, cost: m.c, n: m.n });
+    if (b.op === 'peek') return out({ tier, left, cost: m.c, n: m.n, k: m.k || 0 });
     if (b.op === 'take') {
-      if (b.cap != null) { if (used + b.est > b.cap) return out({ ok: false, why: 'cap' }); }
+      if (b.cap != null) {
+        /* Le plafond de l'app suit le nombre d'abonnés qui parlent au coach ce mois-ci (b.per chacun), sans jamais dépasser b.max. */
+        if (b.per && b.who && await this.s.get('w:' + b.who) !== b.p) { await this.s.put('w:' + b.who, b.p); m.k = (m.k || 0) + 1; await this.s.put('m', m); }
+        if (used + b.est > Math.min(b.cap + (b.per || 0) * (m.k || 0), Math.max(b.cap, b.max || 0))) return out({ ok: false, why: 'cap' });
+      }
       else {
         if (m.w.length >= PER_MIN) return out({ ok: false, why: 'rate', tier, left });
         if (tier === 2 && b.kind !== 'chat') return out({ ok: false, why: 'calc', tier, left });
@@ -32,7 +37,7 @@ export class CoachMeter {
   }
 }
 const meter = async (env, name, b) => (await env.COACH.get(env.COACH.idFromName(name)).fetch('https://coach/', { method: 'POST', body: JSON.stringify(b) })).json();
-export const wipeCoach = async (env, u) => { await env.KV.delete('co:' + u); const L = (await env.KV.get('meta:coach', 'json')) || []; if (L.includes(u)) await env.KV.put('meta:coach', JSON.stringify(L.filter(x => x !== u))); if (env.COACH) await meter(env, 'u:' + u, { op: 'wipe' }).catch(() => { }); };
+export const wipeCoach = async (env, u) => { await env.KV.delete('co:' + u); const L = (await env.KV.get('meta:coach', 'json')) || []; if (L.includes(u)) await env.KV.put('meta:coach', JSON.stringify(L.filter(x => x !== u))); if (env.COACH) { await meter(env, 'u:' + u, { op: 'wipe' }).catch(() => { }); await meter(env, 'app', { op: 'forget', who: u }).catch(() => { }); } };
 
 /* Le mois d'une personne commence à la date de son abonnement (le 31 devient le 30 ou le 28 si besoin). */
 export function period(user, now = Date.now()) {
@@ -40,6 +45,8 @@ export function period(user, now = Date.now()) {
   const start = at(y, mo) <= now ? at(y, mo) : at(y, mo - 1), end = start === at(y, mo) ? at(y, mo + 1) : at(y, mo); return { start, end };
 }
 const month = () => new Date().toISOString().slice(0, 7), today = () => new Date().toISOString().slice(0, 10), capOf = env => Math.round((+env.COACH_CAP || 5) * 1e6);
+/* Par abonné, quand Premium est payant : 0,30 $ de plus par mois, et 50 $ au total tant que COACH_MAX ne dit pas autre chose. */
+const perOf = env => Math.round((+env.COACH_PAR_ABONNE || .3) * 1e6), maxOf = env => Math.round((+env.COACH_MAX || 50) * 1e6);
 
 /* ---------- consignes ---------- */
 const TONES = { direct: 'Ton direct : phrases courtes, va droit au conseil.', doux: 'Ton encourageant et chaleureux, sans exagérer ni flatter.', tech: 'Ton technique : explique le mécanisme avec les bons termes, brièvement.' };
@@ -94,16 +101,16 @@ export async function ask(env, model, kind, tone, messages, short, adult) {
 }
 
 /* ---------- routes ---------- */
-export async function coachRoute({ env, req, p, user, me, body, json, isPro }) {
+export async function coachRoute({ env, req, p, user, me, body, json, isPro, paid }) {
   const list = (await env.KV.get('meta:coach', 'json')) || [], co = await env.KV.get('co:' + me, 'json'), consent = co && co.v === CONSENT ? co : null;
   // Pendant les tests, seuls l'administrateur et les comptes qu'il a choisis passent, même avec un achat simulé.
-  const allowed = !!user.admin || (env.COACH_OPEN === '1' ? isPro(user) : list.includes(me)), ready = !!(env.ANTHROPIC_API_KEY && env.COACH), P = period(user), mine = { p: 'p' + P.start, d: today() };
+  const allowed = !!user.admin || (env.COACH_OPEN === '1' ? isPro(user) : list.includes(me)), grow = paid && env.COACH_OPEN === '1', ready = !!(env.ANTHROPIC_API_KEY && env.COACH), P = period(user), mine = { p: 'p' + P.start, d: today() };
   if (p === '/coach/status' && req.method === 'GET') { const m = ready && allowed ? await meter(env, 'u:' + me, { op: 'peek', ...mine }) : { tier: 0, left: -1 }; return json(req, { ready, allowed, consent: consent ? { health: !!consent.health, food: !!consent.food, age: consent.age || '' } : null, tier: m.tier, left: m.left, resets: P.end }); }
   if (p === '/coach/consent' && req.method === 'POST') { if (body.on === true) { const age = ['15', '18'].includes(body.age) ? body.age : '', full = age !== '15'; await env.KV.put('co:' + me, JSON.stringify({ v: CONSENT, at: Date.now(), age, health: full && body.health === true, food: full && body.food === true })); } else await env.KV.delete('co:' + me); return json(req, { ok: true }); }
   if (p === '/coach/admin') {
     if (!user.admin) return json(req, { error: 'réservé à l\'administrateur' }, 403); let L = list;
     if (req.method === 'POST') { const u = String(body.u || '').trim().toLowerCase().replace(/^@/, ''); if (body.on && !(await getAccount(env, u))) return json(req, { error: 'Pseudo inconnu.' }, 404); L = list.filter(x => x !== u); if (body.on) L.push(u); await env.KV.put('meta:coach', JSON.stringify(L.slice(-50))); }
-    const g = env.COACH ? await meter(env, 'app', { op: 'peek', p: month(), d: today() }) : { cost: 0, n: 0 }; return json(req, { ready, users: L, cost: g.cost / 1e6, n: g.n, cap: capOf(env) / 1e6, open: env.COACH_OPEN === '1' });
+    const g = env.COACH ? await meter(env, 'app', { op: 'peek', p: month(), d: today() }) : { cost: 0, n: 0 }; return json(req, { ready, users: L, cost: g.cost / 1e6, n: g.n, cap: (grow ? Math.min(capOf(env) + perOf(env) * (g.k || 0), Math.max(capOf(env), maxOf(env))) : capOf(env)) / 1e6, open: env.COACH_OPEN === '1' });
   }
   const kind = p === '/coach/day' ? 'day' : p === '/coach/week' ? 'week' : p === '/coach/chat' ? 'chat' : ''; if (!kind || req.method !== 'POST') return json(req, { error: 'introuvable' }, 404);
   const no = (why, error, code = 403) => json(req, { error, why, resets: P.end }, code);
@@ -115,7 +122,7 @@ export async function coachRoute({ env, req, p, user, me, body, json, isPro }) {
   const id = crypto.randomUUID(), size = d.length + hist.reduce((a, x) => a + x.content.length, 0) + 6900, est = m => usd(m, size / 2.6, KINDS[kind].max), first = kind === 'week' ? est(SONNET) + est(HAIKU) : est(HAIKU);
   const t = await meter(env, 'u:' + me, { op: 'take', ...mine, kind, est: first, id });
   if (!t.ok) return t.why === 'rate' ? no('rate', 'Doucement, laisse-moi une minute pour répondre.', 429) : no(t.why, t.why === 'day' ? 'Tu as beaucoup discuté ce mois-ci. On en reparle demain.' : 'Analyse calculée par l\'app.', 429);
-  const g = await meter(env, 'app', { op: 'take', p: month(), d: today(), cap: capOf(env), est: first, id });
+  const g = await meter(env, 'app', { op: 'take', p: month(), d: today(), cap: capOf(env), ...(grow ? { per: perOf(env), max: maxOf(env), who: me } : {}), est: first, id });
   let cost = 0, res = null, refused = false;
   if (g.ok) {
     if (kind === 'chat' && t.tier) { hist = hist.slice(t.tier === 2 ? -3 : -5); while (hist[0].role !== 'user') hist.shift(); }

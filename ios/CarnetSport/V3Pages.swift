@@ -470,7 +470,7 @@ struct V3SettingsPage: View {
             }.buttonStyle(V3PressStyle())
             NavigationLink(value: V3Route.premium) {
                 V3Row(leading: V3StarShape().fill(V3Gold.ink).frame(width: 20, height: 20).frame(width: 32, height: 32).background(V3Gold.fill, in: RoundedRectangle(cornerRadius: 9)),
-                      title: AppMode.proches ? "Tout est inclus" : "Premium", subtitle: AppMode.solo ? "Coach, alimentation et thèmes" : AppMode.proches ? "Tu fais partie des premiers" : pro.active ? "Actif" : "Coach, alimentation avancée et thèmes exclusifs")
+                      title: AppMode.free ? "Tout est inclus" : "Premium", subtitle: AppMode.solo ? "Coach, alimentation et thèmes" : AppMode.free ? "Tu fais partie des premiers" : pro.gift ? "Offert, à vie" : pro.active || pro.granted ? "Actif" : "Coach, alimentation avancée et thèmes exclusifs")
             }.buttonStyle(V3PressStyle()).v3Card()
             if !AppMode.solo { V3Group {
                 NavigationLink(value: V3Route.feedback) { V3Row(leading: Image(systemName: "exclamationmark.bubble").font(.system(size: 19)).foregroundStyle(V3C.accentSoft).frame(width: 32), title: "Signaler un problème", subtitle: "Un bug, une idée, une remarque") }.buttonStyle(V3PressStyle())

@@ -5,6 +5,7 @@
 // conservées telles quelles : c'est la copie de secours d'avant les comptes.
 import { coachRoute, CoachMeter, wipeCoach } from './coach.js';
 import { LEGAL } from './legal.js';
+import { readPurchase, readNotice, track } from './achats.js';
 import { getAccount as getUser, quickAccount, findAccount, saveAccount, dropAccount, startsWith, allAccounts, listAccounts, migrate } from './accounts.js';
 const ORIGINS = ['https://nathfun.github.io', 'http://localhost:8765'];
 const APP_URL = 'https://nathfun.github.io/carnet-sport/';
@@ -150,20 +151,20 @@ const bad = t => BAD.test(String(t || '').toLowerCase().normalize('NFD').replace
 const MINPW = 8;
 
 /* ---------- Premium ---------- */
-/* Version « Proches » : tout est inclus pour chaque compte. L'inscription est ouverte : le code d'invitation a été retiré le 24/12/2026. */
+/* Serveur de Braize (PROCHES=1) : tout est inclus pour chaque compte, tant que PREMIUM ne vaut pas "payant".
+   Le jour de la sortie publique : PREMIUM = "payant" et PREMIUM_DEPUIS = la date. Les comptes créés avant gardent Premium offert, à vie.
+   L'inscription est ouverte : le code d'invitation a été retiré le 24/12/2026. */
 const closed = env => env.PROCHES === '1';
-let FREE = false;
-const isPro = x => !!x && (FREE || !!(x.premium && x.premium.until > Date.now()));
-const PREMIUM_IDS = ['com.nathfun.premium.mensuel', 'com.nathfun.premium.annuel'];
-/* Lit l'achat signé par l'App Store. Sans vérification de la signature, n'importe qui pourrait se déclarer Premium :
-   le vrai serveur refuse donc tout tant que cette vérification (certificats d'Apple) n'est pas en place.
-   Le serveur de test accepte seulement les achats simulés par Xcode. */
-function readPurchase(env, jws) {
-  let t; try { const b = String(jws).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); t = JSON.parse(atob(b + '='.repeat((4 - b.length % 4) % 4))); } catch (_) { return { error: 'Achat illisible.' }; }
-  if (env.DEV !== '1' || t.environment !== 'Xcode') return { error: 'La vérification des achats n\'est pas encore activée.' };
-  if (!PREMIUM_IDS.includes(t.productId) || t.revocationDate || !(+t.expiresDate > Date.now())) return { error: 'Aucun abonnement actif.' };
-  return { premium: { product: t.productId, until: +t.expiresDate } };
+let FREE = false, SINCE = 0;
+const gift = x => !!SINCE && !((x.created || 0) >= SINCE);
+const isPro = x => !!x && (FREE || gift(x) || !!(x.premium && x.premium.until > Date.now()));
+const buyOpts = env => ({ apps: APPLE_APPS(env), dev: env.DEV === '1', root: env.DEV === '1' ? env.APPLE_ROOT : undefined });
+async function setPremium(env, user, premium) {
+  if (JSON.stringify(user.premium || null) === JSON.stringify(premium)) return;
+  await saveAccount(env, { ...user, premium }, { was: user }); user.premium = premium;
 }
+/* Retire à un compte un abonnement passé sur un autre compte ou remboursé. */
+async function losePremium(env, u, tx) { const x = u && await getUser(env, u); if (x && x.premium && x.premium.tx === tx) await setPremium(env, x, null); }
 
 /* ---------- comptes ---------- */
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -210,6 +211,7 @@ async function deleteAccount(env, u) {
   await env.KV.delete('du:' + u); await delPrefix(env, 'ph:' + u + ':'); await delPrefix(env, 'rc:dish:' + u + ':'); await delPrefix(env, 'rc:act:' + u + ':');
   await delPrefix(env, 'm:' + u + ':'); await delPrefix(env, 'r:' + u + ':'); await delPrefix(env, 'act2:' + u + ':');
   const ux = (await getUser(env, u)) || { u }; if (ux.apple && ux.apple.rt) await appleCall(env, '/auth/revoke', ux.apple.aud, { token: ux.apple.rt, token_type_hint: 'refresh_token' });
+  if (ux.premium && ux.premium.tx) { const k = 'tx:' + ux.premium.tx, x = await env.KV.get(k, 'json'); if (x && x.u === u) { delete x.u; await env.KV.put(k, JSON.stringify(x)); } }
   await dropAccount(env, ux);
   await Promise.all(['st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'rx:'].map(k => env.KV.delete(k + u)));
   names.delete(u);
@@ -444,7 +446,7 @@ export class PushTimer {
 
 export default {
   async fetch(req, env, ctx) {
-    FREE = closed(env);
+    FREE = closed(env) && env.PREMIUM !== 'payant'; SINCE = closed(env) && !FREE ? Date.parse(env.PREMIUM_DEPUIS || '') || 0 : 0;
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
     const url = new URL(req.url), p = url.pathname.replace(/\/+$/, '') || '/';
     if (p === '/') return json(req, { ok: true, app: 'carnet-sport-sync', strava: !!env.STRAVA_CLIENT_ID });
@@ -490,6 +492,15 @@ export default {
       const hook = await ensureWebhook(env, url.origin);
       const n = await backfill(env, su);
       return page('Strava connecté ✓', `${n > 0 ? n + ' sortie(s) ajoutée(s). ' : ''}${hook ? 'Tes prochaines courses et sorties vélo arriveront toutes seules dans l\'app.' : 'Les nouvelles sorties seront récupérées à chaque ouverture de l\'app.'}`);
+    }
+
+    // ---- App Store : Apple prévient des renouvellements, remboursements et paiements refusés. Seule sa signature compte. ----
+    if (p === '/apple/achats' && req.method === 'POST') {
+      const n = await readNotice(((await req.json().catch(() => null)) || {}).signedPayload, buyOpts(env)); if (!n) return json(req, { error: 'signature refusée' }, 400);
+      if (n.none) return json(req, { ok: true });
+      const r = await track(env, n.t, '', n.grace), x = r.u && await getUser(env, r.u);
+      if (x && (r.premium || (x.premium && x.premium.tx === String(n.t.originalTransactionId)))) await setPremium(env, x, r.premium);
+      return json(req, { ok: true });
     }
 
     // ---- comptes : routes publiques ----
@@ -652,11 +663,16 @@ export default {
     }
     if (p === '/me/premium' && req.method === 'POST') {
       if (me === LEG) return json(req, { pro: false });
-      const r = body.jws ? readPurchase(env, body.jws) : { premium: null }; if (r.error) return json(req, { error: r.error }, 400);
-      if (JSON.stringify(user.premium || null) !== JSON.stringify(r.premium)) { user.premium = r.premium; await saveAccount(env, user, { was: user }); }
-      return json(req, { pro: isPro(user) });
+      const state = () => json(req, { pro: isPro(user), gift: gift(user), until: (user.premium && user.premium.until) || 0 });
+      /* Aucun achat sur cet appareil : l'abonnement a pu être pris sur un autre, il court jusqu'à sa date. */
+      if (!body.jws) { if (env.DEV === '1' && user.premium && !user.premium.tx) await setPremium(env, user, null); return state(); }
+      const t = await readPurchase(body.jws, buyOpts(env)); if (!t) return json(req, { error: 'Achat refusé : il ne vient pas de l\'App Store.' }, 400);
+      if (t.simulated) { if (t.revocationDate || !(+t.expiresDate > Date.now())) return json(req, { error: 'Aucun abonnement actif.' }, 400); await setPremium(env, user, { product: t.productId, until: +t.expiresDate }); return state(); }
+      const r = await track(env, t, me), tx = String(t.originalTransactionId); if (r.prev) await losePremium(env, r.prev, tx);
+      if (!r.premium) { await losePremium(env, r.u, tx); return json(req, { error: 'Aucun abonnement actif.' }, 400); }
+      await setPremium(env, user, r.premium); return state();
     }
-    if (p.startsWith('/coach/')) return me === LEG ? json(req, { error: 'Crée d\'abord ton compte.' }, 400) : coachRoute({ env, req, p, user, me, body, json, isPro });
+    if (p.startsWith('/coach/')) return me === LEG ? json(req, { error: 'Crée d\'abord ton compte.' }, 400) : coachRoute({ env, req, p, user, me, body, json, isPro, paid: !FREE });
     if (p === '/me/export' && req.method === 'GET') {
       const st = await env.KV.get(stKey(me), 'json'), F = await getF(env, me), media = await listMedia(env, me);
       return json(req, { format: 'antares-export-1', exported: new Date().toISOString(),

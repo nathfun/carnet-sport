@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Tests
-        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1 && node tests/comptes.mjs | tail -1 && node tests/solo.mjs | tail -1
+        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1 && node tests/comptes.mjs | tail -1 && node tests/solo.mjs | tail -1 && node tests/achats.mjs | tail -1
       - name: Installer wrangler
         run: npm i -g wrangler@3
       - name: Configuration
@@ -28,6 +28,7 @@ jobs:
           if [ -z "$ID" ]; then wrangler kv namespace create carnet-sync-proches; ID=$(find_id); fi
           [ -n "$ID" ] || { echo "::error::Impossible de créer la base des proches"; exit 1; }
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
+          # Sortie publique : ajouter PREMIUM = "payant" et PREMIUM_DEPUIS = "2027-01-31" (la date du jour J). Les comptes créés avant gardent Premium offert.
           printf '\n[vars]\nPROCHES = "1"\nCOACH_OPEN = "1"\nCOACH_CAP = "5"\nAPP_NAME = "Braize"\n' >> wrangler.toml
       # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo. Personne d'autre n'y a accès (worker/index.js, solo).
       - name: Lien Strava en lecture (administrateur)
