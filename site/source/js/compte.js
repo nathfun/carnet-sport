@@ -3,7 +3,7 @@
 // séances (program), semaine (plans) et réglages (set). Tout le reste repart sans être touché.
 B.ligne=document.documentElement.dataset.site=='1';B.google=document.documentElement.dataset.google=='1';
 if(B.ligne){
-const {$,parId,S,dis}=B,exemple=B.garde,DRAP='braize-co',copie=x=>JSON.parse(JSON.stringify(x)),pareil=(a,b)=>JSON.stringify(a)==JSON.stringify(b),num=v=>parseFloat(String(v??'').replace(',','.'))||0;
+const {$,parId,LIB,S,dis}=B,exemple=B.garde,DRAP='braize-co',copie=x=>JSON.parse(JSON.stringify(x)),pareil=(a,b)=>JSON.stringify(a)==JSON.stringify(b),num=v=>parseFloat(String(v??'').replace(',','.'))||0;
 let R=null,rev=0,dep={},sale=new Set,t=0,envoi=null,priv=null;
 const api=async(p,o={})=>{const r=await fetch('/api'+p,{cache:'no-store',...o,headers:o.body?{'Content-Type':'application/json'}:{}});let j={};try{j=await r.json()}catch(e){}
  if(r.status==401&&B.vrai){sortir();location.hash='#connexion';dis('Ta session a expiré, reconnecte-toi')}return{ok:r.ok,s:r.status,j}},post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b||{})});
@@ -19,7 +19,10 @@ const lire=()=>{S.seances=liste(R.program).map(p=>({id:p.id,n:p.name||'Séance',
  const s=R.set||{},m={before:true,eve:false,flame:true,idle:true,weigh:false,...s.rem};
  S.regl={perWeek:+s.goal||1,exRest:+s.exRest||180,fcmax:fcmax(),sports:(s.sports||Object.keys(SP)).map(k=>SP[k]),vis:VIS[priv?.vis]||'amis',sorties:priv?.share?.run||priv?.share?.bike?1:0};for(const k of['before','eve','flame','idle','weigh'])S.regl[k]=m[k]?1:0;
  const w=liste(R.body?.weights).at(-1)?.kg;S.profil={...B.neuf().profil,...(w?{w:+w}:{}),...(R.body?.h?{h:+R.body.h}:{}),...(R.body?.birth?{age:age()}:{})};
- dep={seances:copie(S.seances),semaine:copie(S.semaine),regl:copie(S.regl)}};
+ dep={seances:copie(S.seances),semaine:copie(S.semaine),regl:copie(S.regl)};prise()};
+// Ce que Braizy (coach.js, coachia.js) a changé : on compare avec la dernière prise, puis on envoie seulement ces rubriques.
+let avant={};const COACH_=['program','plans','set','coach','coachIA','deload'],prise=()=>{for(const k of COACH_)avant[k]=JSON.stringify(R[k])};
+const sauve=()=>{const L=COACH_.filter(k=>JSON.stringify(R[k])!=avant[k]);if(!L.length)return;L.forEach(marque);lire();etat('Enregistrement…');clearTimeout(t);t=setTimeout(envoyer,300);if(L.some(k=>k!='coachIA'))B.encore?.()};
 // On garde l'ancienne valeur quand elle dit la même chose, pour ne rien réécrire pour rien.
 const gar=(a,b)=>a!=null&&String(a)==String(b)?a:b;
 const programme=()=>S.seances.map(s=>{const o=s._||{sub:''};return{...o,id:s.id,name:s.n,ex:s.ex.map(e=>{const a=e._||{n:parId[e.id].n,q:parId[e.id].n+' technique'};return{...a,id:e.id,sets:gar(a.sets,e.sets),reps:gar(a.reps,e.reps),rest:gar(a.rest,e.rest)}})}});
@@ -35,28 +38,30 @@ const garde=()=>{try{localStorage.setItem('braize-repas',JSON.stringify({menu:S.
  const chg=!pareil(S.seances,dep.seances),sem=!pareil(S.semaine,dep.semaine);
  if(chg){if(dep.seances.some(s=>s.id=='prday')&&!S.seances.some(s=>s.id=='prday')){R.set={...R.set,prSession:false};marque('set')}R.program=programme();marque('program')}
  if(sem||S.seances.length!=dep.seances.length){const av=JSON.stringify(liste(R.plans));semaine();if(JSON.stringify(R.plans)!=av)marque('plans')}
- reglages();dep={seances:copie(S.seances),semaine:copie(S.semaine),regl:copie(S.regl)};
+ reglages();dep={seances:copie(S.seances),semaine:copie(S.semaine),regl:copie(S.regl)};prise();
  if(sale.size){etat('Enregistrement…');clearTimeout(t);t=setTimeout(envoyer,1200)}};
 const etat=x=>{B.etat=x;const e=$('#esy');if(e)e.textContent=x};
-const envoyer=()=>envoi??=(async()=>{clearTimeout(t);try{for(let i=0;i<4&&sale.size;i++){const k=[...sale];sale.clear();const r=await api('/state',{method:'PUT',body:JSON.stringify({base:rev,data:R})});
+// Une rubrique vide ajoutée ici pour les calculs ne part pas : elle pourrait remplacer celle de l'app.
+const vides=new Set,propre=()=>{const d={...R};for(const k of vides)if(!R._mt[k]&&!Object.keys(R[k]||{}).length)delete d[k];return d};
+const envoyer=()=>!sale.size?Promise.resolve(envoi):envoi??=(async()=>{clearTimeout(t);try{for(let i=0;i<4&&sale.size;i++){const k=[...sale];sale.clear();const r=await api('/state',{method:'PUT',body:JSON.stringify({base:rev,data:propre()})});
    if(r.ok){rev=r.j.rev;continue}k.forEach(x=>sale.add(x));if(r.s==401)return;if(r.s!=409)throw 0;
    // L'iPhone a écrit entre-temps : on repart de sa version, et on y remet seulement ce qui a changé ici.
-   const n=await api('/state');if(!n.ok)throw 0;const N=n.j.data||{};N._mt={...N._mt};for(const x of sale){N[x]=R[x];N._mt[x]=R._mt[x]}R=N;rev=n.j.rev;B.relire=1}
+   const n=await api('/state');if(!n.ok)throw 0;const N=n.j.data||{};N._mt={...N._mt};for(const x of sale){N[x]=R[x];N._mt[x]=R._mt[x]}R=N;rev=n.j.rev;prise();B.relire=1}
   if(sale.size)throw 0;etat('Enregistré sur ton compte')}catch(e){etat('Pas encore enregistré, nouvel essai dans un instant');t=setTimeout(envoyer,8000)}finally{envoi=null}})();
 // ---- entrer, sortir ----
 const ouvre=async()=>{const[m,s,o]=await Promise.all([api('/me'),api('/state'),api('/social/me')]);if(!m.ok||!s.ok)return m.s==401||s.s==401?'non':'panne';
  R=s.j.data||{log:[]};R._mt??={};rev=s.j.rev||0;priv=o.ok?o.j.privacy:null;B.vrai=B.moi=m.j;S.co=2;let r={};try{r=JSON.parse(localStorage.getItem('braize-repas'))||{}}catch(e){}S.menu=r.menu||{};S.ok=r.ok||{};lire();
- window.CARNET={S:()=>({log:[],program:[],plans:[],set:{},...R}),metaOf:id=>parId[id]||liste(R.lib).find(x=>x.id==id)||{},save(){},body:()=>({h:R.body?.h,age:age(),w:S.profil.w})};window.PROFILE={sports:()=>R.set?.sports||Object.keys(SP),has:k=>(R.set?.sports||Object.keys(SP)).includes(k),fcmax,zones:()=>({hr:R.set?.zones?.hr||[.65,.81,.89,.97].map(f=>Math.round(f*fcmax()))})};
+ window.CARNET={S:()=>{for(const[k,v]of[['log',[]],['program',[]],['plans',[]],['lib',[]],['set',{}]])if(R[k]==null){R[k]=v;vides.add(k)}return R},metaOf:id=>parId[id]||liste(R.lib).find(x=>x.id==id)||{},save:sauve,render(){},toast(){},allEx:()=>new Map([...LIB,...liste(R.lib),...liste(R.program).flatMap(p=>liste(p.ex))].map(e=>[e.id,e])),lastSets:id=>{for(const l of [...liste(R.log)].reverse()){const e=liste(l.ex).find(x=>x.id==id&&x.sets?.length);if(e)return e.sets}return null},body:()=>({h:R.body?.h,age:age(),w:S.profil.w})};window.PROFILE={sports:()=>R.set?.sports||Object.keys(SP),has:k=>(R.set?.sports||Object.keys(SP)).includes(k),fcmax,zones:()=>({hr:R.set?.zones?.hr||[.65,.81,.89,.97].map(f=>Math.round(f*fcmax()))})};
  if(!window.FORME)await new Promise(f=>{const e=document.createElement('script');e.src='js/forme.js';e.onload=e.onerror=f;document.head.append(e)});
  try{localStorage.setItem(DRAP,1)}catch(e){}etat('À jour');
  api('/social/avatar/'+B.moi.u).then(r=>{if(!B.vrai||!/^[A-Za-z0-9+/=]{100,}$/.test(r.j.img||''))return;B.moi.photo='data:image/jpeg;base64,'+r.j.img;B.quiest?.();if(location.hash=='#espace/compte')B.encore?.()}).catch(()=>{});return'ok'};
-const sortir=()=>{try{localStorage.removeItem(DRAP);localStorage.removeItem('braize-repas')}catch(e){}B.vrai=null;S.co=0;R=null;sale.clear();clearTimeout(t);const n=B.neuf();for(const k in n)if(k!='co')S[k]=n[k];B.nav?.()};
+const sortir=()=>{try{localStorage.removeItem(DRAP);localStorage.removeItem('braize-repas')}catch(e){}B.vrai=null;S.co=0;R=null;B.braizy?.oublie();sale.clear();vides.clear();clearTimeout(t);const n=B.neuf();for(const k in n)if(k!='co')S[k]=n[k];B.nav?.()};
 B.garde=()=>B.vrai?garde():exemple();
 B.compte={api,post,ouvre,envoyer,
  entre:async(u,pass)=>{const r=await post('/auth/login',{u,pass});if(!r.ok)return r.j.error||'Serveur injoignable. Réessaie dans un instant.';return await ouvre()=='ok'?'':'Connecté, mais tes données ne répondent pas. Recharge la page.'},
  quitte:async()=>{await envoyer();if(sale.size&&!confirme())return;await post('/auth/logout');sortir();location.hash='#accueil'},
  // relit le compte quand on revient sur la page, sauf pendant qu'on modifie une séance
- frais:async()=>{if(!B.vrai||sale.size||envoi||location.hash.startsWith('#espace/seances/'))return;const r=await api('/state');if(r.ok&&!sale.size&&(r.j.rev!=rev||B.relire)){R=r.j.data||R;R._mt??={};rev=r.j.rev;B.relire=0;lire();B.encore?.()}},
+ frais:async force=>{if(!B.vrai||sale.size||envoi||!force&&location.hash.startsWith('#espace/seances/'))return;const r=await api('/state');if(r.ok&&!sale.size&&(r.j.rev!=rev||B.relire)){R=r.j.data||R;R._mt??={};rev=r.j.rev;B.relire=0;lire();B.encore?.()}},
  autres:j=>{const d=new Date(lundi(Date.now()));d.setDate(d.getDate()+j);const s=iso(d);return liste(R.plans).filter(p=>p.repeat=='week'?p.kind!='muscu'&&liste(p.days).includes(jour(j))&&!liste(p.skip).includes(s):p.date==s).map(p=>p.name||liste(R.program).find(x=>x.id==p.sid)?.name||{run:'Course',bike:'Vélo'}[p.kind]||'Séance')},
  brut:()=>R,
  log:()=>liste(R.log).filter(l=>l&&+l.start>0).sort((a,b)=>a.start-b.start),
