@@ -32,7 +32,8 @@ export default {
       return /^[0-9a-f]{64}$/.test(j.token || '') ? aller('/?co=1#espace', [fini, poser(SES, j.token, 7776000)]) : aller('/?e=google#connexion', [fini]);
     }
 
-    if (!ROUTES[req.method + ' ' + p]) return dire({ error: 'Adresse inconnue.' }, 404);
+    // La photo de profil : le serveur vérifie qui a le droit de la voir.
+    if (!ROUTES[req.method + ' ' + p] && !(req.method === 'GET' && /^\/social\/avatar\/[a-z0-9_.-]{3,20}$/.test(p))) return dire({ error: 'Adresse inconnue.' }, 404);
     // Un autre site ne peut rien demander au nom de la personne connectée.
     if (req.method !== 'GET' && req.headers.get('Origin') !== url.origin) return dire({ error: 'Demande refusée.' }, 403);
     const avant = p === '/auth/login' || p === '/auth/forgot';

@@ -24,6 +24,7 @@ if (!PORT) {
   ok('mon compte', (await (await site('/api/me', { co: C })).json()).name === 'Camille'); ok('sans cookie : refusé', (await site('/api/me')).status === 401);
   ok('autre site : refusé', (await site('/api/state', { m: 'PUT', co: C, b: { base: 0, data: {} }, origine: 'https://mechant.com' })).status === 403); ok('autre site : déconnexion refusée', (await site('/api/auth/logout', { m: 'POST', co: C, origine: 'https://mechant.com' })).status === 403);
   ok('données écrites', (await (await site('/api/state', { m: 'PUT', co: C, b: { base: 0, data: { log: [] } } })).json()).rev === 1); ok('conflit signalé', (await site('/api/state', { m: 'PUT', co: C, b: { base: 0, data: { log: [] } } })).status === 409);
+  await site('/api/me', { co: C }); store.set('av:camille.d', JSON.stringify({ img: 'QUJD'.repeat(40), v: 1 })); ok('photo de profil', (await (await site('/api/social/avatar/camille.d', { co: C })).json()).img.length === 160 && (await site('/api/social/avatar/camille.d')).status === 401); ok('photos privées : route fermée', (await site('/api/media', { co: C })).status === 404);
   for (const [m, p] of [['GET', '/api/admin/users'], ['POST', '/api/me/delete'], ['POST', '/api/auth/register'], ['POST', '/api/auth/web'], ['GET', '/api/strava/status'], ['POST', '/api/coach/chat']]) ok('route fermée : ' + p, (await site(p, { m, co: C, b: m === 'POST' ? {} : undefined })).status === 404);
   r = await site('/api/auth/logout', { m: 'POST', co: C, b: {} }); ok('déconnexion : cookie effacé et session fermée', /Max-Age=0/.test(r.headers.getSetCookie()[0]) && (await site('/api/me', { co: C })).status === 401);
   /* Google */
@@ -41,6 +42,7 @@ if (!PORT) {
 }
 
 /* ---- site ouvert dans un navigateur ---- */
+store.set('av:camille.d', JSON.stringify({ img: '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAB//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', v: 1 }));
 const J = 864e5, now = Date.now(), X = (id, n, k = 40) => ({ id, n, sets: 3, reps: '8-10', rest: 90, q: n + ' technique', garde: 'x' });
 const program = [{ id: 'pecsA', name: 'Pecs A', sub: 'Force', ex: [X('mchest', 'Chest press assis (machine)'), X('mlat', 'Élévations latérales (machine)')] }, { id: 'dosA', name: 'Dos A', sub: '', ex: [X('mrow', 'Rowing machine poitrine appuyée'), X('perso1', 'Mon exercice maison')] }, { id: 'prday', name: 'Séance PR', kind: 'pr', ex: [X('mchest', 'Chest press assis (machine)')] }];
 const log = []; for (let w = 11; w >= 0; w--) log.push({ id: 'a' + w, sid: 'pecsA', name: 'Pecs A', start: now - w * 7 * J - 20 * 36e5, end: now - w * 7 * J - 19 * 36e5, vol: 2400, prs: [], ex: [{ id: 'mchest', n: 'Chest press assis (machine)', sets: [{ kg: 30, r: 10, t: 'e' }, { kg: 50 + (11 - w) * 2.5, r: 8 }, { kg: 50, r: 9 }] }, { id: 'mlat', n: 'Élévations latérales (machine)', sets: [{ kg: 20, r: 12 }] }] }, { id: 'r' + w, kind: 'run', name: 'Course', start: now - w * 7 * J - 60 * 36e5, end: now - w * 7 * J - 59 * 36e5, km: 8.2, sec: 2600, ex: [], vol: 0 });

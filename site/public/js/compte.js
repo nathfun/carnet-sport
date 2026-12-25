@@ -46,9 +46,10 @@ const envoyer=()=>envoi??=(async()=>{clearTimeout(t);try{for(let i=0;i<4&&sale.s
 // ---- entrer, sortir ----
 const ouvre=async()=>{const[m,s,o]=await Promise.all([api('/me'),api('/state'),api('/social/me')]);if(!m.ok||!s.ok)return m.s==401||s.s==401?'non':'panne';
  R=s.j.data||{log:[]};R._mt??={};rev=s.j.rev||0;priv=o.ok?o.j.privacy:null;B.vrai=B.moi=m.j;S.co=2;let r={};try{r=JSON.parse(localStorage.getItem('braize-repas'))||{}}catch(e){}S.menu=r.menu||{};S.ok=r.ok||{};lire();
- window.CARNET={S:()=>({log:[],program:[],plans:[],set:{},...R}),metaOf:id=>parId[id]||{},save(){},body:()=>({h:R.body?.h,age:age(),w:S.profil.w})};window.PROFILE={sports:()=>R.set?.sports||Object.keys(SP),has:k=>(R.set?.sports||Object.keys(SP)).includes(k),fcmax,zones:()=>({hr:R.set?.zones?.hr||[.65,.81,.89,.97].map(f=>Math.round(f*fcmax()))})};
+ window.CARNET={S:()=>({log:[],program:[],plans:[],set:{},...R}),metaOf:id=>parId[id]||liste(R.lib).find(x=>x.id==id)||{},save(){},body:()=>({h:R.body?.h,age:age(),w:S.profil.w})};window.PROFILE={sports:()=>R.set?.sports||Object.keys(SP),has:k=>(R.set?.sports||Object.keys(SP)).includes(k),fcmax,zones:()=>({hr:R.set?.zones?.hr||[.65,.81,.89,.97].map(f=>Math.round(f*fcmax()))})};
  if(!window.FORME)await new Promise(f=>{const e=document.createElement('script');e.src='js/forme.js';e.onload=e.onerror=f;document.head.append(e)});
- try{localStorage.setItem(DRAP,1)}catch(e){}etat('À jour');return'ok'};
+ try{localStorage.setItem(DRAP,1)}catch(e){}etat('À jour');
+ api('/social/avatar/'+B.moi.u).then(r=>{if(!B.vrai||!/^[A-Za-z0-9+/=]{100,}$/.test(r.j.img||''))return;B.moi.photo='data:image/jpeg;base64,'+r.j.img;B.quiest?.();if(location.hash=='#espace/compte')B.encore?.()}).catch(()=>{});return'ok'};
 const sortir=()=>{try{localStorage.removeItem(DRAP);localStorage.removeItem('braize-repas')}catch(e){}B.vrai=null;S.co=0;R=null;sale.clear();clearTimeout(t);const n=B.neuf();for(const k in n)if(k!='co')S[k]=n[k];B.nav?.()};
 B.garde=()=>B.vrai?garde():exemple();
 B.compte={api,post,ouvre,envoyer,
@@ -57,9 +58,9 @@ B.compte={api,post,ouvre,envoyer,
  // relit le compte quand on revient sur la page, sauf pendant qu'on modifie une séance
  frais:async()=>{if(!B.vrai||sale.size||envoi||location.hash.startsWith('#espace/seances/'))return;const r=await api('/state');if(r.ok&&!sale.size&&(r.j.rev!=rev||B.relire)){R=r.j.data||R;R._mt??={};rev=r.j.rev;B.relire=0;lire();B.encore?.()}},
  autres:j=>{const d=new Date(lundi(Date.now()));d.setDate(d.getDate()+j);const s=iso(d);return liste(R.plans).filter(p=>p.repeat=='week'?p.kind!='muscu'&&liste(p.days).includes(jour(j))&&!liste(p.skip).includes(s):p.date==s).map(p=>p.name||liste(R.program).find(x=>x.id==p.sid)?.name||{run:'Course',bike:'Vélo'}[p.kind]||'Séance')},
+ brut:()=>R,
  log:()=>liste(R.log).filter(l=>l&&+l.start>0).sort((a,b)=>a.start-b.start),
- flamme:()=>{const m=new Map,g=(R.set?.sports||['gym']).includes('gym'),but=+R.set?.goal||1;for(const l of liste(R.log)){if(l.kind&&g)continue;const k=lundi(l.start);m.set(k,(m.get(k)||0)+1)}let w=lundi(Date.now()),n=0;const ici=m.get(w)||0,av=x=>lundi(x-864e5);if(ici<but)w=av(w);while((m.get(w)||0)>=but){n++;w=av(w)}return{n,ici,but}},
- records:()=>{const m=new Map;for(const l of B.compte.log())for(const e of liste(l.ex))for(const x of liste(e.sets)){const kg=num(x.kg),r=parseInt(x.r)||0;if(x.t=='e'||kg<=0)continue;let q=m.get(e.id);if(!q)m.set(e.id,q={id:e.id,n:e.n,kg:0,r:0,e1:0,t:0,sem:new Map});q.e1=Math.max(q.e1,r<=1?kg:kg*(1+Math.min(r,12)/30));if(kg>q.kg||kg==q.kg&&r>q.r){q.kg=kg;q.r=r;q.t=l.start}const w=lundi(l.start),p=q.sem.get(w);if(!p||kg>p[0]||kg==p[0]&&r>p[1])q.sem.set(w,[kg,r])}return[...m.values()]}};
+ flamme:()=>{const m=new Map,g=(R.set?.sports||['gym']).includes('gym'),but=+R.set?.goal||1;for(const l of liste(R.log)){if(l.kind&&g)continue;const k=lundi(l.start);m.set(k,(m.get(k)||0)+1)}let w=lundi(Date.now()),n=0;const ici=m.get(w)||0,av=x=>lundi(x-864e5);if(ici<but)w=av(w);while((m.get(w)||0)>=but){n++;w=av(w)}return{n,ici,but}}};
 const confirme=()=>{const a=confirme.vu;confirme.vu=1;if(!a)dis('Un changement n’est pas encore enregistré. Touche encore pour quitter quand même.');return a};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(sale.size)envoyer()}else B.compte.frais()});
 setInterval(()=>{if(!document.hidden&&document.body.dataset.p=='espace')B.compte.frais()},60000);
