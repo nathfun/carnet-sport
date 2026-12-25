@@ -1015,7 +1015,8 @@ export default {
     }
 
     // ---- médias : les miens + les GIF partagés de l'administrateur (jamais les photos du corps) ----
-    const admin = await env.KV.get('meta:admin');
+    // Version « Proches » : aucun partage. Chacun ne reçoit que ses propres photos ; l'app a ses dessins.
+    const admin = closed(env) ? null : await env.KV.get('meta:admin');
     if (p === '/media' && req.method === 'GET') {
       const mine = await listMedia(env, me);
       const shared = admin && admin !== me ? (await listMedia(env, admin)).filter(x => x.ex && x.ex !== 'body' && !String(x.ex).startsWith('act:')).map(x => ({ ...x, shared: true })) : [];

@@ -39,6 +39,8 @@ struct V3DataSection: View {
     @State private var mail = ""
     @State private var mailEdit = false
     @State private var mailNew = ""
+    @State private var askMedia = false
+    @ObservedObject private var store = V3Store.shared
     var body: some View {
         V3Header("Mes données")
         V3Group {
@@ -65,6 +67,24 @@ struct V3DataSection: View {
                     if exporting { ProgressView() }
                 }.padding(.horizontal, 16).frame(minHeight: 58).contentShape(Rectangle())
             }.buttonStyle(V3PressStyle()).disabled(exporting)
+            // Seulement dans la version Proches : les GIF de l'app solo ne sont jamais concernés.
+            if AppMode.proches, !store.mediaIDs.isEmpty {
+                V3Divider(inset: 58)
+                Button { askMedia = true } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "photo.on.rectangle.angled").font(.system(size: 18, weight: .medium)).foregroundStyle(.red).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Supprimer mes GIF et photos d'exercices").font(.body).foregroundStyle(.red)
+                            Text(store.mediaIDs.count > 1 ? "\(store.mediaIDs.count) exercices concernés" : "1 exercice concerné").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }.padding(.horizontal, 16).frame(minHeight: 58).contentShape(Rectangle())
+                }.buttonStyle(V3PressStyle())
+                .confirmationDialog("Supprimer tous tes GIF et photos d'exercices ?", isPresented: $askMedia, titleVisibility: .visible) {
+                    Button("Tout supprimer", role: .destructive) { V3DemoChoice.shared.clear(); PhoneUI.shared.command("delallmedia"); Haptic.note(.success) }
+                    Button("Annuler", role: .cancel) {}
+                } message: { Text("C'est définitif, sur ce téléphone et sur le serveur. Les dessins de l'app et tes photos du corps restent.") }
+            }
             V3Divider(inset: 58)
             Button { typed = ""; askDelete = true } label: {
                 HStack(spacing: 14) {
@@ -83,6 +103,7 @@ struct V3DataSection: View {
         NSourceButton(title: "Sources des calculs et des aliments")
         Text("La suppression efface définitivement ton compte, tes séances, tes photos, tes amis et tes commentaires du serveur.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             .sheet(item: Binding(get: { file.map { IDBox(id: $0.path) } }, set: { if $0 == nil { file = nil } })) { b in ActivitySheet(url: URL(fileURLWithPath: b.id)) }
+            .onAppear { PhoneUI.shared.command("medialist") }
             .task { struct M: Decodable { var email: String? }; if let m = try? await Social.shared.get(M.self, "/me") { mail = m.email ?? "" } }
             .alert("E-mail du compte", isPresented: $mailEdit) {
                 TextField("toi@exemple.fr", text: $mailNew).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()

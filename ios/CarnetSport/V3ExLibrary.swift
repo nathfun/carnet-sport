@@ -11,6 +11,7 @@ final class V3DemoChoice: ObservableObject {
         if on { mine.insert(id) } else { mine.remove(id) }
         UserDefaults.standard.set(Array(mine), forKey: "demoMine")
     }
+    func clear() { mine = []; UserDefaults.standard.removeObject(forKey: "demoMine") }
 }
 
 /// Démonstration d'un exercice : le dessin de l'app, sinon la vidéo, le GIF ou la photo ajoutés, sinon le mannequin.

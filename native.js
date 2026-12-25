@@ -674,6 +674,10 @@ function command(m) {
   if(m.op==='addmedia'){ (async()=>{ try{ const id=String(m.value), b=await (await fetch(String(m.data))).blob(); await c.media.ready();
       const old=await c.media.list(id); await c.media.tx(st=>{ for(const o of old) st.delete(o.id??o.k); st.add({ex:id,blob:b,type:b.type||String(m.type||'image/gif')}); });
       c.toast('Démo ajoutée'); c.render(); sendMedia(id); sendMediaList(); }catch(_){ c.toast("Impossible d'ajouter ce fichier"); } })(); return; }
+  // tous les GIF, photos et vidéos d'exercices (jamais les photos du corps ni les tracés des sorties)
+  if(m.op==='delallmedia'){ (async()=>{ try{ await c.media.ready(); let ids=[];
+      await c.media.tx(st=>{ const q=st.getAll(); q.onsuccess=()=>{ for(const o of q.result||[]){ const ex=String(o.ex||''); if(!ex||ex==='body'||ex.startsWith('act:')||o.private) continue; ids.push(ex); st.delete(o.k); } }; });
+      ids=[...new Set(ids)]; for(const id of ids) post('media',{id,data:''}); sendMediaList(); c.render(); window.SYNC?.run?.(); c.toast(ids.length?'GIF et photos supprimés':'Rien à supprimer'); }catch(_){ c.toast('Suppression impossible, réessaie'); } })(); return; }
   if(m.op==='delmedia'){ (async()=>{ try{ const id=String(m.value); await c.media.ready(); const old=await c.media.list(id); await c.media.tx(st=>{ for(const o of old) st.delete(o.id??o.k); }); post('media',{id,data:''}); sendMediaList(); }catch(_){} })(); return; }
 
   if(m.op==='goex' && d && Number.isInteger(+m.value) && +m.value>=0 && +m.value<d.ex.length){ d.cur=+m.value; c.save(); c.render(); sync(); return; }
