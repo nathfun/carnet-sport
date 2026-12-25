@@ -323,10 +323,15 @@ struct V3Home: View {
         .modifier(V3Panel(covered: $covered))
     }
 
+    /// Ni séance en cours, ni séance faite, ni rien de prévu aujourd'hui.
+    private var resting: Bool {
+        !ui.session.active && doneToday == nil && d.home.planned == nil && !(d.home.todayPlans ?? []).contains { !$0.done }
+    }
+
     /// « Ma journée » : ce qui m'attend, ma semaine et ma flamme. La tendance et les bilans sont dans Progrès.
     @ViewBuilder private var mine: some View {
         if pro.unlocked, let c = coach {
-            CoachDayCard(c: c, brief: ready, why: { brief = ready }, push: push, detail: { detail = IDBox(id: $0) }).v3Arrive()
+            CoachDayCard(home: d.home, rest: resting, c: c, brief: ready, why: { brief = ready }, push: push, detail: { detail = IDBox(id: $0) }).v3Arrive()
         }
         if let n = forme?.rec, n > 0 {
             Button { Haptic.select(); push(.recovery) } label: { V3Row(leading: V3Badge("🫀"), title: "Voir ma récupération", subtitle: "\(n) muscle\(n > 1 ? "s" : "") récupère\(n > 1 ? "nt" : "") encore").v3Card(22) }
@@ -334,8 +339,11 @@ struct V3Home: View {
         }
         V3FuelSection(stamp: stamp, push: push)
         week.tourAnchor("week").id("week").v3Arrive()
-        Button { Haptic.select(); push(.flame) } label: { V3FlameCard(home: d.home) }.buttonStyle(V3PressStyle())
-            .accessibilityHint("Ouvre le calendrier de ta flamme").tourAnchor("flame").id("flame").v3Arrive()
+        // Avec le coach, la flamme est déjà en tête de sa carte : une seule par écran.
+        if !(pro.unlocked && coach != nil) {
+            Button { Haptic.select(); push(.flame) } label: { V3FlameCard(home: d.home, rest: resting) }.buttonStyle(V3PressStyle())
+                .accessibilityHint("Ouvre le calendrier de ta flamme").tourAnchor("flame").id("flame").v3Arrive()
+        }
         V3VolumeChart(weeks: d.progress.weekly) { goTab("progress") }.v3Arrive()
         if !d.home.upcoming.isEmpty { upcoming.v3Arrive() }
         V3ForYouSection(push: push, goTab: goTab, stamp: stamp)
@@ -448,27 +456,36 @@ struct V3Home: View {
     private func show(_ u: V3.Upcoming) { if let s = u.plan { planSel = s } else { goCal() } }
 }
 
-/// La flamme et son niveau.
-struct V3FlameCard: View {
+/// La flamme et ses semaines de suite. Sans fond : elle ouvre la carte du coach, ou fait sa propre carte sans Premium.
+struct V3FlameLine: View {
     let home: V3.Home
+    /// Rien de prévu aujourd'hui : elle se repose.
+    let rest: Bool
     var body: some View {
         let n = home.flame, left = max(home.goal, 1) - home.sessions
         HStack(spacing: 16) {
-            V3Flame(weeks: max(n, 1), base: 54)
+            V3Flame(weeks: n, base: 60, mood: rest ? .repos : .present).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(n > 0 ? "\(n) semaine\(n > 1 ? "s" : "")" : "C'est parti").font(.title2.weight(.bold)).contentTransition(.numericText())
                 Text(n > 0 ? (left <= 0 ? "de suite · cette semaine est validée" : "de suite · encore \(left) séance\(left > 1 ? "s" : "") pour la garder") : "Ta flamme s'allume dès ta première semaine validée")
-                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 5) {
-                    ForEach(0..<8, id: \.self) { i in Capsule().fill(i < min(n, 8) ? V3C.accent : V3C.ink.opacity(0.15)).frame(width: 18, height: 6) }
+                    ForEach(0..<8, id: \.self) { i in Capsule().fill(i < min(n, 8) ? V3C.accent : V3C.ink.opacity(0.15)).frame(maxWidth: 18).frame(height: 6) }
                 }.padding(.top, 6).accessibilityHidden(true)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(V3C.ink.opacity(0.4)).accessibilityHidden(true)
         }
-        .padding(16)
-        .background(LinearGradient(colors: [V3C.accent.opacity(0.22), .clear], startPoint: .topLeading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .v3Card().accessibilityElement(children: .combine)
+        .foregroundStyle(V3C.ink).padding(16).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+}
+struct V3FlameCard: View {
+    let home: V3.Home
+    let rest: Bool
+    var body: some View {
+        V3FlameLine(home: home, rest: rest)
+            .background(LinearGradient(colors: [V3C.accent.opacity(0.22), .clear], startPoint: .topLeading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .v3Card()
     }
 }
 

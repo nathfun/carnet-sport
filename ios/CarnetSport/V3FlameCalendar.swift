@@ -55,7 +55,7 @@ struct V3FlamePage: View {
     private var hero: some View {
         let n = d.home.flame, left = fw.goal - d.home.sessions
         return HStack(spacing: 14) {
-            V3Flame(weeks: max(n, 1), base: 72).saturation(n > 0 ? 1 : 0.2).accessibilityHidden(true)
+            V3Flame(weeks: n, base: 72).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 V3Figures(main: ("\(n)", n > 1 ? "semaines de suite" : "semaine de suite"), size: 56)
                 Text(left <= 0 ? "Cette semaine est validée." : "Encore \(left) séance\(left > 1 ? "s" : "") pour valider cette semaine.")
@@ -156,7 +156,7 @@ struct V3FlamePage: View {
                 Text("\(cal.component(.day, from: day))").font(.footnote.weight(today || sel ? .bold : .medium)).monospacedDigit()
                     .foregroundStyle(today ? V3C.accentSoft : V3C.ink.opacity(future ? 0.45 : 1))
                 ZStack {
-                    if lit { Text("🔥").font(.system(size: 20)) }
+                    if lit { V3FlameIcon(size: 21) }
                     else if !others.isEmpty { HStack(spacing: 3) { ForEach(others, id: \.self) { dot($0) } } }
                 }.frame(height: 24)
                 .overlay(alignment: .bottomTrailing) { if lit, let o = others.first { dot(o).offset(x: 6, y: -1) } }
@@ -172,7 +172,7 @@ struct V3FlamePage: View {
 
     private var legend: some View {
         HStack(spacing: 14) {
-            HStack(spacing: 4) { Text("🔥"); Text(fw.gymOnly ? "Muscu" : "Séance") }
+            HStack(spacing: 4) { V3FlameIcon(size: 15); Text(fw.gymOnly ? "Muscu" : "Séance") }
             HStack(spacing: 5) { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.orange.opacity(0.7), lineWidth: 1.5).frame(width: 18, height: 11); Text("Semaine validée") }
             if fw.gymOnly && d.hasRun { HStack(spacing: 5) { dot("run"); Text("Course") } }
             if fw.gymOnly && d.hasBike { HStack(spacing: 5) { dot("bike"); Text("Vélo") } }

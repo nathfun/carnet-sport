@@ -265,30 +265,24 @@ struct V3Tile: View {
     }
 }
 
-// MARK: - La flamme (taille selon les semaines de suite, vacille doucement)
+// MARK: - La flamme (taille selon les semaines de suite)
 
+/// La mascotte sur les semaines de suite : endormie avant la première, plus grande à 3 et 6 semaines, bleue à 12.
 struct V3Flame: View {
     let weeks: Int
     var base: CGFloat = 50
-    @State private var flicker = false
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    var mood: V3Mood = .present
     private var size: CGFloat { weeks >= 6 ? base * 1.25 : weeks >= 3 ? base : base * 0.66 }
-    private var blue: Bool { weeks >= 12 }
     var body: some View {
-        ZStack {
-            if weeks >= 3 {
-                Circle().fill(RadialGradient(colors: [(blue ? Color.cyan : Color.orange).opacity(0.55), .clear], center: .center, startRadius: 0, endRadius: size * 0.75))
-                    .frame(width: size * 1.5, height: size * 1.5)
-                    .scaleEffect(flicker ? 1.12 : 1).opacity(flicker ? 0.9 : 0.55)
+        V3Mascot(mood: weeks > 0 ? mood : .repos, height: size * 1.3, look: .weeks(weeks))
+            .background {
+                if weeks >= 3 {
+                    Circle().fill(RadialGradient(colors: [(weeks >= 12 ? Color.cyan : Color.orange).opacity(0.4), .clear], center: .center, startRadius: 0, endRadius: size * 0.75))
+                        .frame(width: size * 1.5, height: size * 1.5)
+                }
             }
-            Text("🔥").font(.system(size: size))
-                .hueRotation(.degrees(blue ? 185 : 0)).saturation(blue ? 1.4 : 1)
-                .scaleEffect(x: flicker ? 1.05 : 0.98, y: flicker ? 1.09 : 1, anchor: .bottom)
-                .rotationEffect(.degrees(flicker ? 2 : -2), anchor: .bottom)
-        }
-        .frame(width: size * 1.3, height: size * 1.3)
-        .onAppear { if !reduce { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { flicker = true } } }
-        .accessibilityLabel("\(weeks) semaines de suite")
+            .frame(width: size * 1.3, height: size * 1.3)
+            .accessibilityElement().accessibilityLabel(weeks > 1 ? "\(weeks) semaines de suite" : weeks == 1 ? "1 semaine de suite" : "Flamme éteinte")
     }
 }
 

@@ -57,6 +57,9 @@ struct V3CoachChat: View {
     @State private var report: CoachLog.Msg?
     @State private var reported: Set<String> = []
     @FocusState private var focus: Bool
+    /// L'attitude de la flamme : elle écoute, réfléchit, puis parle.
+    @State private var mood = V3Mood.salut
+    @State private var calmer: Task<Void, Never>?
     private var ideas: [String] {
         if on == "workout" { return ["Je suis fatigué, j'adapte quoi ?", "Cet exercice me gêne", "Il me reste 20 minutes"] }
         if on.hasPrefix("day:") { return ["Pourquoi j'ai baissé à la fin ?", "Je change quoi la prochaine fois ?", "C'était une bonne séance ?"] }
@@ -77,12 +80,12 @@ struct V3CoachChat: View {
         }
         .preferredColorScheme(V3C.scheme).tint(V3C.accent).presentationDragIndicator(.visible)
         .task {
-            if let v = await nut.get(CoachLog.self, "coachialog") { list = v.list }
+            if let v = await nut.get(CoachLog.self, "coachialog") { list = v.list; settle(v.list.isEmpty ? .salut : rested, after: 0) }
             loaded = true; await ai.load(true)
             if ai.st == nil { error = "Pas de connexion avec ton coach. Tes messages déjà reçus restent là." }
         }
         .confirmationDialog("Tout effacer ?", isPresented: $clear, titleVisibility: .visible) {
-            Button("Effacer", role: .destructive) { Task { if let v = await nut.get(CoachLog.self, "coachiaclear") { withAnimation { list = v.list }; nut.rev += 1 } } }
+            Button("Effacer", role: .destructive) { Task { if let v = await nut.get(CoachLog.self, "coachiaclear") { withAnimation { list = v.list }; settle(.salut, after: 0); nut.rev += 1 } } }
             Button("Annuler", role: .cancel) {}
         } message: { Text("La discussion, les analyses et les bilans écrits par l'IA seront effacés de ton compte. Les analyses calculées restent.") }
         .alert("Signaler cette réponse ?", isPresented: Binding(get: { report != nil }, set: { if !$0 { report = nil } }), presenting: report) { m in
@@ -108,7 +111,8 @@ struct V3CoachChat: View {
         }
     }
 
-    var chat: some View {
+    var chat: some View { VStack(spacing: 0) { flame; thread } }
+    private var thread: some View {
         ScrollViewReader { sc in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -119,7 +123,7 @@ struct V3CoachChat: View {
                         if !m.acts.isEmpty { acts(m) }
                         if !m.me && k == list.count - 1 { reportButton(m) }
                     }
-                    if !sending.isEmpty { bubble(sending, me: true); CoachDots() }
+                    if !sending.isEmpty { bubble(sending, me: true); Text("Ton coach réfléchit…").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
                     if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(CoachC.watch).padding(.horizontal, 4).fixedSize(horizontal: false, vertical: true) }
                     Color.clear.frame(height: 1).id("fin")
                 }.padding(.horizontal, 16).padding(.vertical, 14)
@@ -131,9 +135,29 @@ struct V3CoachChat: View {
         }
         .v3BottomBar(bar)
     }
+    /// Une seule flamme, en haut. Plus petite quand le clavier est ouvert.
+    private var flame: some View {
+        V3Mascot(mood: mood, height: focus ? 64 : 112, arms: true).frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 6)
+            .animation(V3Motion.pass, value: focus)
+    }
+    /// Son attitude au calme, d'après le dernier message de la personne.
+    private var rested: V3Mood { MascotEar.gentle(list.last { $0.me }?.t ?? "") ? .attentive : .present }
+    /// Change d'attitude maintenant ou dans `after` secondes. Un nouveau changement annule celui qui attendait.
+    private func settle(_ m: V3Mood, after: Double) {
+        calmer?.cancel()
+        guard after > 0 else { mood = m; return }
+        calmer = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000))
+            if !Task.isCancelled { mood = m }
+        }
+    }
+    /// La réponse arrive d'un coup : elle parle à peu près le temps de la lire, huit secondes au plus.
+    private func speak(_ answer: String) {
+        guard rested != .attentive else { settle(.attentive, after: 0); return }
+        settle(.parle, after: 0); settle(.present, after: min(8, max(2, Double(answer.count) / 40)))
+    }
     var hello: some View {
         VStack(alignment: .leading, spacing: 10) {
-            CoachMark(size: 44)
             Text(on == "workout" ? "On adapte ta séance ?" : on.isEmpty ? "Je t'écoute" : "On parle de cette séance ?").font(.title2.weight(.bold))
             Text("Je connais tes séances, tes charges et ton programme. Quand je propose un changement, c'est toi qui décides.").foregroundStyle(.secondary)
         }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
@@ -183,32 +207,20 @@ struct V3CoachChat: View {
     private var can: Bool { sending.isEmpty && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (ai.st == nil || ai.open) }
     func send() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines); guard sending.isEmpty, !t.isEmpty else { return }
-        Haptic.hit(.light); sending = t; text = ""; error = ""
+        Haptic.hit(.light); sending = t; text = ""; error = ""; settle(MascotEar.gentle(t) ? .attentive : .pense, after: 0)
         Task { @MainActor in
-            do { let v = try await nut.call(CoachLog.self, "coachiachat", ["txt": t, "on": on], wait: 60); list = v.list; ai.st = v.st; Haptic.hit(.soft) }
-            catch { self.error = error.localizedDescription; text = t; Haptic.note(.error) } // le message revient dans le champ : rien n'est perdu
+            do { let v = try await nut.call(CoachLog.self, "coachiachat", ["txt": t, "on": on], wait: 60); list = v.list; ai.st = v.st; Haptic.hit(.soft); speak(v.list.last { !$0.me }?.t ?? "") }
+            catch { self.error = error.localizedDescription; text = t; settle(rested, after: 0); Haptic.note(.error) } // le message revient dans le champ : rien n'est perdu
             sending = ""
         }
     }
     func apply(_ i: Int) {
         applying = i; error = ""
         Task { @MainActor in
-            do { let v = try await nut.call(CoachLog.self, "coachiado", ["i": i]); withAnimation { list = v.list }; nut.rev += 1; Haptic.note(.success) }
+            do { let v = try await nut.call(CoachLog.self, "coachiado", ["i": i]); withAnimation { list = v.list }; nut.rev += 1; Haptic.note(.success); if rested != .attentive { settle(.salut, after: 0); settle(.present, after: 1.8) } }
             catch { self.error = error.localizedDescription; Haptic.note(.error) }
             applying = nil
         }
-    }
-}
-
-/// Les trois points pendant que le coach écrit.
-struct CoachDots: View {
-    @Environment(\.accessibilityReduceMotion) private var still
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 0.1, paused: still)) { c in
-            HStack(spacing: 5) {
-                ForEach(0..<3, id: \.self) { i in Circle().fill(.secondary).frame(width: 7, height: 7).opacity(still ? 0.7 : 0.35 + 0.6 * abs(sin(c.date.timeIntervalSinceReferenceDate * 3 - Double(i) * 0.6))) }
-            }.padding(.horizontal, 16).frame(height: 40).background(V3C.fill, in: Capsule())
-        }.accessibilityElement().accessibilityLabel("Ton coach écrit")
     }
 }
 

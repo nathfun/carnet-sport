@@ -64,19 +64,24 @@ enum CoachC {
     }
 }
 
-/// Le signe du coach, le même partout.
+/// Le signe du coach : la mascotte. Animée en grand, fixe en petit.
+/// `plain` garde le simple pictogramme là où elle doit se taire : pendant la séance, ou si elle est déjà à l'écran.
 struct CoachMark: View {
     var size: CGFloat = 34
+    var plain = false
     var body: some View {
-        Image(systemName: "flame.fill").font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(.white)
-            .frame(width: size, height: size).background(V3C.accentGradient, in: Circle()).accessibilityHidden(true)
+        if plain {
+            Image(systemName: "flame.fill").font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: size, height: size).background(V3C.accentGradient, in: Circle()).accessibilityHidden(true)
+        } else { V3Mascot(height: size * 1.15, frozen: size < 56).frame(minWidth: size < 56 ? size : nil) }
     }
 }
 struct CoachWho: View {
     let sub: String
+    var plain = false
     var body: some View {
         HStack(spacing: 10) {
-            CoachMark()
+            CoachMark(plain: plain)
             VStack(alignment: .leading, spacing: 0) { HStack(spacing: 5) { Text("Coach").font(.subheadline.weight(.bold)); V3ProStar(size: 13) }; Text(sub).font(.footnote).foregroundStyle(.secondary) }
         }
     }
@@ -104,8 +109,10 @@ private var coachWash: LinearGradient { LinearGradient(colors: [V3C.accent.opaci
 
 // MARK: Accueil
 
-/// Le coach dans « Ma journée » : ce qu'il a à dire maintenant, puis trois raccourcis. Une seule carte.
+/// Le coach dans « Ma journée » : la flamme et ses semaines de suite, ce qu'il a à dire maintenant, puis trois raccourcis. Une seule carte.
 struct CoachDayCard: View {
+    let home: V3.Home
+    let rest: Bool
     let c: CoachHome
     /// Les charges de la séance qui attend, s'il y en a une.
     let brief: CoachBrief?
@@ -135,6 +142,9 @@ struct CoachDayCard: View {
     var body: some View {
         VStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
+                Button { Haptic.select(); push(.flame) } label: { V3FlameLine(home: home, rest: rest) }.buttonStyle(V3PressStyle())
+                    .accessibilityHint("Ouvre le calendrier de ta flamme").tourAnchor("flame").id("flame")
+                V3Divider(inset: 18)
                 Button { Haptic.select(); push(.coach) } label: { head }.buttonStyle(V3PressStyle()).accessibilityHint("Ouvre le suivi du coach")
                 if let b = brief {
                     ForEach(b.rows, id: \.self) { r in V3Divider(inset: 18); CoachLoadRow(n: r.n, s: r.s, v: r.v, k: r.k) }
@@ -154,10 +164,10 @@ struct CoachDayCard: View {
         let m = message
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                CoachWho(sub: m.who)
+                HStack(spacing: 5) { Text("Coach").foregroundStyle(V3C.ink); V3ProStar(size: 13); Text(m.who).foregroundStyle(.secondary).lineLimit(1) }.font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }.padding(.bottom, 6)
+            }
             Text(m.t).font(.title2.weight(.bold))
             if !m.s.isEmpty { Text(m.s).font(.callout).foregroundStyle(.secondary) }
         }
@@ -201,7 +211,7 @@ struct CoachTipCard: View {
     let tip: CoachTip
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            CoachMark()
+            CoachMark(plain: true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(tip.t).font(.body.weight(.bold))
                 Text(tip.s).font(.subheadline).foregroundStyle(.secondary)
@@ -221,6 +231,8 @@ struct CoachDayBody: View {
     var stamp = ""
     /// Écran de fin : on laisse le temps de dire comment ça s'est passé avant d'écrire.
     var patient = false
+    /// Écran de fin : la flamme est déjà en haut.
+    var plain = false
     @ObservedObject private var nut = Nut.shared
     @ObservedObject private var ai = CoachAI.shared
     @State private var d: CoachDay?
@@ -233,7 +245,7 @@ struct CoachDayBody: View {
         VStack(alignment: .leading, spacing: 16) {
             if let d {
                 VStack(alignment: .leading, spacing: 12) {
-                    CoachWho(sub: "\(d.name) · \(Fmt.minutes(d.min))")
+                    CoachWho(sub: "\(d.name) · \(Fmt.minutes(d.min))", plain: plain)
                     Text(d.title).font(.system(size: 27, weight: .bold)).tracking(-0.3).fixedSize(horizontal: false, vertical: true)
                 }
                 if let c = d.chart { chart(c) }
@@ -360,7 +372,7 @@ struct V3EndSheet: View {
                         Text("Séance terminée").font(.system(size: 32, weight: .heavy)).tracking(-0.5)
                         Text(d.name).font(.headline).foregroundStyle(.secondary)
                     }.padding(.top, 26)
-                    if !V3Stage.loads.isEmpty { V3Barbell(loads: shown ? V3Stage.loads : V3Stage.loads.map { _ in 0 }, height: 96).padding(.vertical, 6).onAppear { shown = true } }
+                    flame(d)
                     HStack(spacing: 10) {
                         tile("\(d.min)", "min", "durée"); tile("\(d.sets)", "", d.sets > 1 ? "séries" : "série")
                         tile(Fmt.num(Double(d.vol), 0), "kg", d.diff == 0 ? "soulevés" : "\(d.diff > 0 ? "+" : "−")\(Fmt.num(Double(abs(d.diff)), 0)) kg")
@@ -369,7 +381,7 @@ struct V3EndSheet: View {
                     note("flame.fill", d.flame > 0 ? "\(d.flame) semaine\(d.flame > 1 ? "s" : "") de suite" : "Ta flamme se prépare", d.week ? "Cette semaine est validée." : "Continue cette semaine pour la garder.")
                     if !d.badges.isEmpty { note("medal.fill", d.badges.count > 1 ? "\(d.badges.count) badges débloqués" : "Badge débloqué", d.badges.joined(separator: ", ")) }
                     feeling(d)
-                    if pro.unlocked { if me?.after != false && d.sets > 0 { CoachDayBody(id: id, stamp: feel, patient: feel.isEmpty) } }
+                    if pro.unlocked { if me?.after != false && d.sets > 0 { CoachDayBody(id: id, stamp: feel, patient: feel.isEmpty, plain: true) } }
                     else { teaser }
                     if let m = d.meal { meal(m) }
                     if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
@@ -390,6 +402,20 @@ struct V3EndSheet: View {
         .onDisappear { V3Stage.loads = [] }
         .sheet(isPresented: $publish) { SActEditor(id: id, name: d?.name ?? "Séance", pub: ActPub(txt: "", ph: []), hide: false) }
         .sheet(isPresented: $buy) { V3Paywall() }
+    }
+    /// Un record, ou la séance qui valide la semaine : la flamme soulève la barre. Sinon, elle se tient au milieu de la barre remplie.
+    @ViewBuilder private func flame(_ d: CoachEnd) -> some View {
+        let h = V3Store.shared.data?.home, loads = V3Stage.loads
+        if !d.prs.isEmpty || (d.week && h.map { $0.sessions == max($0.goal, 1) } == true) {
+            V3Mascot(mood: shown ? .fiere : .present, height: 138, arms: true, plates: loads.count)
+                .frame(maxWidth: .infinity).padding(.top, 16).padding(.bottom, 4)
+                .task { try? await Task.sleep(nanoseconds: 350_000_000); shown = true }
+        } else {
+            ZStack {
+                if !loads.isEmpty { V3Barbell(loads: shown ? loads : loads.map { _ in 0 }, height: 96) }
+                V3Mascot(height: loads.isEmpty ? 104 : 84)
+            }.frame(maxWidth: .infinity).padding(.vertical, 6).onAppear { shown = true }
+        }
     }
     func tile(_ v: String, _ u: String, _ l: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -425,7 +451,7 @@ struct V3EndSheet: View {
     var teaser: some View {
         Button { buy = true } label: {
             HStack(spacing: 12) {
-                CoachMark()
+                CoachMark(plain: true)
                 VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text("L'analyse du coach").font(.callout.weight(.semibold)); V3ProStar() }; Text("Ce qui a progressé, et quoi faire la prochaine fois").font(.footnote).foregroundStyle(.secondary) }.multilineTextAlignment(.leading)
                 Spacer(minLength: 4); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }.padding(16).v3Card(22)
@@ -510,8 +536,8 @@ struct V3CoachPage: View {
     func says(_ d: CoachFollow) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if let e = d.hist.first {
-                HStack(spacing: 10) {
-                    CoachMark(size: 40)
+                HStack(spacing: 12) {
+                    CoachMark(size: 64)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(e.k == "week" ? "Sur ta semaine" : e.k == "gym" ? "Sur ta dernière séance" : "Sur ta dernière sortie").font(.headline)
                         Text(CoachC.day(e.at, "EEEE d MMMM")).font(.subheadline).foregroundStyle(V3C.ink.opacity(0.75))
@@ -524,7 +550,7 @@ struct V3CoachPage: View {
                     if ai.open { V3RoundButton(symbol: "bubble.left.and.text.bubble.right", size: 56, tint: V3C.ink) { Haptic.select(); chat = true }.accessibilityLabel("Parler à ton coach") }
                 }.padding(.top, 8)
             } else {
-                CoachMark(size: 48)
+                CoachMark(size: 80)
                 Text("Ton suivi commence ici").font(.largeTitle.weight(.heavy)).tracking(-0.6).accessibilityAddTraits(.isHeader)
                 Text("Après ta première séance, tu trouveras ici son analyse, puis un bilan chaque semaine.").foregroundStyle(V3C.ink.opacity(0.78))
                 if ai.open { Button { chat = true } label: { Label("Parler à ton coach", systemImage: "bubble.left.and.text.bubble.right") }.buttonStyle(V3SceneButton()).padding(.top, 8) }
@@ -540,7 +566,7 @@ struct V3CoachPage: View {
     }
     var locked: some View {
         VStack(alignment: .leading, spacing: 14) {
-            CoachMark(size: 48)
+            CoachMark(size: 80)
             Text("Un coach qui suit chaque séance").font(.largeTitle.weight(.heavy)).tracking(-0.6).accessibilityAddTraits(.isHeader)
             Button { buy = true } label: { Label("Découvrir Premium", systemImage: "star.fill") }.buttonStyle(V3SceneButton()).padding(.top, 8)
         }.fixedSize(horizontal: false, vertical: true).padding(.top, 8)
@@ -606,8 +632,8 @@ struct V3CoachWeekPage: View {
         V3DetailStage(title: "Bilan") {
             if let d {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 10) {
-                        CoachMark(size: 40)
+                    HStack(spacing: 12) {
+                        CoachMark(size: 64)
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Ta semaine").font(.headline)
                             Text("\(CoachC.day(d.at)) au \(CoachC.day(d.to, "d MMMM"))\(d.over ? "" : ", en cours")").font(.subheadline).foregroundStyle(V3C.ink.opacity(0.75))
