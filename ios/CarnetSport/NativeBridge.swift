@@ -64,7 +64,16 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         #endif
     }
 
+    /// Questions posées avant que la page soit prête. Au lancement, elle envoie l'écran d'accueil un peu avant de dire « ready » :
+    /// sans cette attente, les demandes de l'accueil (coach, récupération, fil) étaient perdues jusqu'au prochain changement d'onglet.
+    private var early: [(at: Date, function: String, payload: [String: Any])] = []
+    private func askEarly() {
+        let list = early.filter { Date().timeIntervalSince($0.at) < 8 } // au-delà, l'écran a cessé d'attendre
+        early = []
+        for x in list { invoke(x.function, x.payload) }
+    }
     func invoke(_ function: String, _ payload: [String:Any]) {
+        if !pageReady, let op = payload["op"] as? String, op == "nut" || op == "soc" { early.append((Date(), function, payload)); return }
         guard pageReady, let url = webView.url, url.scheme == Self.appURL.scheme, url.host == Self.appURL.host,
               url.path == Self.appURL.path, let data = try? JSONSerialization.data(withJSONObject:payload),
               let json = String(data:data,encoding:.utf8) else { return }
@@ -133,7 +142,7 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             pageReady = true
             PhoneUI.shared.command("palette",String(UserDefaults.standard.integer(forKey:"finishStyle")))
             if let json = inbox { receiveWatch(json) }
-            flush()
+            flush(); askEarly()
         case "state":
             guard let raw = body["state"],
                   let data = try? JSONSerialization.data(withJSONObject: raw),
