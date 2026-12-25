@@ -30,6 +30,7 @@ import Foundation
     /// Compte supprimé : ses choix ne restent pas sur l'iPhone.
     static func erase() {
         let d = UserDefaults.standard
+        if d.string(forKey: "healthHolder") == d.string(forKey: last) { d.removeObject(forKey: "healthHolder") }
         for k in kept { d.removeObject(forKey: k); if let u = d.string(forKey: last) { d.removeObject(forKey: k + "@" + u) } }
         DishPhotos.shared.erase()
     }

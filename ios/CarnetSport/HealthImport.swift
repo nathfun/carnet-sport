@@ -107,18 +107,45 @@ final class HealthImport {
                 "cad": cad, "watts": watts, "steps": steps]
     }
 
+    // MARK: à qui est la Santé de cet iPhone ?
+
+    /// Santé appartient au propriétaire de l'iPhone, pas au compte ouvert dans l'app, et iOS ne redemande pas l'accès quand on change de compte.
+    /// On retient donc quel compte est celui du propriétaire : un proche qui se connecte ici ne reçoit pas ses sorties.
+    private static let holderKey = "healthHolder"
+    private var holders: Set<String> {
+        let d = UserDefaults.standard
+        if let h = d.string(forKey: Self.holderKey) { return [h] }
+        // Avant cette protection : tous les comptes qui ont déjà lu Santé sur cet iPhone.
+        return Set(d.dictionaryRepresentation().filter { $0.key == "healthOwner" || $0.key.hasPrefix("healthOwner@") }.compactMap { $0.value as? String })
+    }
+    /// Vrai si ce compte peut lire la Santé de cet iPhone. `ask` : la personne vient de le demander.
+    private func owns(_ owner: String, ask: Bool) async -> Bool {
+        let d = UserDefaults.standard, h = holders
+        if h.isEmpty || h == [owner] { d.set(owner, forKey: Self.holderKey); return true }
+        // Plusieurs comptes l'ont déjà lue : on pose la question une fois, même sans demande.
+        guard ask || (h.count > 1 && h.contains(owner)) else { return false }
+        let who = h.count == 1 ? "du compte @\(h.first ?? "")" : "d'un autre compte"
+        guard let yes = await choose("Cet iPhone est à toi ?", "L'app Santé de cet iPhone a déjà servi pour les sorties \(who). Si l'iPhone n'est pas à toi, n'importe rien : tu recevrais les sorties et le poids de son propriétaire.", no: "Non, ne rien importer", yes: "Oui, c'est mon iPhone") else { return false }
+        if yes { d.set(owner, forKey: Self.holderKey) } else { d.set(false, forKey: "healthAuto") }
+        return yes
+    }
+    /// Une question à deux réponses. Rien si l'écran est déjà occupé par une autre.
+    private func choose(_ title: String, _ message: String, no: String, yes: String) async -> Bool? {
+        guard var top = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return nil }
+        while let next = top.presentedViewController { top = next }
+        guard !top.isBeingDismissed, !(top is UIAlertController) else { return nil }
+        return await withCheckedContinuation { c in
+            let a = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: no, style: .cancel) { _ in c.resume(returning: false) })
+            a.addAction(UIAlertAction(title: yes, style: .default) { _ in c.resume(returning: true) })
+            top.present(a, animated: true)
+        }
+    }
+
     /// Une seule fois, au premier import : c'est la personne qui décide si ses amis voient ses sorties.
     private func askShare() async {
         guard UserDefaults.standard.object(forKey: "healthShare") == nil,
-              var top = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
-        while let next = top.presentedViewController { top = next }
-        guard !top.isBeingDismissed, !(top is UIAlertController) else { return }
-        let yes: Bool = await withCheckedContinuation { c in
-            let a = UIAlertController(title: "Montrer tes sorties à tes amis ?", message: "Ils verront la distance, la durée et le dénivelé. Jamais la carte ni ton cardio. Tu peux changer d'avis dans Réglages › Apple Santé.", preferredStyle: .alert)
-            a.addAction(UIAlertAction(title: "Non, seulement moi", style: .cancel) { _ in c.resume(returning: false) })
-            a.addAction(UIAlertAction(title: "Oui, les montrer", style: .default) { _ in c.resume(returning: true) })
-            top.present(a, animated: true)
-        }
+              let yes = await choose("Montrer tes sorties à tes amis ?", "Ils verront la distance, la durée et le dénivelé. Jamais la carte ni ton cardio. Tu peux changer d'avis dans Réglages › Apple Santé.", no: "Non, seulement moi", yes: "Oui, les montrer") else { return }
         UserDefaults.standard.set(yes, forKey: "healthShare")
     }
 
@@ -148,6 +175,7 @@ final class HealthImport {
         guard !running else { return "Une lecture de Santé est déjà en cours. Réessaie dans une minute." }
         running = true
         defer { running = false }
+        guard await owns(owner, ask: true) else { return "Santé n'a pas été lue : cet iPhone est celui d'un autre compte." }
         do {
             try await authorize()
             UserDefaults.standard.set(owner, forKey: "healthOwner")
@@ -182,6 +210,7 @@ final class HealthImport {
         if !request && (prefs.string(forKey: "healthOwner") != owner || !prefs.bool(forKey: "healthAuto")) { return }
         running = true
         defer { running = false }
+        guard await owns(owner, ask: request), ui.session.owner == owner else { return }
         if request { ui.notice = "Lecture de Santé…" }
         do {
             if request { try await authorize(); prefs.set(owner, forKey: "healthOwner") }
@@ -230,6 +259,8 @@ final class HealthImport {
         let prefs = UserDefaults.standard
         guard HKHealthStore.isHealthDataAvailable(), prefs.object(forKey: "healthWrite") == nil || prefs.bool(forKey: "healthWrite"),
               store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized, end > start else { return }
+        // La séance d'un proche ne va pas dans les anneaux du propriétaire de l'iPhone.
+        if let owner = PhoneUI.shared.session.owner, !holders.isEmpty, !holders.contains(owner) { return }
         if WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isWatchAppInstalled, prefs.bool(forKey: "watchUsed") { return }
         let hours = end.timeIntervalSince(start) / 3600
         let kcal = 5.0 * max(40, kg) * hours   // musculation modérée : environ 5 MET
