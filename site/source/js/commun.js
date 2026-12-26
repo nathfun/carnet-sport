@@ -49,6 +49,8 @@ const programme=o=>{const n=o.days.length,sp=n<=2?Array(n).fill('FB'):n==3?(o.le
  return sp.map((s,si)=>{const deja=new Set,ex=[];for(const[m,t]of SPLITS[s].slice(0,nex)){const pr={s:['s','c'],c:['c','s','i'],i:['i','c'],a:['a']}[t],ca=lib.filter(e=>e.m==m&&!deja.has(e.id)).sort((a,b)=>rang(pr,a.k)-rang(pr,b.k)||EQ.indexOf(a.eq)-EQ.indexOf(b.eq)||(pris.get(a.id)||0)-(pris.get(b.id)||0)),po=ca.filter(e=>pr.includes(e.k)),L=po.length?po:ca,pk=L[si%Math.max(1,Math.min(2,L.length))];if(!pk)continue;deja.add(pk.id);pris.set(pk.id,(pris.get(pk.id)||0)+1);let[sets,reps,rest]=SCHEME[o.goal][t=='s'&&o.level=='debutant'?'c':t];if(o.level=='debutant')sets=Math.max(2,sets-1);if(pk.id=='planche')reps='30-45 s';ex.push({id:pk.id,sets,reps,rest})}
   let_[s]=(let_[s]||0)+1;return{id:'s'+(num++)+Math.random().toString(36).slice(2,6),n:SNOM[s]+(sp.filter(x=>x==s).length>1?' '+'ABCDEFG'[let_[s]-1]:''),ex,day:o.days[si]}})};
 const bilan=s=>{let sec=0,n=0;const mu={};for(const e of s.ex){n+=e.sets;sec+=e.sets*(45+e.rest);const m=parId[e.id].m;mu[m]=(mu[m]||0)+e.sets}return{n,min:Math.round(sec/60),mu}};
+// Allure au seuil (tenue environ une heure), d'après les courses de l'année, comme dans l'app (app.js).
+const seuil=L=>{let b=0;for(const l of L){if(l.kind!='run'||!(l.km>=3)||!(l.sec>600)||l.start<Date.now()-365*864e5)continue;const p=l.sec/l.km*(3600/l.sec)**(.06/1.06);if(p>150&&(!b||p<b))b=p}return Math.round(b)};
 const repos=s=>s>=60?Math.floor(s/60)+' min'+(s%60?' '+s%60:''):s+' s';
 // ---- besoins du jour, mêmes calculs que l'app (tools.js et nutri2.js) ----
 const NEAT={assis:[.15,'Assis'],moments:[.3,'Debout par moments'],souvent:[.45,'Souvent debout'],actif:[.6,'Très actif']},MET={leg:[4,'Légère'],moy:[6,'Moyenne'],int:[8,'Intense']};
@@ -69,6 +71,6 @@ const RES=(()=>{const f=t=>1-(1+8*t)*Math.exp(-8*t),l=`linear(${[...Array(33)].m
 document.addEventListener('click',e=>{const s=e.target.closest('.seg'),a=s&&$('[aria-pressed=true]',s);if(!a||still.matches)return;const r=a.getBoundingClientRect(),n=s.dataset.seg;requestAnimationFrame(()=>{const t=s.isConnected?s:$(`[data-seg="${n}"]`),b=t&&$('[aria-pressed=true]',t);if(!b)return;const q=b.getBoundingClientRect(),x=r.left-q.left,y=q.right-r.right;if(Math.abs(x)+Math.abs(y)<2)return;b.animate([{left:x+'px',right:y+'px'},{left:0,right:0}],{pseudoElement:'::before',duration:460,easing:RES})})},true);
 const ouvre=(h,c='')=>{fen.innerHTML=`<button class="rond ferme" data-ferme aria-label="Fermer">${ico('x')}</button>`+h;fen.className=c;if(!fen.open)fen.showModal();fen.scrollTop=0;anime(fen)};
 document.addEventListener('submit',e=>e.preventDefault());
-window.B={RES,$,$$,still,esc,fr,borne,norm,flame,ico,LIB,parId,exo,anime,oublie,dess,barre,corps,touche,G,SCHEME,BUTS,proches,programme,bilan,repos,NEAT,MET,besoins,S,garde,neuf,JOURS,auj,dis,seg,ouvre,fen,pages:{},
+window.B={RES,$,$$,still,esc,fr,borne,norm,flame,ico,LIB,parId,exo,anime,oublie,dess,barre,corps,touche,G,SCHEME,BUTS,proches,programme,bilan,repos,seuil,NEAT,MET,besoins,S,garde,neuf,JOURS,auj,dis,seg,ouvre,fen,pages:{},
  REC:[255,122,46],MOI:[74,168,255]};
 }

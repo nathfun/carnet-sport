@@ -12,7 +12,7 @@ def leg(k):
     assert '__' not in h and 'à titre personnel' not in h
     return h
 h=lire(D+'site.html').replace('/*CSS*/',lire(D+'site.css')+lire(D+'pages.css')+lire(D+'premium.css')).replace('<!--CONF-->',leg('confidentialite')).replace('<!--COND-->',leg('conditions'))
-for f in('commun','compte','exercices','nutrition','espace','braizy','progres','premium','accueil'):
+for f in('commun','compte','exercices','nutrition','espace','braizy','progres','detail','premium','accueil'):
     s=lire(D+f'js/{f}.js').replace('/*MASCOTTE*/',mas)
     if f=='accueil': s=s.replace('/*RESTE*/',lire(D+'js/_reste.js'))
     ecrit(O+f'js/{f}.js',s)

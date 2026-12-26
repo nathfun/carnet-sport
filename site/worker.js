@@ -6,6 +6,8 @@ const ROUTES = {
   // Braizy : le serveur vérifie Premium, l'accord et le quota, commun à l'app et au site
   'GET /coach/status': 1, 'POST /coach/consent': 1, 'POST /coach/chat': 1, 'POST /coach/day': 1, 'POST /coach/week': 1, 'POST /social/feedback': 1,
 };
+// Plan IGN v2, Géoplateforme (licence ouverte, sans clé).
+const IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM';
 const SES = '__Host-braize', NON = '__Host-braize-g';
 const poser = (n, v, age, site = 'Strict') => `${n}=${v}; Path=/; Secure; HttpOnly; SameSite=${site}; Max-Age=${age}`;
 const lire = (req, n) => (req.headers.get('Cookie') || '').split(/;\s*/).find(c => c.startsWith(n + '='))?.slice(n.length + 1) || '';
@@ -34,8 +36,27 @@ export default {
       return /^[0-9a-f]{64}$/.test(j.token || '') ? aller('/?co=1#espace', [fini, poser(SES, j.token, 7776000)]) : aller('/?e=google#connexion', [fini]);
     }
 
-    // La photo de profil : le serveur vérifie qui a le droit de la voir.
-    if (!ROUTES[req.method + ' ' + p] && !(req.method === 'GET' && /^\/social\/avatar\/[a-z0-9_.-]{3,20}$/.test(p))) return dire({ error: 'Adresse inconnue.' }, 404);
+    // Le fond de carte (Plan IGN) passe par ici : l'IGN ne voit ni la personne, ni son adresse IP, seulement un carré de carte.
+    const tu = req.method === 'GET' && p.match(/^\/carte\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})$/);
+    if (tu) {
+      const [z, x, y] = tu.slice(1).map(Number); if (z > 18 || x >= 2 ** z || y >= 2 ** z) return dire({ error: 'Adresse inconnue.' }, 404);
+      if (!/^[0-9a-f]{64}$/.test(jeton)) return dire({ error: 'connexion requise' }, 401);
+      const r = await fetch(IGN + `&TILEMATRIX=${z}&TILECOL=${x}&TILEROW=${y}`, { cf: { cacheEverything: true, cacheTtl: 2592000 } }).catch(() => null);
+      if (!r?.ok || !/^image\//.test(r.headers.get('Content-Type') || '')) return dire({ error: 'Carte indisponible.' }, 404);
+      return new Response(r.body, { headers: { ...sur, 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=2592000' } });
+    }
+    // Le détail d'une sortie (tracé, courbes, temps au km). Les autres fichiers du compte, photos d'évolution comprises, ne sortent jamais d'ici.
+    const de = req.method === 'GET' && p.match(/^\/detail\/([A-Za-z0-9_.-]{1,90})$/);
+    if (de) {
+      if (!/^[0-9a-f]{64}$/.test(jeton)) return dire({ error: 'connexion requise' }, 401);
+      const moi = { headers: { Authorization: 'Bearer ' + jeton } }, l = await appel('/media', moi); if (!l.ok) return dire({ error: 'Serveur injoignable.' }, l.status === 401 ? 401 : 502);
+      const L = await l.json().catch(() => []), m = Array.isArray(L) && L.find(f => f.ex === 'act:' + de[1] && !f.shared && /^[A-Za-z0-9_-]{6,64}$/.test(f.uid)), n = de[1].match(/^strava_(\d{1,20})$/);
+      for (const c of [m && '/media/' + m.uid, n && '/strava/act/' + n[1]].filter(Boolean)) { const r = await appel(c, moi), d = r.ok ? await r.json().catch(() => null) : null; if (d?.s) return dire(d); if (r.status >= 500) return dire({ error: 'Serveur injoignable.' }, 502); }
+      return dire({ error: 'Pas de détail pour cette sortie.' }, 404);
+    }
+
+    // Photo de profil et photos publiées : le serveur vérifie qui a le droit de les voir.
+    if (!ROUTES[req.method + ' ' + p] && !(req.method === 'GET' && /^\/social\/(avatar\/[a-z0-9_.-]{3,20}|photo\/[a-z0-9_.-]{3,20}\/[0-9a-f]{24})$/.test(p))) return dire({ error: 'Adresse inconnue.' }, 404);
     // Un autre site ne peut rien demander au nom de la personne connectée.
     if (req.method !== 'GET' && req.headers.get('Origin') !== url.origin) return dire({ error: 'Demande refusée.' }, 403);
     const avant = p === '/auth/login' || p === '/auth/forgot';

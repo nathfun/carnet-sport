@@ -118,11 +118,11 @@ async function syncMedia(S) {
   const goneLocal = local.filter(m => del.has(m.uid) || (m.shared && !rset.has(m.uid)));
   if (goneLocal.length) await C().media.tx(st => { for (const m of goneLocal) st.raw.delete(m.k); }, true);
   for (const r of remote) if (del.has(r.uid) && !r.shared) await api('/media/' + r.uid, { method: 'DELETE' });
-  // envois
+  // envois (le détail d'une sortie est du JSON, que le serveur refuse sous ce nom : il part comme fichier simple)
   for (const m of local) {
     if (m.ex==='body' || m.private || m.shared || del.has(m.uid) || rset.has(m.uid)) continue;
     if (m.blob.size > 24 * 1024 * 1024) { skipped++; continue; }
-    const r = await api('/media/' + m.uid, { method: 'PUT', body: m.blob, headers: { 'Content-Type': m.type || m.blob.type || 'application/octet-stream', 'X-Ex': encodeURIComponent(m.ex), 'X-T': String(m.t || '') } });
+    const r = await api('/media/' + m.uid, { method: 'PUT', body: m.blob, headers: { 'Content-Type': String(m.ex).startsWith('act:') ? 'application/octet-stream' : m.type || m.blob.type || 'application/octet-stream', 'X-Ex': encodeURIComponent(m.ex), 'X-T': String(m.t || '') } });
     if (r.ok) up++;
   }
   // réceptions
