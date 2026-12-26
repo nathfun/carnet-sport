@@ -61,7 +61,9 @@ const RE=$$('#rails .ap,#ecran .ap,#sports h2,#sports .b,#prive h2,#prive .q>div
 const menu=o=>{$('#liens').classList.toggle('o',o);$('#menu').setAttribute('aria-expanded',o)};$('#menu').onclick=()=>menu(!$('#liens').classList.contains('o'));
 let ici='';const aller=()=>{const h=decodeURIComponent(location.hash.slice(1))||'accueil',[a,b,c]=h.split('/'),v=document.getElementById('v-'+a)||$('#v-accueil'),nom=v.id.slice(2),anc=nom!=a&&document.getElementById(a);
  const fais=()=>{$$('.vue').forEach(e=>e.hidden=e!=v);menu(false);$$('#liens a').forEach(l=>l.hash.slice(1)==nom?l.setAttribute('aria-current','page'):l.removeAttribute('aria-current'));document.body.dataset.p=nom;const y=pages[nom]?.ouvre(b,c);if(anc)anc.scrollIntoView({behavior:'instant'});else scrollTo({top:y||0,behavior:'instant'});if(!simple())lire()};
- if(ici&&ici!=h&&document.startViewTransition&&!simple())document.startViewTransition(fais);else fais();ici=h};
+ if(ici&&ici!=h&&document.startViewTransition&&!simple())document.startViewTransition(()=>{
+  // l'ancien contenu s'efface là où il était à l'écran, même si la nouvelle page s'ouvre à une autre hauteur
+  const haut=()=>$('#ez')?.getBoundingClientRect().top||0,y=haut();fais();document.documentElement.style.setProperty('--ecart',y-haut()+'px')});else fais();ici=h};
 addEventListener('hashchange',aller);document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(a&&a.hash==location.hash){e.preventDefault();ici='';aller()}});
 $('#faq details').open=true;aller();
 }
