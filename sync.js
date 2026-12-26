@@ -69,7 +69,9 @@ function merge(S, R) {
     if (k === 'log') {
       const by = new Map(), [older, newer] = lt > rt ? [R.log || [], S.log || []] : [S.log || [], R.log || []];
       for (const l of older) if (l && l.id) by.set(l.id, l);
-      for (const l of newer) if (l && l.id) by.set(l.id, l);
+      // une séance corrigée l'emporte sur l'ancienne version d'un autre appareil, même s'il a enregistré autre chose après
+      for (const l of newer) if (l && l.id && !((by.get(l.id)?.editedAt || 0) > (l.editedAt || 0))) by.set(l.id, l);
+      for (const l of [...by.values()]) if (l.src === 'strava' && !ldel.includes(l.id) && window.SEANCE?.erased(l, ldel)) ldel.push(l.id); // la même sortie, supprimée sous un autre nom
       for (const id of ldel) by.delete(id);
       const healthEntries = [...by.values()].filter(l=>l.health);
       out.log = [...by.values()].filter(l=>l.src!=='strava' || !healthEntries.some(h=>h.kind===l.kind && Math.abs(l.start-h.start)<120000)).sort((a, b) => a.start - b.start);

@@ -164,27 +164,8 @@ function updateHistory(source,replacement) {
   if(JSON.stringify(old.find(x=>x.id===source.id))!==JSON.stringify(source)){
     c.toast('Cette séance a changé. Rouvre-la avant de la modifier.');return;
   }
-  const next=old.filter(x=>x.id!==source.id);
-  if(replacement)next.push(replacement);
-  next.sort((a,b)=>a.start-b.start);
-  const best=new Map();
-  S.log=next.map(l=>{
-    if(!l.ex?.length)return l;
-    const prs=[], updates=[];
-    for(const ex of l.ex){
-      const kg=Math.max(0,...ex.sets.filter(s=>s.t!=='e').map(s=>+s.kg||0));
-      if(best.has(ex.id)&&kg>best.get(ex.id))prs.push(ex.n);
-      if(kg>0)updates.push([ex.id,kg]);
-    }
-    for(const [id,kg] of updates)best.set(id,Math.max(best.get(id)||0,kg));
-    return {...l,prs};
-  });
-  const deleted=[...(S._ldel||[])];
-  if(!replacement) S._ldel=[...new Set([...deleted,source.id])];
-  if(!c.save()){
-    S.log=old; S._ldel=deleted; c.save(); c.toast('Espace insuffisant. Modifications annulées.'); return;
-  }
-  c.refreshRec(); c.closeSheet();
+  try{ window.SEANCE.commit(source,replacement); }catch(e){ c.toast(e.message);return; }
+  c.closeSheet();
   if(!replacement){tab='history';c.go('progress');}
   else c.render();
   c.toast(replacement?'Séance modifiée':'Séance supprimée du journal');

@@ -354,7 +354,7 @@ function exoList(){ const c=C(), S=c.S(), REC=c.REC(), ids=[...new Set(S.log.fil
   return ids.map(id=>{ const h=exHistN(id); if(!h.length) return null; const R=REC.get(id), last=h.at(-1);
     return {id:String(id),n:String(last.e.n||c.allEx().get(id)?.n||''),m:String(c.metaOf(id)?.m||''),at:+last.l.start,count:h.length,rec:R?`${String(Math.round(R.kg*10)/10).replace('.',',')} kg × ${R.r||1}`:'',e1:R?Math.round(R.e1*10)/10:0,spark:h.slice(-12).map(x=>x.best.kg)}; })
     .filter(Boolean).sort((a,b)=>b.at-a.at); }
-function exoDetail(id){ const c=C(), h=exHistN(id); if(!h.length) return {id:String(id),n:'',hist:[]}; const R=c.REC().get(id), bw=+c.body().w||0;
+function exoDetail(id){ const c=C(), h=exHistN(id); if(!h.length) return {id:String(id),n:String(c.allEx().get(id)?.n||''),hist:[]}; const R=c.REC().get(id), bw=+c.body().w||0;
   const best=h.reduce((b,x)=>x.best.kg>b.best.kg?x:b,h[0]);
   return {id:String(id),n:String(h.at(-1).e.n||c.allEx().get(id)?.n||''),since:+h[0].l.start,best:best.best,delta:Math.round((best.best.kg-h[0].best.kg)*10)/10,
     rec:R?{kg:+R.kg||0,r:+R.r||1,t:+R.t||0,e1:Math.round((+R.e1||0)*10)/10,bw:bw?Math.round(R.kg/bw*100)/100:0}:null,
@@ -572,14 +572,14 @@ function command(m) {
     })(); }
     const dur=Math.round(((l.end||l.start)-l.start)/6e4);
     post('analysis',{id:String(l.id),name:l.name||'Séance',kind:kindOf(l),start:+l.start,minutes:dur,km:+l.km||0,sec:+l.sec||0,elev:+l.elev||0,hr:+(l.hr||l.avgHr||0),
-      cmp:(l.kind==='run'||l.kind==='bike')&&l.km&&l.sec?cmpOf(l):null,kcal:+(l.kcal||0),vol:Math.round(+l.vol||0),prs:(l.prs||[]).map(String),feel:String(l.feel||''),note:String(l.note||''),hide:!!l.hide,pub:{txt:String(l.pub?.txt||''),ph:(l.pub?.ph||[]).map(String)},
+      cmp:(l.kind==='run'||l.kind==='bike')&&l.km&&l.sec?cmpOf(l):null,kcal:+(l.kcal||0),vol:Math.round(+l.vol||0),prs:(l.prs||[]).map(String),feel:String(l.feel||''),note:String(l.note||''),strava:!!l.strava,hide:!!l.hide,pub:{txt:String(l.pub?.txt||''),ph:(l.pub?.ph||[]).map(String)},
       ex:(l.ex||[]).map(x=>({n:x.n||c.allEx().get(x.id)?.n||'',sets:(x.sets||[]).filter(z=>z.ok!==false).map(z=>({t:z.t||'',kg:+z.kg||0,r:+(z.r||0)})),
         vol:Math.round((x.sets||[]).filter(z=>z.t!=='e').reduce((a,z)=>a+(+z.kg||0)*(+z.r||0),0))}))}); return; }
-  if(m.op==='history'){ const L=S.log.slice().sort((a,b)=>b.start-a.start).slice(0,400).map(l=>({id:String(l.id),name:l.name||'Séance',kind:kindOf(l),at:+l.start,
+  if(m.op==='history'){ const L=S.log.slice().sort((a,b)=>b.start-a.start).slice(0,400).map(l=>({id:String(l.id),name:l.name||'Séance',kind:kindOf(l),at:+l.start,strava:!!l.strava,
       sub:kindOf(l)==='gym'?`${Math.round(l.vol||0).toLocaleString('fr-FR')} kg · ${Math.round(((l.end||l.start)-l.start)/6e4)} min${l.prs?.length?' · '+l.prs.length+' PR':''}`:`${(+l.km||0).toLocaleString('fr-FR',{maximumFractionDigits:1})} km${l.sec?' · '+Math.round(l.sec/60)+' min':''}`}));
     post('history',{list:L}); return; }
   /* Nutrition V3 : une question, une réponse (voir API dans nutri2.js). */
-  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('solo')?window.SOLO:fn.startsWith('strava')?window.STRAVA:fn.startsWith('ami')?window.AMI:fn.startsWith('salle')?window.SALLE:fn.startsWith('coachia')?window.COACHIA:fn.startsWith('coach')?window.COACH:fn.startsWith('forme')?window.FORME:window.NUTRI, no=e=>post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}), yes=data=>{ post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }, data=M.call(fn,m.a);
+  if(m.op==='nut'){ const rid=String(m.rid||''), fn=String(m.fn||''); try{ const M=fn.startsWith('solo')?window.SOLO:fn.startsWith('strava')?window.STRAVA:fn.startsWith('ami')?window.AMI:fn.startsWith('seance')?window.SEANCE:fn.startsWith('salle')?window.SALLE:fn.startsWith('coachia')?window.COACHIA:fn.startsWith('coach')?window.COACH:fn.startsWith('forme')?window.FORME:window.NUTRI, no=e=>post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}), yes=data=>{ post('nut',{rid,ok:true,data}); if(M.writes(fn)) sync(); }, data=M.call(fn,m.a);
     if(typeof data?.then==='function') data.then(yes).catch(no); else yes(data); }catch(e){ post('nut',{rid,ok:false,data:null,err:String(e?.message||'Erreur')}); } return; }
   if(m.op==='nsearch'){ post('nsearch',{list:window.NUTRI?.search?.(m.value)||[]}); return; }
   if(m.op==='eat'){ const g=Math.round(+m.g); if(g>0&&g<3000) window.NUTRI?.add?.(String(m.value),g); c.render(); sync(); return; }
@@ -783,7 +783,7 @@ async function healthRun({entries=[],weights=[],comp=[],owner,share=false}) {
       }
       // demandée pour une sortie précise : on la remontre, on n'en crée jamais une autre
       if (a.target) { command({op:'analysis',value:String(a.target)}); continue; }
-      if (!fill && (old || S._ldel?.includes(a.id) || S.log.some(l=>l.kind===a.kind && Math.abs(l.start-a.start)<120000))) { done.push(a.id); continue; }
+      if (!fill && (old || S._ldel?.includes(a.id) || window.SEANCE?.erased(a) || S.log.some(l=>l.kind===a.kind && Math.abs(l.start-a.start)<120000))) { done.push(a.id); continue; }
       const run=a.kind==='run', hour=new Date(a.start).getHours(), km=Math.round(a.dist/10)/100;
       const name=old?.name||(run?'Course à pied ':'Sortie vélo ')+(hour<12?'le matin':hour<18?"l'après-midi":'en soirée');
       const rates=a.beats.map(b=>b[1]).filter(h=>h>0);

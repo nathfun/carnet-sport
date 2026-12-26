@@ -204,8 +204,8 @@ final class V3Store: ObservableObject {
     @Published var videos: [String: URL] = [:]
     struct ASet: Decodable, Hashable { let t: String; let kg: Double; let r: Double }
     struct AEx: Decodable { let n: String; let sets: [ASet]; let vol: Double }
-    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var hide: Bool?; var pub: ActPub?; var ex: [AEx]?; var cmp: Cmp? }
-    struct HistItem: Decodable, Identifiable { let id, name, kind: String; let at: Double; let sub: String }
+    struct Analysis: Decodable { let id: String; var name: String?; var kind: String?; var start: Double?; var minutes: Int?; var km: Double?; var sec: Double?; var elev: Double?; var hr: Double?; var kcal: Double?; var vol: Double?; var prs: [String]?; var feel: String?; var note: String?; var hide: Bool?; var pub: ActPub?; var ex: [AEx]?; var cmp: Cmp?; var strava: Bool? }
+    struct HistItem: Decodable, Identifiable { let id, name, kind: String; let at: Double; let sub: String; var strava: Bool? }
     struct Food: Decodable, Identifiable { let id, n, e, pl: String; let pg, kcal, p: Double }
     struct Split: Decodable { let km, sec, hr, elev: Double }
     struct Effort: Decodable { let n: String; let sec: Double; var dist: Double?; let pr: Bool }
@@ -299,6 +299,7 @@ final class V3Store: ObservableObject {
     @Published var noRoute: [String: Bool] = [:]
     @Published var analysis: [String: Analysis] = [:]
     @Published var history: [HistItem] = []
+    @Published var historyRead = false
     @Published var foods: [Food] = []
     func receiveJSON(_ type: String, _ body: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return }
@@ -320,7 +321,7 @@ final class V3Store: ObservableObject {
         case "exo": if let e = try? JSONDecoder().decode(V3.Exo.self, from: data) { exos[e.id] = e }
         case "route": if let r = try? JSONDecoder().decode(Route.self, from: data) { routes[r.id] = r; noRoute[r.id] = nil }
         case "noroute": if let id = body["id"] as? String { noRoute[id] = body["off"] as? Bool ?? false }
-        case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history
+        case "history": history = (try? JSONDecoder().decode(V3List<HistItem>.self, from: data))?.list ?? history; historyRead = true
         case "nsearch": foods = (try? JSONDecoder().decode(V3List<Food>.self, from: data))?.list ?? []
         default: break
         }

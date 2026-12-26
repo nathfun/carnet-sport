@@ -15,6 +15,9 @@ struct V3AnalysisSheet: View {
     @ObservedObject var ui = PhoneUI.shared
     @Environment(\.dismiss) private var dismiss
     @State private var publish = false
+    @State private var edit = false
+    @State private var askDelete = false
+    @State private var err = ""
     @ObservedObject private var pro = Premium.shared
     /// Une des 3 analyses offertes : elle reste lisible.
     @State private var gift = false
@@ -69,6 +72,10 @@ struct V3AnalysisSheet: View {
                             }
                         }
                         if let n = a.note, !n.isEmpty { V3Header("Note"); Text(n).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card(22) }
+                        HStack(spacing: 10) {
+                            action("Modifier", "pencil", V3C.accentSoft) { edit = true }
+                            action("Supprimer", "trash", .red) { askDelete = true }
+                        }.padding(.top, 8)
                     }.padding(16)
                 } else {
                     ProgressView().padding(60)
@@ -76,12 +83,31 @@ struct V3AnalysisSheet: View {
             }
             .background(V3Background())
             .navigationTitle("Analyse").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Menu {
+                        Button { edit = true } label: { Label("Modifier la séance", systemImage: "pencil") }
+                        Button(role: .destructive) { askDelete = true } label: { Label("Supprimer la séance", systemImage: "trash") }
+                    } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Modifier ou supprimer").disabled(store.analysis[id] == nil)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+            }
+            .confirmationDialog("Supprimer cette séance ?", isPresented: $askDelete, titleVisibility: .visible) {
+                Button("Supprimer", role: .destructive) { Task { if let e = await Seance.delete(id) { err = e } else { dismiss() } } }
+                Button("Annuler", role: .cancel) { }
+            } message: { Text(Seance.warning(kind: store.analysis[id]?.kind ?? "gym", strava: store.analysis[id]?.strava ?? false)) }
+            .alert("Séance non supprimée", isPresented: Binding(get: { !err.isEmpty }, set: { if !$0 { err = "" } })) { Button("OK") { } } message: { Text(err) }
         }
         .preferredColorScheme(V3C.scheme)
         .onAppear { ui.command("analysis", id) }
+        .sheet(isPresented: $edit) { SeanceEditor(id: id) }
         .task { if !pro.unlocked, let f = await Nut.shared.get(CoachFree.self, "coachfree", ["id": id]) { gift = f.used } }
         .sheet(isPresented: $publish) { if let a = store.analysis[id] { SActEditor(id: id, name: a.name ?? "Séance", pub: a.pub ?? ActPub(txt: "", ph: []), hide: a.hide ?? false) } }
+    }
+    private func action(_ title: String, _ symbol: String, _ color: Color, _ act: @escaping () -> Void) -> some View {
+        Button { Haptic.select(); act() } label: {
+            Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46).contentShape(Capsule())
+        }.buttonStyle(V3PressStyle()).foregroundStyle(color).background(V3C.fill, in: Capsule())
     }
 }
 
@@ -128,6 +154,11 @@ struct V3HistoryPage: View {
     @State private var kind = "all"
     @State private var query = ""
     @State private var detail: IDBox?
+    @State private var edit: IDBox?
+    /// La séance à supprimer, gardée le temps que la question se referme.
+    @State private var doomed: V3Store.HistItem?
+    @State private var askDelete = false
+    @State private var err = ""
     @Namespace private var ns
     private var groups: [(String, [V3Store.HistItem])] {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "LLLL yyyy"
@@ -149,7 +180,10 @@ struct V3HistoryPage: View {
                 }
             }
             if !query.isEmpty && groups.isEmpty { ContentUnavailableView.search(text: query) }
-            if store.history.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(40) }
+            if store.history.isEmpty {
+                if store.historyRead { ContentUnavailableView("Aucune séance", systemImage: "clock.arrow.circlepath", description: Text("Tes séances enregistrées apparaîtront ici.")).transition(.opacity) }
+                else { ProgressView().frame(maxWidth: .infinity).padding(40) }
+            }
             ForEach(groups, id: \.0) { g in
                 V3Header("\(g.0) · \(g.1.count)")
                 VStack(spacing: 0) {
@@ -158,6 +192,10 @@ struct V3HistoryPage: View {
                             V3Row(leading: V3Badge(Fmt.emoji(h.kind)), title: h.name,
                                   subtitle: Date(timeIntervalSince1970: h.at / 1000).formatted(.dateTime.weekday(.abbreviated).day().locale(Locale(identifier: "fr_FR"))).capitalized + " · " + h.sub)
                         }.buttonStyle(V3PressStyle())
+                        .contextMenu {
+                            Button { edit = IDBox(id: h.id) } label: { Label("Modifier", systemImage: "pencil") }
+                            Button(role: .destructive) { doomed = h; askDelete = true } label: { Label("Supprimer", systemImage: "trash") }
+                        }
                         .transition(.scale(scale: 0.9).combined(with: .opacity))
                         V3Divider(inset: 62)
                     }
@@ -167,6 +205,12 @@ struct V3HistoryPage: View {
         .searchable(text: $query, prompt: "Chercher une séance")
         .onAppear { ui.command("history") }
         .sheet(item: $detail) { V3AnalysisSheet(id: $0.id).presentationDragIndicator(.visible) }
+        .sheet(item: $edit) { SeanceEditor(id: $0.id) }
+        .confirmationDialog("Supprimer « \(doomed?.name ?? "") » ?", isPresented: $askDelete, titleVisibility: .visible, presenting: doomed) { h in
+            Button("Supprimer", role: .destructive) { Task { if let e = await Seance.delete(h.id) { err = e } } }
+            Button("Annuler", role: .cancel) { }
+        } message: { h in Text(Seance.warning(kind: h.kind, strava: h.strava ?? false)) }
+        .alert("Séance non supprimée", isPresented: Binding(get: { !err.isEmpty }, set: { if !$0 { err = "" } })) { Button("OK") { } } message: { Text(err) }
     }
 }
 
