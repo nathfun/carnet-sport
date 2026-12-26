@@ -606,8 +606,6 @@ function command(m) {
         if(a==='save'){ await Y.run({loud:true}); }
         else if(a==='spull'){ cf.strava=true; Y.saveCfg(); await Y.run({loud:true}); }
         else if(a==='sunlink'){ await Y.post('/strava/unlink'); cf.strava=false; Y.saveCfg(); c.toast('Strava déconnecté'); }
-        else if(a==='slink'){ const j=await Y.post('/strava/link'); if(j.url){ location.href=j.url; return; } }
-        else if(a==='swrite'){ const j=await Y.post('/strava/link',{write:true}); if(j.url){ S.set.stravaEnvoi=true; S.set.stravaDepuis=Date.now(); c.save(); location.href=j.url; return; } }
         else if(a==='invite'){ press({sync:'invite'}); }
         else if(a==='login'){ Y.setLocal(false); c.render(); sync(); return; }
         else if(a==='logout'){ await Y.run(); try{ await Y.api('/auth/logout',{method:'POST'}); }catch(_){} await Y.wipe(); return; }

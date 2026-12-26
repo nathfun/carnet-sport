@@ -36,6 +36,9 @@ l.end = Date.now() + 1000; net = async () => { throw new Error('réseau'); }; aw
 net = async () => ({ ok: true, status: 202, json: async () => ({ wait: true }) }); const wt = await A.call('stravasend', { id: 's1' }); ok('Strava prépare encore : ni envoyée, ni en erreur', !l.strava && !l.stravaErr && wt.wait === true, wt);
 net = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, act: 77 }) }); const [x, y] = await Promise.all([A.call('stravasend', { id: 's1' }), A.call('stravasend', { id: 's1' })]); ok('deux touchers, un seul envoi', calls.length === 3 && x.sent && y.sent && l.strava.act === 77, calls.length);
 await A.retry(); ok('déjà envoyée : plus rien ne part', calls.length === 3); ok('une course ne part pas', A.call('strava', { id: 'r1' }).on === false);
+let asked; w.SYNC.post = async (p, b) => { asked = { p, b }; return { url: 'https://www.strava.com/oauth/authorize?x' }; }; w.SYNC.get = async () => ({ connected: true, write: true });
+const lk = await A.call('stravalien', { write: true }), et = await A.call('stravaetat'); ok('autorisation : adresse demandée avec le droit de publier', asked.p === '/strava/link' && asked.b.write === true && lk.url.includes('strava.com')); ok('état : accord reçu et dernière séance de muscu, pas la course', et.write === true && et.last.id === 's1', et);
+ok('lire l\'état ne relance pas de synchro', !A.writes('stravaetat') && !A.writes('stravalien') && A.writes('stravasend') && A.writes('stravaauto'));
 isAdmin = false; let no = ''; try { A.call('stravaauto', { on: true }); } catch (e) { no = e.message; } ok('un autre compte ne voit rien et ne peut rien', A.call('strava', { id: 's1' }).on === false && no.includes('administrateur')); isAdmin = true;
 
 /* ---------- les serveurs : Proches, puis l'app solo, puis Strava simulé ---------- */

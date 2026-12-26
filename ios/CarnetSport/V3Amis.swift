@@ -663,6 +663,8 @@ struct StravaSent: Decodable { let on: Bool; var auto, sent, auth, wait: Bool?; 
 /// Où en est l'envoi de cette séance. N'affiche rien pour les autres comptes.
 struct V3StravaLine: View {
     let id: String
+    /// Dans une carte existante : pas de fond, et l'état tel quel, sans attendre un envoi automatique.
+    var inCard = false
     @State private var s: StravaSent?
     @State private var busy = false
     private static let orange = Color(red: 0.99, green: 0.3, blue: 0.01)
@@ -681,7 +683,7 @@ struct V3StravaLine: View {
                         else { Image(systemName: "checkmark").foregroundStyle(V3C.green) }
                     } else if busy || waiting(s) { ProgressView() }
                     else { Button(failed(s) ? "Réessayer" : "Envoyer") { Task { await send() } }.buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft).frame(minHeight: 44).contentShape(Rectangle()) }
-                }.padding(16).v3Card(22).transition(.opacity)
+                }.padding(inCard ? 0 : 16).background { if !inCard { Color.clear.v3Card(22) } }.transition(.opacity)
             }
         }
         .task {
@@ -693,7 +695,7 @@ struct V3StravaLine: View {
     }
     @State private var late = false
     private func failed(_ s: StravaSent) -> Bool { !(s.err ?? "").isEmpty }
-    private func waiting(_ s: StravaSent) -> Bool { s.sent != true && s.auto == true && !failed(s) && !late }
+    private func waiting(_ s: StravaSent) -> Bool { s.sent != true && s.auto == true && !failed(s) && !late && !inCard }
     private func title(_ s: StravaSent) -> String { s.sent == true ? "Sur Strava" : failed(s) ? "Pas encore sur Strava" : busy || waiting(s) ? "Envoi vers Strava" : "Envoyer à Strava" }
     private func sub(_ s: StravaSent) -> String { s.sent == true ? "Avec tous tes exercices et tes séries." : failed(s) ? s.err ?? "" : "Exercices, séries et charges compris." }
     private func look() async { if let r = await Nut.shared.get(StravaSent.self, "strava", ["id": id]) { withAnimation(V3Motion.pass) { s = r } } }

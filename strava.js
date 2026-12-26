@@ -401,12 +401,20 @@ async function retry() {
 }
 /* La séance vient d'être enregistrée : la montre a quelques secondes pour ajouter ses mesures. */
 function saved(l) { if (admin() && S().set.stravaEnvoi && strength(l)) setTimeout(retry, 4000); }
+/* L'autorisation se passe dans une fenêtre de l'iPhone : ici, on donne l'adresse, puis on lit la réponse du serveur. */
+async function etat() {
+  if (!admin()) return { connected: false, write: false };
+  const j = await window.SYNC.get('/strava/status'), l = S().log.filter(x => strength(x) && x.start).sort((a, b) => b.start - a.start)[0];
+  return { connected: !!j.connected, write: !!j.write, last: l ? { id: String(l.id), n: String(l.name || 'Musculation') } : null };
+}
 const fns = {
+  stravalien: async a => { if (!admin()) throw new Error('Réservé à l\'administrateur.'); const j = await window.SYNC.post('/strava/link', { write: !!a.write }); if (!j.url) throw new Error('Le serveur Strava ne répond pas. Réessaie dans un moment.'); return { url: j.url }; },
+  stravaetat: () => etat(),
   strava: a => { const l = find(a.id); return l ? st(l) : { on: false }; },
   stravasend: a => { const l = find(a.id); if (!l || !st(l).on) throw new Error('Séance introuvable.'); delete l.stravaErr; return l.strava ? st(l) : send(l); },
-  stravaauto: a => { if (!admin()) throw new Error('Réservé à l\'administrateur.'); const s = S().set; s.stravaEnvoi = !!a.on; if (a.on) s.stravaDepuis = Date.now(); C().save(); return { ok: true }; },
+  stravaauto: a => { if (!admin()) throw new Error('Réservé à l\'administrateur.'); const s = S().set; s.stravaEnvoi = !!a.on; if (a.on) { s.stravaDepuis = Date.now(); for (const l of S().log) delete l.stravaErr; /* les refus d'avant l'accord n'ont plus de sens */ } C().save(); return { ok: true }; },
 };
-window.STRAVA = { call: (fn, a) => { if (!fns[fn]) throw new Error('Fonction inconnue'); return fns[fn](a || {}); }, writes: fn => fn !== 'strava', build, text, typeOf, saved, retry, TYPE };
+window.STRAVA = { call: (fn, a) => { if (!fns[fn]) throw new Error('Fonction inconnue'); return fns[fn](a || {}); }, writes: fn => fn === 'stravasend' || fn === 'stravaauto', build, text, typeOf, saved, retry, TYPE };
 addEventListener('online', () => retry());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(retry, 5000); });
 })();

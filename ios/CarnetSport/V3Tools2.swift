@@ -66,6 +66,7 @@ struct V3AccountPage: View {
     @State private var confirmLogout = false
     @State private var confirmStrava = false
     @State private var sendGym: Bool?
+    @StateObject private var strava = StravaLink()
     @Environment(\.scenePhase) private var phase
     @State private var inviteText: String?
     @State private var inviteError = ""
@@ -169,8 +170,9 @@ struct V3AccountPage: View {
                         V3Divider(inset: 0)
                         stravaSend(s)
                     } else {
-                        Button { open("acct:slink") } label: { Text("Connecter Strava").font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
-                            .buttonStyle(.plain).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule())
+                        Button { strava.start(write: true) } label: { Text(strava.busy ?? "Connecter Strava").contentTransition(.opacity).font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
+                            .buttonStyle(.plain).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule()).disabled(strava.busy != nil)
+                        stravaProblem
                     }
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
@@ -201,19 +203,34 @@ struct V3AccountPage: View {
     @ViewBuilder func stravaSend(_ s: V3Store.StravaSt) -> some View {
         if s.up != true {
             Text("L'envoi de tes séances de muscu arrive avec la prochaine mise à jour du serveur Strava.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        } else if s.write == true {
-            Toggle(isOn: Binding(get: { sendGym ?? (s.auto == true) }, set: { v in
-                sendGym = v; Haptic.select()
-                Task { if !(await Nut.shared.act("stravaauto", ["on": v])) { sendGym = nil }; ui.command("acct") }
-            })) {
-                VStack(alignment: .leading, spacing: 2) { Text("Envoyer mes séances de muscu").font(.body.weight(.semibold)); Text("À la fin de chaque séance, avec tous les exercices et toutes les séries.").font(.footnote).foregroundStyle(.secondary) }
-            }.tint(V3C.accent)
+        } else if s.write == true || strava.done {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("Envoi autorisé par Strava", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.green)
+                Toggle(isOn: Binding(get: { sendGym ?? (s.auto == true || strava.done) }, set: { v in
+                    sendGym = v; Haptic.select()
+                    Task { if !(await Nut.shared.act("stravaauto", ["on": v])) { sendGym = nil }; ui.command("acct") }
+                })) {
+                    VStack(alignment: .leading, spacing: 2) { Text("Envoyer mes séances de muscu").font(.body.weight(.semibold)); Text("À la fin de chaque séance, avec tous les exercices et toutes les séries.").font(.footnote).foregroundStyle(.secondary) }
+                }.tint(V3C.accent)
+                // La preuve par l'exemple : sa dernière séance, à envoyer tout de suite si elle n'y est pas.
+                if let l = strava.last {
+                    V3Divider(inset: 0)
+                    Text("Dernière séance : \(l.n)").font(.footnote).foregroundStyle(.secondary)
+                    V3StravaLine(id: l.id, inCard: true).id(l.id)
+                }
+            }.transition(.opacity).task { await strava.look() }
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Tes séances de muscu peuvent partir sur Strava, exercices et séries compris. Strava te demande ton accord une fois.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button { act("swrite") } label: { Text("Autoriser l'envoi").font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
-                    .buttonStyle(.plain).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule())
-            }
+                Button { strava.start(write: true) } label: { Text(strava.busy ?? "Autoriser l'envoi").contentTransition(.opacity).font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48) }
+                    .buttonStyle(.plain).background(Color(red: 0.99, green: 0.3, blue: 0.01), in: Capsule()).disabled(strava.busy != nil)
+                stravaProblem
+            }.transition(.opacity)
+        }
+    }
+    @ViewBuilder var stravaProblem: some View {
+        if let p = strava.problem {
+            Label(p, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(V3C.ink).fixedSize(horizontal: false, vertical: true).transition(.opacity)
         }
     }
     func stravaTitle(_ a: V3Store.Acct) -> String {

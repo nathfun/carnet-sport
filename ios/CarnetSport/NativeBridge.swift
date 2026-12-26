@@ -13,7 +13,8 @@ final class NativeBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     #else
     static let appURL = URL(string: "https://nathfun.github.io/carnet-sport/")!
     #endif
-    static let boundHosts: Set<String> = ["nathfun.github.io", "carnet-sport-sync.nathanbouvier45.workers.dev", "www.strava.com", "strava.com"]
+    /// Strava n'y est pas : sa page remplacerait le moteur de l'app, derrière l'interface. Voir StravaLink.
+    static let boundHosts: Set<String> = ["nathfun.github.io", "carnet-sport-sync.nathanbouvier45.workers.dev"]
 
     let webView: WKWebView
     private(set) var state = WorkoutState.idle
