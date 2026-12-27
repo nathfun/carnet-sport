@@ -4,7 +4,7 @@ const ROUTES = {
   'POST /auth/login': 1, 'POST /auth/forgot': 1, 'POST /auth/logout': 1,
   'GET /me': 1, 'GET /me/export': 1, 'GET /state': 1, 'PUT /state': 1, 'GET /social/me': 1, 'POST /social/privacy': 1,
   // Braizy : le serveur vérifie Premium, l'accord et le quota, commun à l'app et au site
-  'GET /coach/status': 1, 'POST /coach/consent': 1, 'POST /coach/chat': 1, 'POST /coach/day': 1, 'POST /coach/week': 1, 'POST /social/feedback': 1,
+  'GET /coach/status': 1, 'POST /coach/consent': 1, 'POST /coach/chat': 1, 'POST /coach/prog': 1, 'POST /coach/day': 1, 'POST /coach/week': 1, 'POST /social/feedback': 1,
 };
 // Plan IGN v2, Géoplateforme (licence ouverte, sans clé).
 const IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM';

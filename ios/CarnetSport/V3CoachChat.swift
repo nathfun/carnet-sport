@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Coach : discussion, accord et réglages de l'IA (moteur : coachia.js, serveur : worker/coach.js)
 
 struct CoachSt: Decodable, Equatable {
-    let ready, allowed, ok, health, food: Bool; let age: String?; let tier, left: Int; let resets: Double
+    let ready, allowed, ok, health, food: Bool; let profil: Bool?; let age: String?; let tier, left: Int; let resets: Double
     var usage: String {
         let d = CoachC.day(resets, "d MMMM")
         switch tier {
@@ -15,8 +15,14 @@ struct CoachSt: Decodable, Equatable {
 }
 struct CoachDone: Decodable { let ia: Bool }
 struct CoachLog: Decodable {
-    struct Act: Decodable, Hashable { let t, s, r: String }
-    struct Msg: Decodable, Identifiable, Hashable { let i: Int; let me: Bool; let t: String; let at: Double; let done: Bool; let acts: [Act]; var id: String { "\(Int(at))-\(me)" } }
+    struct Ex: Decodable, Hashable { let n: String; let sets: Int; let reps: String; let rest: Int }
+    struct Sess: Decodable, Hashable { let name: String; let day, min: Int; let ex: [Ex] }
+    /// `prog` : un programme à valider. `sess` reste vide tant qu'il n'est pas écrit.
+    struct Act: Decodable, Hashable { let t, s, r: String; let prog: Bool?; let sess: [Sess]? }
+    struct Msg: Decodable, Identifiable, Hashable { let i: Int; let me: Bool; let t: String; let at: Double; let done: Bool; let acts: [Act]; var id: String { "\(Int(at))-\(me)" }
+        var program: Act? { acts.first { $0.prog == true } }
+        var unwritten: Bool { !done && program.map { ($0.sess ?? []).isEmpty } == true }
+    }
     let list: [Msg]; let st: CoachSt
 }
 
@@ -38,8 +44,10 @@ struct CoachLog: Decodable {
             problem = !v.ready ? "La discussion n'est pas encore branchée sur le serveur." : !v.allowed ? "La discussion n'est pas encore ouverte pour @\(who). Pendant les tests, l'administrateur autorise chaque compte dans Outils, Coach, Réglages." : ""
         } catch { at = .distantPast; if st == nil { problem = error.localizedDescription } }
     }
-    func consent(_ on: Bool, health: Bool, food: Bool, age: String) async throws { st = try await Nut.shared.call(CoachSt.self, "coachiaok", ["on": on, "health": health, "food": food, "age": age], wait: 25) }
+    func consent(_ on: Bool, health: Bool, food: Bool, profil: Bool, age: String) async throws { st = try await Nut.shared.call(CoachSt.self, "coachiaok", ["on": on, "health": health, "food": food, "profil": profil, "age": age], wait: 25) }
 }
+
+private let coachDays = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
 
 struct V3CoachChat: View {
     /// D'où vient la question : « day:id », « workout » ou rien.
@@ -53,6 +61,11 @@ struct V3CoachChat: View {
     @State private var error = ""
     @State private var applying: Int?
     @State private var clear = false
+    /// Le programme en train d'être écrit (heure du message), et le choix « planifier » de l'aperçu.
+    @State private var writing: Double?
+    @State private var plan = true
+    @State private var replacing: CoachLog.Msg?
+    @State private var consent = false
     @State private var loaded = false
     @State private var report: CoachLog.Msg?
     @State private var reported: Set<String> = []
@@ -63,7 +76,7 @@ struct V3CoachChat: View {
     private var ideas: [String] {
         if on == "workout" { return ["Je suis fatigué, j'adapte quoi ?", "Cet exercice me gêne", "Il me reste 20 minutes"] }
         if on.hasPrefix("day:") { return ["Pourquoi j'ai baissé à la fin ?", "Je change quoi la prochaine fois ?", "C'était une bonne séance ?"] }
-        return ["Pourquoi je stagne ?", "Que penses-tu de mon programme ?", "J'ai mal quelque part"]
+        return ["Pourquoi je stagne ?", "Crée-moi un programme", "J'ai mal quelque part"]
     }
     var body: some View {
         NavigationStack {
@@ -88,6 +101,11 @@ struct V3CoachChat: View {
             Button("Effacer", role: .destructive) { Task { if let v = await nut.get(CoachLog.self, "coachiaclear") { withAnimation { list = v.list }; settle(.salut, after: 0); nut.rev += 1 } } }
             Button("Annuler", role: .cancel) {}
         } message: { Text("La discussion, les analyses et les bilans écrits par l'IA seront effacés de ton compte. Les analyses calculées restent.") }
+        .confirmationDialog("Remplacer tes séances actuelles par ce programme ?", isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }), titleVisibility: .visible, presenting: replacing) { m in
+            Button("Remplacer", role: .destructive) { apply(m.i, mode: "replace") }
+            Button("Annuler", role: .cancel) {}
+        } message: { _ in Text("Tes modèles de séance actuels et leur planning seront retirés. Ton historique ne bouge pas.") }
+        .sheet(isPresented: $consent) { V3CoachConsent() }
         .alert("Signaler cette réponse ?", isPresented: Binding(get: { report != nil }, set: { if !$0 { report = nil } }), presenting: report) { m in
             Button("Signaler", role: .destructive) { flag(m) }
             Button("Annuler", role: .cancel) {}
@@ -120,7 +138,7 @@ struct V3CoachChat: View {
                     ForEach(Array(list.enumerated()), id: \.element.id) { k, m in
                         if k == 0 || m.at - list[k - 1].at > 6 * 3_600_000 { Text(CoachC.day(m.at, "EEEE d MMMM, HH:mm")).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 8) }
                         bubble(m.t, me: m.me)
-                        if !m.acts.isEmpty { acts(m) }
+                        if let p = m.program { program(m, p) } else if !m.acts.isEmpty { acts(m) }
                         if !m.me && k == list.count - 1 { reportButton(m) }
                     }
                     if !sending.isEmpty { bubble(sending, me: true); Text("Braizy réfléchit…").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4) }
@@ -186,6 +204,59 @@ struct V3CoachChat: View {
             else { Button(m.acts.count > 1 ? "Appliquer \(m.acts.count) changements" : "Appliquer") { apply(m.i) }.buttonStyle(V3PrimaryStyle(height: 46)).disabled(applying != nil).padding(12) }
         }.padding(.trailing, 34)
     }
+    /// L'aperçu d'un programme : tout se lit avant de décider, et rien n'est ajouté sans un appui.
+    @ViewBuilder func program(_ m: CoachLog.Msg, _ a: CoachLog.Act) -> some View {
+        let sess = a.sess ?? []
+        if sess.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                if writing == m.at {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        VStack(alignment: .leading, spacing: 1) { Text("Braizy écrit ton programme").font(.subheadline.weight(.semibold)); Text("Une trentaine de secondes. Reste sur cette page.").font(.footnote).foregroundStyle(.secondary) }
+                    }
+                } else {
+                    Text(a.s).font(.footnote).foregroundStyle(.secondary)
+                    Button("Écrire mon programme") { write(m.at) }.buttonStyle(V3PrimaryStyle(height: 46)).disabled(writing != nil || !sending.isEmpty)
+                }
+                if ai.st?.age == "18" && ai.st?.profil != true { profileHint }
+            }.fixedSize(horizontal: false, vertical: true).padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(sess.enumerated()), id: \.offset) { _, s in session(s) }
+                Text(a.s).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                if m.done { Label("C'est dans tes séances", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(V3C.green).padding(.horizontal, 4) }
+                else {
+                    Toggle(isOn: $plan) { Text("Planifier chaque semaine").font(.subheadline.weight(.semibold)) }.tint(V3C.accent).padding(.horizontal, 16).padding(.vertical, 10).v3Card()
+                    Button("Ajouter à mes séances") { apply(m.i, mode: "add") }.buttonStyle(V3PrimaryStyle(height: 50)).disabled(applying != nil)
+                    Button { replacing = m } label: { Text("Remplacer mes séances").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 46) }
+                        .buttonStyle(.plain).foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule()).disabled(applying != nil)
+                    Text("Quelque chose ne te va pas ? Dis-le à Braizy, il retouche le programme.").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                    if ai.st?.age == "18" && ai.st?.profil != true { profileHint }
+                }
+            }.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+    private var profileHint: some View {
+        Button { consent = true } label: { Text("Adapter aussi à ton âge et à tes mensurations").font(.footnote.weight(.semibold)).foregroundStyle(V3C.accentSoft).multilineTextAlignment(.leading).frame(minHeight: 32) }.buttonStyle(.plain).padding(.horizontal, 4)
+    }
+    private func session(_ s: CoachLog.Sess) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(s.name).font(.headline)
+                Spacer(minLength: 8)
+                Text("\(coachDays[min(max(s.day, 0), 6)]) · \(s.min) min").font(.caption.weight(.bold)).foregroundStyle(V3C.accentSoft)
+            }
+            ForEach(Array(s.ex.enumerated()), id: \.offset) { i, e in
+                HStack(alignment: .top, spacing: 10) {
+                    Text("\(i + 1)").v3Rounded(13).foregroundStyle(V3C.accentSoft).frame(width: 18)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(e.n).font(.subheadline.weight(.semibold))
+                        Text("\(e.sets) × \(e.reps) · repos \(e.rest) s").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).v3Card()
+    }
     var bar: some View {
         VStack(spacing: 8) {
             if text.isEmpty && sending.isEmpty && list.count < 2 {
@@ -204,20 +275,30 @@ struct V3CoachChat: View {
             Text("Réponses écrites par une IA. Elle peut se tromper et ne remplace pas un médecin.").font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 20)
         }.padding(.vertical, 10).foregroundStyle(V3C.ink)
     }
-    private var can: Bool { sending.isEmpty && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (ai.st == nil || ai.open) }
+    private var can: Bool { sending.isEmpty && writing == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (ai.st == nil || ai.open) }
     func send() {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines); guard sending.isEmpty, !t.isEmpty else { return }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines); guard sending.isEmpty, writing == nil, !t.isEmpty else { return }
         Haptic.hit(.light); sending = t; text = ""; error = ""; settle(MascotEar.gentle(t) ? .attentive : .pense, after: 0)
         Task { @MainActor in
-            do { let v = try await nut.call(CoachLog.self, "coachiachat", ["txt": t, "on": on], wait: 60); list = v.list; ai.st = v.st; Haptic.hit(.soft); speak(v.list.last { !$0.me }?.t ?? "") }
+            do { let v = try await nut.call(CoachLog.self, "coachiachat", ["txt": t, "on": on], wait: 60); list = v.list; ai.st = v.st; Haptic.hit(.soft); speak(v.list.last { !$0.me }?.t ?? ""); if let m = v.list.last, m.unwritten { write(m.at) } }
             catch { self.error = error.localizedDescription; text = t; settle(rested, after: 0); Haptic.note(.error) } // le message revient dans le champ : rien n'est perdu
             sending = ""
         }
     }
-    func apply(_ i: Int) {
+    /// La demande est comprise : le programme s'écrit à part, plus longuement. En cas d'échec, le bouton reste pour réessayer.
+    func write(_ at: Double) {
+        guard writing == nil else { return }
+        writing = at; error = ""; settle(.pense, after: 0)
+        Task { @MainActor in
+            do { let v = try await nut.call(CoachLog.self, "coachiaprog", ["at": at], wait: 170); withAnimation(V3Motion.pass) { list = v.list }; ai.st = v.st; Haptic.note(.success); speak(v.list.first { $0.at == at }?.t ?? "") }
+            catch { self.error = error.localizedDescription; settle(rested, after: 0); Haptic.note(.error) }
+            writing = nil
+        }
+    }
+    func apply(_ i: Int, mode: String = "") {
         applying = i; error = ""
         Task { @MainActor in
-            do { let v = try await nut.call(CoachLog.self, "coachiado", ["i": i]); withAnimation { list = v.list }; nut.rev += 1; Haptic.note(.success); if rested != .attentive { settle(.salut, after: 0); settle(.present, after: 1.8) } }
+            do { let v = try await nut.call(CoachLog.self, "coachiado", ["i": i, "mode": mode, "plan": plan]); withAnimation { list = v.list }; nut.rev += 1; Haptic.note(.success); if rested != .attentive { settle(.salut, after: 0); settle(.present, after: 1.8) } }
             catch { self.error = error.localizedDescription; Haptic.note(.error) }
             applying = nil
         }
@@ -242,6 +323,7 @@ struct V3CoachConsentBody: View {
     @ObservedObject private var ai = CoachAI.shared
     @State private var health = false
     @State private var food = false
+    @State private var profil = false
     /// « 15 » (15 à 17 ans) ou « 18 ». Vide : pas encore indiqué.
     @State private var age = ""
     @State private var busy = false
@@ -252,13 +334,14 @@ struct V3CoachConsentBody: View {
                 CoachMark(size: 60)
                 Text(manage ? "Ce que ton coach envoie à l'IA" : "Avant de commencer avec ton coach").font(.system(size: 30, weight: .bold)).tracking(-0.4)
                 Text("Pour te répondre et écrire ses analyses, l'app envoie une partie de tes données à Claude, l'IA de la société Anthropic, aux États-Unis.").foregroundStyle(.secondary)
-                box("Ce qui est envoyé", ["Tes séances, charges, records, ressentis et notes", "La distance et la durée de tes courses", "Ton objectif, ton programme, ta salle et tes préférences", "Ton point sensible, si tu en as noté un", "Ce que tu écris au coach"], yes: true)
+                box("Ce qui est envoyé", ["Tes séances, charges, records, ressentis et notes", "La distance et la durée de tes courses", "Ton objectif, ton programme, ton matériel et tes préférences", "Ton point sensible, si tu en as noté un", "Ce que tu écris au coach"], yes: true)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Ton âge").font(.headline)
                     Picker("Ton âge", selection: $age) { Text("15 à 17 ans").tag("15"); Text("18 ans ou plus").tag("18") }.pickerStyle(.segmented)
-                    Text(age == "15" ? "Ton coach reste prudent : pas de calories, pas de compléments, pas de charge maximale. Ton poids, ton cardio et tes repas ne partent pas. Parles-en avec un parent." : "Il sert à adapter les conseils. L'app est réservée aux 15 ans et plus.").font(.footnote).foregroundStyle(.secondary)
+                    Text(age == "15" ? "Ton coach reste prudent : pas de calories, pas de compléments, pas de charge maximale. Ton profil, ton poids, ton cardio et tes repas ne partent pas. Parles-en avec un parent." : "Il sert à adapter les conseils. L'app est réservée aux 15 ans et plus.").font(.footnote).foregroundStyle(.secondary)
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading).v3Card()
                 if age != "15" { V3Group {
+                    option("Âge, taille, sexe et mensurations", "Pour des programmes adaptés à toi. Facultatif.", $profil); V3Divider(inset: 18)
                     option("Poids et fréquence cardiaque", "Pour des conseils plus précis. Facultatif.", $health); V3Divider(inset: 18)
                     option("Protéines de tes repas", "Pour le bilan de la semaine. Facultatif.", $food)
                 } }
@@ -271,7 +354,7 @@ struct V3CoachConsentBody: View {
             }.fixedSize(horizontal: false, vertical: true).padding(20)
         }
         .foregroundStyle(V3C.ink)
-        .onAppear { health = ai.st?.health ?? false; food = ai.st?.food ?? false; age = ai.st?.age ?? "" }
+        .onAppear { profil = ai.st?.profil ?? false; health = ai.st?.health ?? false; food = ai.st?.food ?? false; age = ai.st?.age ?? "" }
     }
     func box(_ t: String, _ L: [String], yes: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -287,7 +370,7 @@ struct V3CoachConsentBody: View {
     func go(_ on: Bool) {
         busy = true; error = ""
         Task { @MainActor in
-            do { try await ai.consent(on, health: on && health && age == "18", food: on && food && age == "18", age: age); Haptic.note(.success); done() } catch { self.error = error.localizedDescription }
+            do { try await ai.consent(on, health: on && health && age == "18", food: on && food && age == "18", profil: on && profil && age == "18", age: age); Haptic.note(.success); done() } catch { self.error = error.localizedDescription }
             busy = false
         }
     }
