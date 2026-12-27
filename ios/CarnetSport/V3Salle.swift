@@ -8,12 +8,15 @@ struct SalleIssue: Decodable, Identifiable {
     var key: String { "\(sid)-\(i)-\(id)" }
 }
 struct Salle: Decodable {
-    struct Item: Decodable { let k, n, e: String; let on: Bool; let x: Int }
-    struct Group: Decodable { let t: String; let items: [Item] }
+    struct Item: Decodable { let k, n, e: String; var on: Bool; let x: Int }
+    struct Group: Decodable { let t: String; var more: Bool?; var items: [Item] }
+    var home: Bool?
     let set, sure: Bool; let chain, club, kind: String; var brands: String?; let can, total: Int
     let groups: [Group]; let issues: [SalleIssue]
-    var title: String { chain.isEmpty ? "Ma salle" : club.isEmpty ? chain : "\(chain) · \(club)" }
+    var title: String { chain.isEmpty ? "Ma salle" : home == true ? "À la maison" : club.isEmpty ? chain : "\(chain) · \(club)" }
 }
+/// Le matériel à cocher quand on s'entraîne chez soi.
+struct SalleHouse: Decodable { let home: Bool; var groups: [Salle.Group] }
 struct SalleAlts: Decodable { let set, ok: Bool; let why: String; let list: [SalleAlt] }
 
 struct V3SallePage: View {
@@ -25,14 +28,14 @@ struct V3SallePage: View {
     @State private var choice: [String: String] = [:]
     @State private var error = ""
     var body: some View {
-        V3Page(title: "Ma salle") {
+        V3Page(title: d?.home == true ? "Mon matériel" : "Ma salle") {
             if let d {
-                if d.set { header(d); if !d.issues.isEmpty { swaps(d) }; kit(d) } else { empty }
+                if d.set { header(d); if !d.issues.isEmpty { swaps(d) }; V3KitList(groups: d.groups) { k, on in run("sallekit", ["k": k, "on": on]) } } else { empty }
             } else { ProgressView().frame(maxWidth: .infinity, minHeight: 200) }
             if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
         }
         .task { await load() }
-        .sheet(isPresented: $pick) {
+        .sheet(isPresented: $pick, onDismiss: { Task { await load() } }) {
             SGymPicker(current: d.map { SGym(chain: $0.chain, club: $0.club) }, onboarding: false, local: true) { g in if let g { run("salleset", ["chain": g.chain, "club": g.club]) } }
         }
     }
@@ -41,8 +44,8 @@ struct V3SallePage: View {
         VStack(alignment: .leading, spacing: 14) {
             V3Glyph("🏟️", size: 44)
             Text("Où t'entraînes-tu ?").font(.title2.weight(.bold))
-            Text("Dis-moi ta salle ou le matériel que tu as chez toi. La bibliothèque, tes programmes et les remplaçants s'adapteront.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Choisir ma salle") { pick = true }.buttonStyle(V3PrimaryStyle(height: 52))
+            Text("En salle ou à la maison : dis-moi ce que tu as sous la main. La bibliothèque, tes programmes et les remplaçants s'adapteront.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Choisir") { pick = true }.buttonStyle(V3PrimaryStyle(height: 52))
         }.padding(20).frame(maxWidth: .infinity, alignment: .leading).v3Card()
     }
 
@@ -51,7 +54,7 @@ struct V3SallePage: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(d.title).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-                    Text(d.sure ? "Réglé par toi" : "Réglé d'après l'enseigne").font(.footnote).foregroundStyle(.secondary)
+                    Text(d.sure ? "Réglé par toi" : d.home == true ? "À compléter" : "Réglé d'après l'enseigne").font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Button("Changer") { pick = true }.font(.subheadline.weight(.semibold)).foregroundStyle(V3C.accentSoft)
@@ -67,7 +70,7 @@ struct V3SallePage: View {
             }.frame(height: 8)
             if let b = d.brands, !b.isEmpty { Label("Machines chez \(d.chain) : \(b)", systemImage: "dumbbell").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             if !d.sure {
-                Text("Je ne connais pas ton club en détail : c'est un point de départ. Coche ou décoche plus bas ce qui est différent chez toi.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(d.home == true ? "J'ai supposé des haltères et des élastiques. Coche plus bas ce que tu as vraiment." : "Je ne connais pas ton club en détail : c'est un point de départ. Coche ou décoche plus bas ce qui est différent chez toi.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button { run("sallesure") } label: { Text("La liste est bonne").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(height: 42) }
                     .buttonStyle(.plain).foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule())
             }
@@ -112,26 +115,6 @@ struct V3SallePage: View {
     }
     func target(_ x: SalleIssue) -> String { choice[x.key] ?? x.alts.first?.id ?? "" }
 
-    @ViewBuilder func kit(_ d: Salle) -> some View {
-        ForEach(d.groups, id: \.t) { g in
-            V3Header(g.t)
-            V3Group {
-                ForEach(Array(g.items.enumerated()), id: \.element.k) { n, x in
-                    if n > 0 { V3Divider(inset: 66) }
-                    Toggle(isOn: Binding(get: { x.on }, set: { on in Haptic.select(); run("sallekit", ["k": x.k, "on": on]) })) {
-                        HStack(spacing: 12) {
-                            NEmoji(e: x.e, size: 38)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(x.n).font(.callout.weight(.semibold))
-                                Text("\(x.x) exercice\(x.x > 1 ? "s" : "")").font(.footnote).foregroundStyle(.secondary)
-                            }
-                        }
-                    }.tint(V3C.accent).padding(.horizontal, 14).padding(.vertical, 8)
-                }
-            }
-        }
-    }
-
     func load() async {
         var v = await nut.get(Salle.self, "salle")
         // salle déjà choisie dans le social : on part de là
@@ -146,6 +129,40 @@ struct V3SallePage: View {
     }
 }
 
+/// La liste du matériel à cocher : la même dans « Ma salle » et quand on choisit « À la maison ».
+struct V3KitList: View {
+    let groups: [Salle.Group]
+    let set: (String, Bool) -> Void
+    @State private var open = false
+    var body: some View {
+        ForEach(groups, id: \.t) { g in
+            // le matériel rare reste replié, sauf s'il est déjà coché
+            if g.more == true && !open && !g.items.contains(where: { $0.on }) {
+                Button { Haptic.select(); withAnimation(V3Motion.pass) { open = true } } label: {
+                    HStack { Text(g.t).font(.callout.weight(.semibold)); Spacer(); Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary) }
+                        .foregroundStyle(V3C.ink).padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
+                }.buttonStyle(.plain).v3Card()
+            } else {
+                V3Header(g.t)
+                V3Group {
+                    ForEach(Array(g.items.enumerated()), id: \.element.k) { n, x in
+                        if n > 0 { V3Divider(inset: 66) }
+                        Toggle(isOn: Binding(get: { x.on }, set: { on in Haptic.select(); set(x.k, on) })) {
+                            HStack(spacing: 12) {
+                                NEmoji(e: x.e, size: 38)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(x.n).font(.callout.weight(.semibold))
+                                    Text("\(x.x) exercice\(x.x > 1 ? "s" : "")").font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }.tint(V3C.accent).padding(.horizontal, 14).padding(.vertical, 8)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Dans la fiche d'un exercice : ce qui peut le remplacer avec le matériel de la salle.
 struct V3SalleAlts: View {
     let id: String
@@ -156,7 +173,7 @@ struct V3SalleAlts: View {
         VStack(alignment: .leading, spacing: 10) {
             if let d, !d.list.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(symbol: d.ok ? "repeat" : "mappin.and.ellipse", d.ok ? "Machine prise ? À la place" : "Pas dans ta salle").font(.headline)
+                    Text(symbol: d.ok ? "repeat" : "mappin.and.ellipse", d.ok ? "Machine prise ? À la place" : "Pas avec ton matériel").font(.headline)
                     if !d.ok { Text("Il manque : \(d.why.lowercased()). Avec ton matériel, tu peux faire :").font(.footnote).foregroundStyle(.secondary) }
                 }
                 ForEach(d.list) { a in
@@ -184,7 +201,7 @@ struct V3SalleChip: View {
     @Binding var on: Bool
     var body: some View {
         Button { Haptic.select(); withAnimation(V3Motion.pass) { on.toggle() } } label: {
-            HStack(spacing: 6) { Image(systemName: on ? "checkmark.circle.fill" : "circle"); Text("Faisable dans ma salle") }
+            HStack(spacing: 6) { Image(systemName: on ? "checkmark.circle.fill" : "circle"); Text("Faisable avec mon matériel") }
                 .font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 34)
                 .foregroundStyle(on ? V3C.accentSoft : V3C.ink).background(on ? AnyShapeStyle(V3C.accent.opacity(0.16)) : AnyShapeStyle(V3C.fill), in: Capsule())
         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])

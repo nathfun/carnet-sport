@@ -4,13 +4,15 @@
 const C = () => window.CARNET, S = () => C().S();
 const LIB = window.LIBRARY || [], MAP = new Map(LIB.map(e => [e.id, e])), IDX = new Map(LIB.map((e, i) => [e.id, i]));
 const KIT = [
-  ['À la maison', [['unica', 'Technogym Unica', '⚙️']]],
+  ['Stations de musculation', [['unica', 'Technogym Unica', '⚙️']]],
   ['Musculation guidée', [['machines', 'Machines guidées', '⚙️'], ['plaques', 'Machines à disques', '🛞'], ['smith', 'Smith (barre guidée)', '🏗️'], ['poulies', 'Poulies', '🪢'], ['hack', 'Hack squat ou V-squat', '🦵'], ['hipth', 'Machine à hip thrust', '🍑']]],
   ['Poids libres', [['halteres', 'Haltères et disques', '🏋️'], ['banc', 'Banc', '🛋️'], ['barre', 'Barre et rack', '💪'], ['kettlebell', 'Kettlebells', '🔔'], ['trap', 'Trap bar', '⬡'], ['landmine', 'Base landmine', '📐']]],
   ['Poids du corps', [['tractions', 'Barre de traction', '🙌'], ['dips', 'Barres à dips', '🤸'], ['banc45', 'Banc à lombaires', '📏'], ['ghd', 'Banc GHD', '🪑'], ['sangles', 'Sangles (type TRX)', '🪜']]],
   ['Accessoires', [['elastique', 'Élastiques', '➰'], ['ballon', 'Swiss ball', '🔵'], ['medball', 'Medecine ball', '🏀'], ['box', 'Box de saut', '📦'], ['petit', 'Roulette, corde, rouleau', '🧰'], ['battle', 'Battle ropes', '🌊'], ['sac', 'Sac de frappe', '🥊']]],
   ['Cardio', [['cardio', 'Tapis, vélos, elliptiques', '🚴'], ['rameur', 'Rameur', '🚣'], ['stepper', 'Escalier ou stepper', '🪜'], ['airbike', 'Air bike ou BikeErg', '🌬️'], ['skierg', 'SkiErg', '⛷️'], ['traineau', 'Traîneau', '🛷']]],
 ];
+/* À la maison : le matériel courant d'abord. Tout le reste est rangé dans « Autre matériel », replié. */
+const HOME = [['Ton matériel', 'elastique halteres kettlebell banc barre tractions sangles unica'], ['Petit matériel', 'ballon medball petit box'], ['Cardio', 'cardio rameur airbike stepper']];
 const KEYS = new Map(KIT.flatMap(g => g[1].map(x => [x[0], x])));
 /* Points de départ par genre de salle. Ce sont des listes types, pas un relevé club par club : l'utilisateur coche ce qu'il a vraiment. */
 const T = {
@@ -48,12 +50,13 @@ const HARD = new Set('tractlest tractlarge muscleup handstand pistol snatch clea
 const cfg = () => S().set.salle || null, kit = () => { const s = cfg(); return s && Array.isArray(s.kit) ? new Set(s.kit) : null; };
 let K = null, Kfrom = null; const cur = () => { const k = cfg()?.kit; if (k !== Kfrom) { Kfrom = k; K = kit(); } return K; };
 const can = (id, k) => !k || need(id).every(x => k.has(x)) || Object.keys(STATION).some(x => k.has(x) && STATION[x].has(id)), ok = id => can(id, cur());
-/* Le matériel en toutes lettres, pour le coach. null : la personne ne l'a pas encore indiqué. */
-const gear = (k = cur()) => k ? [...k].map(x => KEYS.get(x)?.[1]).filter(Boolean) : null;
+const atHome = () => cfg()?.chain === 'Chez moi';
+/* Le matériel en toutes lettres, pour le coach. null : la personne ne l'a pas encore indiqué (chez soi, la liste de départ n'est qu'une supposition). */
+const gear = k => { if (!k) { k = cur(); if (atHome() && !cfg().sure) return null; } return !k ? null : k.size ? [...k].map(x => KEYS.get(x)?.[1]).filter(Boolean) : ['aucun, poids du corps seulement']; };
 const lacks = id => { const k = cur(); return k && !can(id, k) ? need(id).filter(x => !k.has(x)).map(x => KEYS.get(x)?.[1] || x) : []; };
 const guided = () => { const k = cur(); return !k || k.has('unica') || k.has('machines') || k.has('smith') || k.has('poulies') || k.has('plaques'); };
-/* Une station à la maison ne fait pas tout : le générateur complète au poids du corps. */
-const home = () => { const k = cur(); return !!k && !k.has('machines') && Object.keys(STATION).some(x => k.has(x)); };
+/* À la maison, le générateur prend tout ce qui est coché, la station d'abord, et complète au poids du corps. */
+const home = () => { const k = cur(); return !!k && (atHome() || !k.has('machines') && Object.keys(STATION).some(x => k.has(x))); };
 const station = id => { const k = cur(); return !!k && Object.keys(STATION).some(x => k.has(x) && STATION[x].has(id)); };
 const name = () => { const s = cfg(); return s && s.kit ? (s.chain === 'Chez moi' ? 'ton matériel' : s.chain || '') : ''; };
 
@@ -74,16 +77,28 @@ function issues() {
 }
 
 /* ---------- passerelle avec l'app ---------- */
-function view() {
-  const s = cfg() || {}, k = cur(), uses = new Map(Object.entries(STATION).map(([x, L]) => [x, L.size])); for (const e of LIB) for (const x of need(e.id)) uses.set(x, (uses.get(x) || 0) + 1);
-  return { set: !!k, sure: !!s.sure, chain: String(s.chain || ''), club: String(s.club || ''), kind: T[CHAIN[s.chain] || 'club'][0], brands: BRANDS[s.chain] || '', can: LIB.filter(e => ok(e.id)).length, total: LIB.length,
-    groups: KIT.map(([t, L]) => ({ t, items: L.map(([key, n, e]) => ({ k: key, n, e, on: !!k?.has(key), x: uses.get(key) || 0 })) })), issues: issues() };
+const uses = () => { const u = new Map(Object.entries(STATION).map(([x, L]) => [x, L.size])); for (const e of LIB) for (const x of need(e.id)) u.set(x, (u.get(x) || 0) + 1); return u; };
+function groups(home, k) {
+  const u = uses(), item = ([key, n, e]) => ({ k: key, n, e, on: !!k?.has(key), x: u.get(key) || 0 });
+  // en salle, une station de maison n'a rien à faire dans la liste, sauf si elle est déjà cochée
+  if (!home) return KIT.map(([t, L]) => ({ t, more: false, items: L.filter(x => !STATION[x[0]] || k?.has(x[0])).map(item) })).filter(g => g.items.length);
+  const L = HOME.map(([t, x]) => [t, x.split(' ')]), seen = new Set(L.flatMap(g => g[1])); L.push(['Autre matériel', [...KEYS.keys()].filter(x => !seen.has(x))]);
+  return L.map(([t, x], i) => ({ t, more: i === L.length - 1, items: x.map(y => item(KEYS.get(y))) }));
 }
-/* Matériel décrit au coach, puis validé avec le programme : il remplace la liste, sans toucher au club choisi. */
-const setKit = L => { const k = L.filter(x => KEYS.has(x)), s = cfg() || { chain: 'Chez moi', club: '' }; if (k.length) write({ ...s, kit: k, sure: true }); };
+/* La liste à cocher quand on choisit « À la maison » : vide tant que la personne n'a rien indiqué. */
+const house = () => ({ home: atHome(), groups: groups(true, atHome() && cfg().sure ? cur() : null) });
+function view() {
+  const s = cfg() || {}, k = cur();
+  return { set: !!k, home: atHome(), sure: !!s.sure, chain: String(s.chain || ''), club: String(s.club || ''), kind: T[CHAIN[s.chain] || 'club'][0], brands: BRANDS[s.chain] || '', can: LIB.filter(e => ok(e.id)).length, total: LIB.length,
+    groups: groups(atHome(), k), issues: issues() };
+}
+/* Matériel décrit au coach, puis validé avec le programme : il remplace la liste, sans toucher au club choisi. Une station de maison fait passer « À la maison ». */
+const setKit = L => { const k = L.filter(x => KEYS.has(x)), s = cfg() || { chain: 'Chez moi', club: '' }; if (k.length) write({ ...(k.some(x => STATION[x]) ? { chain: 'Chez moi', club: '' } : s), kit: k, sure: true }); };
 const write = o => { S().set.salle = o; C().save(); };
 function setChain(a) {
   const chain = String(a.chain || '').trim().slice(0, 60), club = String(a.club || '').trim().slice(0, 80), s = cfg(); if (!chain) throw new Error('Choisis ta salle');
+  // à la maison, la personne a coché ce qu'elle a (rien du tout est une réponse : poids du corps)
+  if (chain === 'Chez moi' && Array.isArray(a.kit)) { write({ chain, club: '', kit: [...new Set(a.kit.map(String))].filter(x => KEYS.has(x)), sure: true }); return view(); }
   // même enseigne : on garde le matériel déjà corrigé
   if (s?.kit && s.chain === chain) write({ ...s, club }); else write({ chain, club, kit: (T[CHAIN[chain] || 'club'][1] + (EXTRA[chain] ? ' ' + EXTRA[chain] : '')).split(' '), sure: false });
   return view();
@@ -93,11 +108,12 @@ function swap(a) {
   let n = 0; for (const x of (Array.isArray(a.list) ? a.list : []).slice(0, 100)) { const p = S().program.find(q => String(q.id) === String(x.sid)), e = p?.ex?.[+x.i], t = MAP.get(String(x.to)); if (!e || !t || e.id !== x.id || !ok(t.id) || p.ex.some(y => y.id === t.id)) continue; const { stag, ...rest } = e; p.ex[+x.i] = { ...rest, id: t.id, n: t.n, q: t.q }; n++; }
   if (n) C().save(); return view();
 }
-const API = { salle: view, salleset: setChain, sallekit: toggle, sallesure: () => { if (cfg()) write({ ...cfg(), sure: true }); return view(); }, sallealts: a => { const id = String(a.id); return { set: !!cur(), ok: ok(id), why: lacks(id).join(', '), list: alts(id) }; }, salleswap: swap };
+const API = { salle: view, sallehouse: house, salleset: setChain, sallekit: toggle, sallesure: () => { if (cfg()) write({ ...cfg(), sure: true }); return view(); }, sallealts: a => { const id = String(a.id); return { set: !!cur(), ok: ok(id), why: lacks(id).join(', '), list: alts(id) }; }, salleswap: swap };
 const W = new Set(['salleset', 'sallekit', 'salleswap']);
 function hint() {
   if (!window.PROFILE?.has?.('gym')) return null; const n = issues().length;
-  if (n) return { w: 78, e: '🔁', t: n === 1 ? 'Un exercice n\'est pas faisable dans ta salle' : `${n} exercices ne sont pas faisables dans ta salle`, s: 'Je te propose des équivalents. À toi de valider.' };
+  if (n) return { w: 78, e: '🔁', t: n === 1 ? 'Un exercice n\'est pas faisable avec ton matériel' : `${n} exercices ne sont pas faisables avec ton matériel`, s: 'Je te propose des équivalents. À toi de valider.' };
+  if (atHome() && !cfg().sure) return { w: 60, e: '🏠', t: 'Quel matériel as-tu à la maison ?', s: 'Coche ce que tu as : les exercices et Braizy s\'y adapteront.' };
   if (!cur()) return { w: 45, e: '📍', t: 'Dis-moi où tu t\'entraînes', s: 'Les exercices et tes programmes s\'adapteront à ton matériel.' };
   return null;
 }
@@ -444,7 +460,7 @@ function sessions(raw, K) {
   }
   const N = {}; for (const s of out) { N[s.name] = (N[s.name] || 0) + 1; if (N[s.name] > 1) s.name += ' ' + N[s.name]; } return out.length ? out.sort((a, b) => (a.day + 6) % 7 - (b.day + 6) % 7) : null;
 }
-const gearTxt = K => K.length ? `Avec : ${window.SALLE.gear(kitSet(K)).join(', ')}. « Ma salle » sera mise à jour.` : window.SALLE.gear() ? 'Avec le matériel de « Ma salle »' : 'Matériel pas indiqué : prévu pour une salle complète';
+const gearTxt = K => K.length ? `Avec : ${window.SALLE.gear(kitSet(K)).join(', ')}. Ton matériel sera mis à jour.` : window.SALLE.gear() ? 'Avec le matériel que tu as coché' : 'Matériel pas indiqué : prévu pour une salle complète';
 const recap = a => a.sess ? `Programme proposé : ${a.sess.map(s => `${s.name} (${DAYS[s.day]}) : ${s.ex.map(e => e.n).join(', ')}`).join('. ')}` : 'Programme demandé, pas encore écrit';
 const waiting = L => [...L].reverse().find(m => !m.done && m.at > Date.now() - 2 * DAY && m.acts?.[0]?.k === 'prog' && m.acts[0].sess);
 function writeProg(a, mode, plan) {

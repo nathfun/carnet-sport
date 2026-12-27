@@ -913,57 +913,91 @@ struct SGymPicker: View {
     @State private var club = ""
     @State private var custom = ""
     @State private var q = ""
-    static let chains = ["On Air", "Basic-Fit", "Fitness Park", "Keep Cool", "L'Orange Bleue", "Neoness", "Magic Form", "CMG Sports Club", "Episod", "Salle de mon école", "Salle indépendante", "Chez moi"]
+    /// 0 : en salle, 1 : à la maison.
+    @State private var place = 0
+    @State private var house: SalleHouse?
+    @State private var busy = false
+    @State private var error = ""
+    static let chains = ["On Air", "Basic-Fit", "Fitness Park", "Keep Cool", "L'Orange Bleue", "Neoness", "Magic Form", "CMG Sports Club", "Episod", "Salle de mon école", "Salle indépendante"]
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(local ? "Les exercices s'adapteront au matériel. Ce réglage reste privé." : "Pour retrouver les gens de ta salle et adapter les exercices à son matériel. Tu pourras changer plus tard.")
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 8) { Image(systemName: "magnifyingglass"); TextField("Chercher une chaîne", text: $q) }
-                        .padding(.horizontal, 14).frame(height: 42).v3Glass(Capsule(), interactive: true)
-                    V3Group {
-                        let list = Self.chains.filter { q.isEmpty || $0.localizedCaseInsensitiveContains(q) }
-                        ForEach(Array(list.enumerated()), id: \.element) { i, c in
-                            if i > 0 { V3Divider() }
-                            Button { chain = c; Haptic.select() } label: {
-                                HStack { Text(c).foregroundStyle(V3C.ink); Spacer(); if chain == c { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(V3C.accent) } }
-                                    .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                        }
-                        if list.isEmpty, !q.isEmpty {
-                            Button { chain = q } label: { HStack { Text("Utiliser « \(q) »").foregroundStyle(V3C.accentSoft); Spacer() }.padding(.horizontal, 16).frame(minHeight: 50) }.buttonStyle(.plain)
-                        }
-                    }
-                    if !chain.isEmpty, chain != "Chez moi" {
-                        V3Header("Club")
-                        TextField("Ville ou nom du club (ex. Bordeaux Bastide)", text: $club)
-                            .padding(.horizontal, 16).frame(height: 50).v3Card()
-                    }
-                    Text("Les noms de salles servent seulement à te situer. L'app n'est liée à aucune de ces enseignes.").font(.caption).foregroundStyle(.tertiary)
+                    V3Segment(options: ["En salle", "À la maison"], selected: $place)
+                    if place == 1 { home } else { gym }
+                    if place == 1, !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
                 }.padding(16).padding(.bottom, 30)
             }
             .background(V3Background())
-            .navigationTitle("Ta salle").navigationBarTitleDisplayMode(.large)
+            .navigationTitle("Où t'entraînes-tu ?").navigationBarTitleDisplayMode(.large)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     Button("Continuer", action: finish)
-                        .buttonStyle(V3PrimaryStyle(height: 52)).disabled(chain.isEmpty).opacity(chain.isEmpty ? 0.5 : 1)
+                        .buttonStyle(V3PrimaryStyle(height: 52)).disabled(!ready).opacity(ready ? 1 : 0.5)
                     if onboarding { Button("Passer cette étape") { done(nil); dismiss() }.foregroundStyle(.secondary) }
                 }.padding(.horizontal, 16).padding(.bottom, 8)
             }
             .toolbar { if !onboarding { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } } }
         }
-        .onAppear { chain = current?.chain ?? ""; club = current?.club ?? "" }
+        .onAppear { if current?.chain == "Chez moi" { place = 1 } else { chain = current?.chain ?? ""; club = current?.club ?? "" } }
+        .task {
+            guard house == nil else { return }
+            house = await Nut.shared.get(SalleHouse.self, "sallehouse")
+            if current == nil, house?.home == true { place = 1 }
+            if house == nil { error = "La liste du matériel n'a pas pu s'ouvrir. Ferme cette page et réessaie." }
+        }
         .interactiveDismissDisabled(onboarding)
     }
-    func finish() {
-        let home = chain == "Chez moi", g = SGym(chain: chain, club: home ? "" : club.trimmingCharacters(in: .whitespaces))
-        if local { done(g) } else {
-            Task { await Nut.shared.act("salleset", ["chain": g.chain, "club": g.club]) }
-            done(home ? nil : g)   // « Chez moi » règle le matériel, mais n'est jamais publié comme une salle
+    private var ready: Bool { !busy && (place == 1 ? house != nil : !chain.isEmpty) }
+    @ViewBuilder private var gym: some View {
+        Text(local ? "Les exercices s'adapteront au matériel. Ce réglage reste privé." : "Pour retrouver les gens de ta salle et adapter les exercices à son matériel. Tu pourras changer plus tard.")
+            .foregroundStyle(.secondary)
+        HStack(spacing: 8) { Image(systemName: "magnifyingglass"); TextField("Chercher une chaîne", text: $q) }
+            .padding(.horizontal, 14).frame(height: 42).v3Glass(Capsule(), interactive: true)
+        V3Group {
+            let list = Self.chains.filter { q.isEmpty || $0.localizedCaseInsensitiveContains(q) }
+            ForEach(Array(list.enumerated()), id: \.element) { i, c in
+                if i > 0 { V3Divider() }
+                Button { chain = c; Haptic.select() } label: {
+                    HStack { Text(c).foregroundStyle(V3C.ink); Spacer(); if chain == c { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(V3C.accent) } }
+                        .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            if list.isEmpty, !q.isEmpty {
+                Button { chain = q } label: { HStack { Text("Utiliser « \(q) »").foregroundStyle(V3C.accentSoft); Spacer() }.padding(.horizontal, 16).frame(minHeight: 50) }.buttonStyle(.plain)
+            }
         }
-        dismiss()
+        if !chain.isEmpty {
+            V3Header("Club")
+            TextField("Ville ou nom du club (ex. Bordeaux Bastide)", text: $club)
+                .padding(.horizontal, 16).frame(height: 50).v3Card()
+        }
+        Text("Les noms de salles servent seulement à te situer. L'app n'est liée à aucune de ces enseignes.").font(.caption).foregroundStyle(.tertiary)
+    }
+    /// Chez soi : on coche ce qu'on a. Ne rien cocher est une vraie réponse.
+    @ViewBuilder private var home: some View {
+        Text("Coche ce que tu as. Les exercices, tes programmes et Braizy s'y adapteront. Ce réglage reste privé.").foregroundStyle(.secondary)
+        if let h = house {
+            V3KitList(groups: h.groups) { k, on in
+                for a in h.groups.indices { for b in h.groups[a].items.indices where h.groups[a].items[b].k == k { house?.groups[a].items[b].on = on } }
+            }
+            Text("Tu n'as rien de tout ça ? Continue sans rien cocher : tout se fera au poids du corps.").font(.footnote).foregroundStyle(.secondary)
+        } else if error.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 160) }
+    }
+    func finish() {
+        guard place == 1 else {
+            let g = SGym(chain: chain, club: club.trimmingCharacters(in: .whitespaces))
+            if !local { Task { await Nut.shared.act("salleset", ["chain": g.chain, "club": g.club]) } }
+            done(g); dismiss(); return
+        }
+        let kit = (house?.groups ?? []).flatMap(\.items).filter(\.on).map(\.k)
+        busy = true; error = ""
+        Task {
+            // « Chez moi » règle le matériel, mais n'est jamais publié comme une salle
+            if await Nut.shared.act("salleset", ["chain": "Chez moi", "club": "", "kit": kit]) { done(nil); dismiss() }
+            else { error = "Ton matériel n'a pas été enregistré. Réessaie." }
+            busy = false
+        }
     }
 }
 

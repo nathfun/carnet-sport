@@ -796,7 +796,7 @@ struct V3CoachMePage: View {
                 V3Group {
                     info("target", "Objectif", d.obj.isEmpty ? "À préciser" : d.obj) { text = d.obj; edit = "obj" }
                     V3Divider(inset: 58)
-                    NavigationLink(value: V3Route.salle) { V3Row(leading: icon("mappin.and.ellipse"), title: "Ma salle", subtitle: d.salle.isEmpty ? "À choisir" : d.salle) }.buttonStyle(V3PressStyle())
+                    NavigationLink(value: V3Route.salle) { V3Row(leading: icon("mappin.and.ellipse"), title: "Ma salle ou mon matériel", subtitle: d.salle.isEmpty ? "À choisir" : d.salle) }.buttonStyle(V3PressStyle())
                     V3Divider(inset: 58)
                     info("bandage", "Point sensible", d.sens.isEmpty ? "Aucun" : d.sens) { text = d.sens; edit = "sens" }
                     V3Divider(inset: 58)

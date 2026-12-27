@@ -56,7 +56,7 @@ function sessions(raw, K) {
   }
   const N = {}; for (const s of out) { N[s.name] = (N[s.name] || 0) + 1; if (N[s.name] > 1) s.name += ' ' + N[s.name]; } return out.length ? out.sort((a, b) => (a.day + 6) % 7 - (b.day + 6) % 7) : null;
 }
-const gearTxt = K => K.length ? `Avec : ${window.SALLE.gear(kitSet(K)).join(', ')}. « Ma salle » sera mise à jour.` : window.SALLE.gear() ? 'Avec le matériel de « Ma salle »' : 'Matériel pas indiqué : prévu pour une salle complète';
+const gearTxt = K => K.length ? `Avec : ${window.SALLE.gear(kitSet(K)).join(', ')}. Ton matériel sera mis à jour.` : window.SALLE.gear() ? 'Avec le matériel que tu as coché' : 'Matériel pas indiqué : prévu pour une salle complète';
 const recap = a => a.sess ? `Programme proposé : ${a.sess.map(s => `${s.name} (${DAYS[s.day]}) : ${s.ex.map(e => e.n).join(', ')}`).join('. ')}` : 'Programme demandé, pas encore écrit';
 const waiting = L => [...L].reverse().find(m => !m.done && m.at > Date.now() - 2 * DAY && m.acts?.[0]?.k === 'prog' && m.acts[0].sess);
 function writeProg(a, mode, plan) {

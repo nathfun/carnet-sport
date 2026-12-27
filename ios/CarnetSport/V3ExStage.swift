@@ -168,7 +168,7 @@ struct V3ExerciseLibrary<Top: View>: View {
             HStack(spacing: 8) {
                 if d.lib.contains(where: { $0.ok == false }) { V3SalleChip(on: $mine) }
                 NavigationLink(value: V3Route.salle) {
-                    Label("Ma salle", systemImage: "mappin.and.ellipse").font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 34).foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule())
+                    Label("Mon matériel", systemImage: "mappin.and.ellipse").font(.footnote.weight(.semibold)).padding(.horizontal, 12).frame(height: 34).foregroundStyle(V3C.ink).background(V3C.fill, in: Capsule())
                 }.buttonStyle(.plain)
             }
             if !gear.isEmpty {
