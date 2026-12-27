@@ -7,6 +7,8 @@ import { coachRoute, CoachMeter, wipeCoach } from './coach.js';
 import { LEGAL } from './legal.js';
 import { readPurchase, readNotice, track } from './achats.js';
 import { getAccount as getUser, quickAccount, findAccount, saveAccount, dropAccount, startsWith, allAccounts, listAccounts, migrate } from './accounts.js';
+import { getLive, getLives, putLives, dropLives } from './live.js';
+import { pushPhone, addPhone, dropPhones, checkKey } from './apns.js';
 const ORIGINS = ['https://nathfun.github.io', 'http://localhost:8765'];
 const APP_URL = 'https://nathfun.github.io/carnet-sport/';
 const RUN = ['Run', 'TrailRun', 'VirtualRun'], BIKE = ['Ride', 'VirtualRide', 'GravelRide', 'MountainBikeRide', 'EBikeRide'];
@@ -225,9 +227,7 @@ async function delPrefix(env, prefix) { let cursor; do { const r = await env.KV.
 async function deleteAccount(env, u) {
   const F = await getF(env, u), rx = new Set((await env.KV.get('rx:' + u, 'json')) || []);
   const near = new Set([...F.friends, ...F.in, ...F.out, ...F.following, ...F.followers, ...F.blocked, ...F.blockedBy]);
-  for (const o of near) {
-    const G = await getF(env, o); for (const k of LINKS) G[k] = without(G[k], u); await putF(env, o, G);
-  }
+  { const all = await getFs(env, [...near]); for (const o in all) for (const k of LINKS) all[o][k] = without(all[o][k], u); await putFs(env, all); }
   /* Mes réactions et commentaires chez les autres (index rx:, plus un passage sur les amis pour les plus anciens). */
   for (const o of [...F.friends, ...F.following]) { const r = await env.KV.list({ prefix: 'r:' + o + ':' }); for (const k of r.keys) rx.add(k.name); }
   for (const k of rx) {
@@ -236,7 +236,7 @@ async function deleteAccount(env, u) {
     const l = without(r.likes, u), c = (r.comments || []).filter(x => x.u !== u);
     if (l.length !== r.likes.length || c.length !== r.comments.length) await env.KV.put(k, JSON.stringify({ ...r, likes: l, comments: c }));
   }
-  for (const o of near) { const L = await env.KV.get('n:' + o, 'json'); if (L && L.some(x => x.from === u)) await env.KV.put('n:' + o, JSON.stringify(L.filter(x => x.from !== u))); }
+  { const all = {}; for (const [k, L] of await getLives(env, [...near].map(o => 'n:' + o))) if (L && L.some(x => x.from === u)) all[k] = L.filter(x => x.from !== u); await putLives(env, all); }
   for (const k of (await env.KV.list({ prefix: 'rep:' })).keys) { const r = await env.KV.get(k.name, 'json'); if (r && (r.u === u || r.by === u)) await env.KV.delete(k.name); }
   const pv = await getPriv(env, u); await gymIndex(env, u, pv.gym, null);
   const sv = await env.KV.get(svKey(u), 'json');
@@ -251,7 +251,8 @@ async function deleteAccount(env, u) {
   const ux = (await getUser(env, u)) || { u }; if (ux.apple && ux.apple.rt) await appleCall(env, '/auth/revoke', ux.apple.aud, { token: ux.apple.rt, token_type_hint: 'refresh_token' });
   if (ux.premium && ux.premium.tx) { const k = 'tx:' + ux.premium.tx, x = await env.KV.get(k, 'json'); if (x && x.u === u) { delete x.u; await env.KV.put(k, JSON.stringify(x)); } }
   await dropAccount(env, ux);
-  await Promise.all(['st:', 'f:', 'p:', 'n:', 'ns:', 'ss:', 'push:', 'av:', 'strava:', 'rx:'].map(k => env.KV.delete(k + u)));
+  await Promise.all(['st:', 'p:', 'ss:', 'push:', 'av:', 'strava:', 'rx:'].map(k => env.KV.delete(k + u)));
+  await dropLives(env, ['f:' + u, 'n:' + u, 'ns:' + u]); await dropPhones(env, u);
   names.delete(u);
 }
 async function createUser(env, { u, name, pass, admin = false, email = '', needEmail = false, by = '' }) {
@@ -342,15 +343,30 @@ async function listMedia(env, u) {
 const PRIV0 = { vis: 'friends', share: { gym: true, run: true, bike: true, loads: true, prs: true, rank: true }, bio: '' };
 const getPriv = async (env, u) => { const p = await env.KV.get('p:' + u, 'json'); return { ...PRIV0, ...(p || {}), share: { ...PRIV0.share, ...((p || {}).share || {}) } }; };
 const LINKS = ['friends', 'in', 'out', 'following', 'followers', 'blocked', 'blockedBy'];
-const getF = async (env, u) => ({ friends: [], in: [], out: [], following: [], followers: [], blocked: [], blockedBy: [], ...((await env.KV.get('f:' + u, 'json')) || {}) });
-const putF = (env, u, f) => env.KV.put('f:' + u, JSON.stringify(f));
+const fullF = f => ({ friends: [], in: [], out: [], following: [], followers: [], blocked: [], blockedBy: [], ...(f || {}) });
+const getF = async (env, u) => fullF(await getLive(env, 'f:' + u));
+/* Les liens de plusieurs personnes en une fois : { pseudo: liens }. */
+const getFs = async (env, L) => { const m = await getLives(env, L.map(u => 'f:' + u)); return Object.fromEntries(L.map(u => [u, fullF(m.get('f:' + u))])); };
+const putFs = (env, all) => putLives(env, Object.fromEntries(Object.entries(all).map(([u, f]) => ['f:' + u, f])));
+/* Deux personnes deviennent amies, des deux côtés, et les demandes en attente entre elles disparaissent. */
+function pair(A, a, B, b) {
+  for (const [F, o] of [[A, b], [B, a]]) { F.in = without(F.in, o); F.out = without(F.out, o); if (!F.friends.includes(o)) F.friends.push(o); }
+}
 const without = (a, x) => (a || []).filter(y => y !== x);
+/* Mes liens. Une acceptation autrefois perdue en route se répare ici : j'ai demandé, l'autre me compte déjà parmi ses amis. */
+async function mended(env, me) {
+  const A = await getF(env, me); if (!A.out.length) return A;
+  const G = await getFs(env, A.out), fix = {};
+  for (const o in G) if (G[o].friends.includes(me) && !cut(A, o)) { pair(A, me, G[o], o); fix[o] = G[o]; }
+  if (Object.keys(fix).length) await putFs(env, { ...fix, [me]: A });
+  return A;
+}
 /* Blocage dans un sens ou dans l'autre : les deux personnes ne se voient plus. */
 const cut = (F, o) => F.blocked.includes(o) || F.blockedBy.includes(o);
-async function canSee(env, viewer, owner, priv) {
+async function canSee(env, viewer, owner, priv, links) {
   if (viewer === owner) return true; priv = priv || await getPriv(env, owner);
   if (priv.banned || priv.vis === 'private') return false;
-  const F = await getF(env, owner); if (cut(F, viewer)) return false;
+  const F = links || await getF(env, owner); if (cut(F, viewer)) return false;
   return priv.vis === 'public' || F.friends.includes(viewer);
 }
 /* Salle : chaîne + club, et index « g:<clé> » des membres de chaque club. */
@@ -387,7 +403,12 @@ async function actsOf(env, owner, n = 30, keep = null) {
 async function mark(env, u, k) { const L = (await env.KV.get('rx:' + u, 'json')) || []; if (!L.includes(k)) { L.push(k); await env.KV.put('rx:' + u, JSON.stringify(L.slice(-3000))); } }
 const names = new Map();
 async function nameOf(env, u) { if (names.has(u)) return names.get(u); const x = await quickAccount(env, u); const n = x ? x.name : u; names.set(u, n); return n; }
-async function notify(env, to, n) { if (!to || to === n.from) return; const L = (await env.KV.get('n:' + to, 'json')) || []; L.unshift({ ...n, t: Date.now() }); await env.KV.put('n:' + to, JSON.stringify(L.slice(0, 60))); }
+async function notify(env, to, n) { if (!to || to === n.from) return; const L = (await getLive(env, 'n:' + to)) || []; L.unshift({ ...n, t: Date.now() }); await putLives(env, { ['n:' + to]: L.slice(0, 60) }); }
+/* Demande d'ami reçue ou acceptée : une vraie notification sur l'iPhone, même app fermée. Trois par heure au plus entre deux personnes. */
+async function tellFriend(env, to, type, from, name) {
+  if (await limited(env, 'pf:' + from + ':' + to, 3, 3600)) return;
+  await pushPhone(env, to, { id: type + '-' + from, data: { k: 'ami', type, u: from }, ...(type === 'req' ? { title: 'Nouvelle demande d\'ami', body: name + ' veut être ton ami' } : { title: 'Demande acceptée', body: name + ' a accepté ta demande d\'ami' }) });
+}
 async function withReacts(env, viewer, owner, acts) {
   return Promise.all(acts.map(async a => { const r = (await env.KV.get('r:' + owner + ':' + a.id, 'json')) || { likes: [], comments: [] }; return { ...a, owner, likes: r.likes.length, liked: r.likes.includes(viewer), comments: r.comments.length }; }));
 }
@@ -715,7 +736,7 @@ export default {
       const st = await env.KV.get(stKey(me), 'json'), F = await getF(env, me), media = await listMedia(env, me);
       return json(req, { format: 'antares-export-1', exported: new Date().toISOString(),
         account: { ...pub(user), created: user.created || null, google: user.google ? { email: user.google.email } : null, apple: user.apple ? { email: user.apple.email } : null },
-        privacy: await getPriv(env, me), coach: await env.KV.get('co:' + me, 'json'), friends: F, notifications: (await env.KV.get('n:' + me, 'json')) || [],
+        privacy: await getPriv(env, me), coach: await env.KV.get('co:' + me, 'json'), friends: F, notifications: (await getLive(env, 'n:' + me)) || [],
         comments: (await Promise.all(((await env.KV.get('rx:' + me, 'json')) || []).slice(-400).map(async k => { const r = await env.KV.get(k, 'json'); return r ? r.comments.filter(c => c.u === me).map(c => ({ on: k.slice(2), t: c.t, txt: c.txt })) : []; }))).flat(),
         dishes: (await Promise.all(((await env.KV.get('du:' + me, 'json')) || []).map(id => env.KV.get('d:' + id, 'json')))).filter(Boolean), strava: !!(await env.KV.get(svKey(me))), media: media.map(m => ({ id: m.uid, ...m })), data: st ? (st.data || st) : null });
     }
@@ -777,7 +798,7 @@ export default {
     // ---- amis et fil ----
     if (p.startsWith('/social/') && me === LEG) return json(req, { error: 'Crée d\'abord ton compte.' }, 400);
     if (p === '/social/me' && req.method === 'GET') {
-      const f = await getF(env, me), mapN = async L => Promise.all(L.map(async u => ({ u, name: await nameOf(env, u) })));
+      const f = await mended(env, me), mapN = async L => Promise.all(L.map(async u => ({ u, name: await nameOf(env, u) })));
       return json(req, { privacy: await getPriv(env, me), friends: await mapN(f.friends), in: await mapN(f.in), out: await mapN(f.out), following: await mapN(f.following), followers: await mapN(f.followers), blocked: await mapN(f.blocked), reports: user.admin ? (await env.KV.list({ prefix: 'rep:' })).keys.length : 0 });
     }
     if (p === '/social/privacy' && req.method === 'POST') {
@@ -794,16 +815,17 @@ export default {
     if (p === '/social/gym' && req.method === 'GET') {
       const mine = (await getPriv(env, me)).gym, k = gymKey(mine); if (!k) return json(req, { gym: null, people: [] });
       const F = await getF(env, me), L = ((await env.KV.get(k, 'json')) || []).filter(u => u !== me).slice(0, 200), out = [];
-      for (const u of L) { const pv = await getPriv(env, u); /* La salle dit où trouver quelqu'un : seulement ses amis, ou tout le monde s'il a choisi un profil public. */ if (cut(F, u) || !(await canSee(env, me, u, pv))) continue; out.push({ u, name: await nameOf(env, u), rel: relOf(F, u), vis: pv.vis }); }
+      const G = await getFs(env, L);
+      for (const u of L) { const pv = await getPriv(env, u); /* La salle dit où trouver quelqu'un : seulement ses amis, ou tout le monde s'il a choisi un profil public. */ if (cut(F, u) || !(await canSee(env, me, u, pv, G[u]))) continue; out.push({ u, name: await nameOf(env, u), rel: relOf(F, u), vis: pv.vis }); }
       return json(req, { gym: mine, people: out });
     }
     if (p === '/social/gym/rank' && req.method === 'GET') {
       const mine = (await getPriv(env, me)).gym, k = gymKey(mine); if (!k) return json(req, { gym: null, rows: [] });
       const d = new Date(), day = (d.getUTCDay() + 6) % 7, mon = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
-      const L = [...new Set([me, ...((await env.KV.get(k, 'json')) || [])])].slice(0, 300), rows = [];
+      const L = [...new Set([me, ...((await env.KV.get(k, 'json')) || [])])].slice(0, 300), rows = [], G = await getFs(env, L);
       for (const u of L) {
         const pv = await getPriv(env, u);
-        if (u !== me && (pv.vis === 'private' || !pv.share.rank || !pv.share.loads || !(await canSee(env, me, u, pv)))) continue;
+        if (u !== me && (pv.vis === 'private' || !pv.share.rank || !pv.share.loads || !(await canSee(env, me, u, pv, G[u])))) continue;
         const acts = (await actsOf(env, u, 40)).filter(a => a.kind === 'gym' && a.start >= mon);
         rows.push({ u, name: await nameOf(env, u), vol: Math.round(acts.reduce((t, a) => t + (a.vol || 0), 0)), n: acts.length, me: u === me });
       }
@@ -814,11 +836,11 @@ export default {
        Seulement les amis qui montrent leurs charges et acceptent les classements. */
     if (p === '/social/versus' && req.method === 'GET') {
       const F = await getF(env, me), want = String(url.searchParams.get('ex') || '').slice(0, 60), d = new Date(), day = (d.getUTCDay() + 6) % 7, next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 7), W = 7 * 864e5;
-      const E = new Map(), todo = [me, ...F.friends.slice(0, 60)];
+      const E = new Map(), todo = [me, ...F.friends.slice(0, 60)], G = await getFs(env, todo);
       await Promise.all(Array.from({ length: 8 }, async () => {
         for (let u; (u = todo.shift());) {
           const pv = await getPriv(env, u);
-          if (u !== me && (!pv.share.loads || !pv.share.rank || !pv.share.gym || !(await canSee(env, me, u, pv)))) continue;
+          if (u !== me && (!pv.share.loads || !pv.share.rank || !pv.share.gym || !(await canSee(env, me, u, pv, G[u])))) continue;
           const st = await env.KV.get(stKey(u), 'json'), name = await nameOf(env, u), mine = new Map();
           for (const l of (st && st.data && st.data.log) || []) {
             const w = 11 - Math.floor((next - 1 - l.start) / W); if (kindOf(l) !== 'gym' || (l.hide && u !== me) || w < 0 || w > 11) continue;
@@ -844,7 +866,7 @@ export default {
         if ((await getPriv(env, o)).vis !== 'public') return json(req, { error: 'Ce profil n\'est pas public : envoie plutôt une demande d\'ami.' }, 403);
         if (!A.following.includes(o)) { A.following.push(o); B.followers.push(me); await notify(env, o, { type: 'follow', from: me, fromName: user.name }); }
       } else { A.following = without(A.following, o); B.followers = without(B.followers, me); }
-      await Promise.all([putF(env, me, A), putF(env, o, B)]);
+      await putFs(env, { [me]: A, [o]: B });
       return json(req, { ok: true, rel: relOf(A, o) });
     }
     if (p === '/social/search' && req.method === 'GET') {
@@ -857,21 +879,22 @@ export default {
     const fa = p.match(/^\/social\/(request|accept|decline|remove|cancel)$/);
     if (fa && req.method === 'POST') {
       const o = String(body.u || '').toLowerCase().replace(/^@/, ''); if (o === me || !(await getUser(env, o))) return json(req, { error: 'Pseudo introuvable.' }, 404);
-      const A = await getF(env, me), B = await getF(env, o), act = fa[1];
+      const { [me]: A, [o]: B } = await getFs(env, [me, o]), act = fa[1]; let tell = '';
       if (act === 'request') {
         if (cut(A, o)) return json(req, { error: 'Pseudo introuvable.' }, 404);
         if (await limited(env, 'fr:' + me, 60, 3600)) return json(req, { error: 'Trop de demandes, réessaie plus tard.' }, 429);
-        if (A.friends.includes(o)) return json(req, { ok: true, rel: 'friend' });
-        if (A.in.includes(o)) { A.in = without(A.in, o); B.out = without(B.out, me); A.friends.push(o); B.friends.push(me); await notify(env, o, { type: 'accept', from: me, fromName: user.name }); }
-        else { const again = A.out.includes(o); if (!again) A.out.push(o); if (!B.in.includes(me)) B.in.push(me); if (!again) await notify(env, o, { type: 'req', from: me, fromName: user.name }); }
+        if (A.friends.includes(o) && B.friends.includes(me)) return json(req, { ok: true, rel: 'friend' });
+        /* L'autre me l'a déjà demandé, ou me compte déjà parmi ses amis : c'est fait. */
+        if (A.in.includes(o) || B.friends.includes(me)) { if (!B.friends.includes(me)) tell = 'accept'; pair(A, me, B, o); }
+        else { const again = A.out.includes(o); A.friends = without(A.friends, o); if (!again) { A.out.push(o); tell = 'req'; } if (!B.in.includes(me)) B.in.push(me); }
       } else if (act === 'accept') {
         if (!A.in.includes(o)) return json(req, { error: 'Pas de demande de cette personne.' }, 400);
-        A.in = without(A.in, o); B.out = without(B.out, me); if (!A.friends.includes(o)) A.friends.push(o); if (!B.friends.includes(me)) B.friends.push(me);
-        await notify(env, o, { type: 'accept', from: me, fromName: user.name });
+        pair(A, me, B, o); tell = 'accept';
       } else if (act === 'decline') { A.in = without(A.in, o); B.out = without(B.out, me); }
       else if (act === 'cancel') { A.out = without(A.out, o); B.in = without(B.in, me); }
       else { A.friends = without(A.friends, o); B.friends = without(B.friends, me); }
-      await Promise.all([putF(env, me, A), putF(env, o, B)]);
+      await putFs(env, { [me]: A, [o]: B });
+      if (tell) { await notify(env, o, { type: tell, from: me, fromName: user.name }); const t = tellFriend(env, o, tell, me, user.name); if (ctx && ctx.waitUntil) ctx.waitUntil(t); else await t; }
       return json(req, { ok: true, rel: relOf(A, o) });
     }
     if (p === '/social/feed' && req.method === 'GET') {
@@ -880,11 +903,11 @@ export default {
       const size = Math.min(60, Math.max(1, parseInt(q.get('n'), 10) || 40)), at = +q.get('at') || 0, k = q.get('k') || '';
       const old = Date.now() - 30 * 864e5; // les pages suivantes s'arrêtent à 30 jours : le fil a une vraie fin
       const keep = o => at ? l => l.start >= old && (l.start < at || (l.start === at && o + '/' + l.id > k)) : null;
-      const all = [], todo = people.slice();
+      const all = [], todo = people.slice(), G = await getFs(env, people);
       /* 8 personnes à la fois : bien plus rapide qu'une par une, sans charger tous les carnets en mémoire. */
       await Promise.all(Array.from({ length: 8 }, async () => {
         for (let u; (u = todo.shift());) {
-          if (u !== me && !(await canSee(env, me, u))) continue;
+          if (u !== me && !(await canSee(env, me, u, null, G[u]))) continue;
           const [acts, n] = await Promise.all([actsOf(env, u, q.get('n') ? size : 15, keep(u)), nameOf(env, u)]);
           for (const a of acts) all.push({ ...a, owner: u, ownerName: n });
         }
@@ -994,9 +1017,9 @@ export default {
       if (p === '/social/block') {
         for (const k of ['friends', 'in', 'out', 'following', 'followers']) { A[k] = without(A[k], o); B[k] = without(B[k], me); }
         if (!A.blocked.includes(o)) A.blocked.push(o); if (!B.blockedBy.includes(me)) B.blockedBy.push(me);
-        const L = (await env.KV.get('n:' + me, 'json')) || []; await env.KV.put('n:' + me, JSON.stringify(L.filter(x => x.from !== o)));
+        const L = (await getLive(env, 'n:' + me)) || []; await putLives(env, { ['n:' + me]: L.filter(x => x.from !== o) });
       } else { A.blocked = without(A.blocked, o); B.blockedBy = without(B.blockedBy, me); }
-      await Promise.all([putF(env, me, A), putF(env, o, B)]);
+      await putFs(env, { [me]: A, [o]: B });
       return json(req, { ok: true, rel: relOf(A, o) });
     }
     if (p === '/social/report' && req.method === 'POST') {
@@ -1044,11 +1067,18 @@ export default {
       }
       await env.KV.delete(rid); return json(req, { ok: true });
     }
-    if (p === '/notifs' && req.method === 'GET') { const L = (await env.KV.get('n:' + me, 'json')) || []; const seen = +(await env.KV.get('ns:' + me)) || 0; return json(req, L.map(n => ({ ...n, fresh: n.t > seen }))); }
-    if (p === '/notifs/seen' && req.method === 'POST') { await env.KV.put('ns:' + me, String(Date.now())); return json(req, { ok: true }); }
+    if (p === '/notifs' && req.method === 'GET') { const m = await getLives(env, ['n:' + me, 'ns:' + me]), L = m.get('n:' + me) || [], seen = +m.get('ns:' + me) || 0; return json(req, L.map(n => ({ ...n, fresh: n.t > seen }))); }
+    if (p === '/notifs/seen' && req.method === 'POST') { await putLives(env, { ['ns:' + me]: Date.now() }); return json(req, { ok: true }); }
+    /* Cet iPhone veut les notifications du compte. Il suit la session : se déconnecter suffit à les arrêter. */
+    if (p === '/notifs/device' && req.method === 'POST') {
+      const token = String(body.token || '').toLowerCase(), app = String(body.app || '');
+      if (!/^[0-9a-f]{64,200}$/.test(token) || !APPLE_APPS(env).includes(app)) return json(req, { error: 'appareil invalide' }, 400);
+      await addPhone(env, me, { token, app, session: who.key }); return json(req, { ok: true });
+    }
     // ---- administration (Nathan) ----
     if (p.startsWith('/admin/')) {
       if (!user.admin || me === LEG) return json(req, { error: 'réservé à l\'administrateur' }, 403);
+      if (p === '/admin/push-check' && req.method === 'GET') return json(req, { push: await checkKey(env, APPLE_APPS(env)[0]) });
       if (p === '/admin/users' && req.method === 'GET') return json(req, (await allAccounts(env)).map(x => ({ ...pub(x), created: x.created })));
       if (p === '/admin/users' && req.method === 'POST') { const r = await createUser(env, { ...body, by: me }); if (r.error) return json(req, r, 400); return json(req, pub(r.user)); }
       if (p === '/admin/reset' && req.method === 'POST') { const x = await getUser(env, String(body.u || '').toLowerCase()); if (!x) return json(req, { error: 'Pseudo inconnu.' }, 404); if (String(body.pass || '').length < MINPW) return json(req, { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' }, 400); x.salt = rnd(16); x.hash = await hashPw(String(body.pass), x.salt); x.pwAt = Date.now(); await saveAccount(env, x, { was: x }); return json(req, { ok: true }); }

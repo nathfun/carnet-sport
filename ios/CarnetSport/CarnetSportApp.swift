@@ -24,7 +24,7 @@ struct CarnetSportApp: App {
                 }
         }
         .onChange(of: phase) { _, p in
-            if p == .active { NativeBridge.shared.flush(); Task { await HealthImport.shared.sync(request:false) } }
+            if p == .active { NativeBridge.shared.flush(); Task { await HealthImport.shared.sync(request:false) }; Task { await Social.shared.pulse(); await PushPhone.start() } }
             if p == .background { WidgetCenter.shared.reloadAllTimelines() }
         }
     }
@@ -43,7 +43,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     // App à l'écran : la fin de repos sonne déjà dans l'app, pas besoin de bannière.
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        notification.request.identifier == Notifier.restId ? [] : [.banner, .sound]
+        // Un ami vient d'accepter ou de demander : les écrans ouverts se mettent à jour en même temps que la bannière.
+        if notification.request.content.userInfo["k"] as? String == "ami" { Task { @MainActor in await Social.shared.pulse() } }
+        return notification.request.identifier == Notifier.restId ? [] : [.banner, .sound]
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let t = deviceToken.map { String(format: "%02x", $0) }.joined()
+        Task { @MainActor in await PushPhone.send(t) }
     }
 
     // Un bouton de notification, ou la notification elle-même. iOS peut lancer l'app en arrière-plan pour ça : l'action est gardée jusqu'à ce que le moteur l'ait appliquée.
@@ -60,7 +67,30 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             default: break
             }
         }
+        // Demande d'ami reçue ou acceptée : ouvre le profil de la personne.
+        if k == "ami", response.actionIdentifier == UNNotificationDefaultActionIdentifier, let u = content.userInfo["u"] as? String {
+            Task { @MainActor in Social.shared.openProfile = u; await Social.shared.pulse() }
+        }
         completionHandler()
+    }
+}
+
+/// Notifications envoyées par le serveur (amis), même app fermée. Pas dans Braize Solo, qui n'a pas la communauté.
+enum PushPhone {
+    /// Demande à Apple l'adresse de cet iPhone, si la personne a accepté les notifications.
+    @MainActor static func start() async {
+        guard !AppMode.solo, AppMode.proches else { return }
+        let s = await UNUserNotificationCenter.current().notificationSettings()
+        guard s.authorizationStatus == .authorized || s.authorizationStatus == .provisional else { return }
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+    /// La donne au serveur. À refaire à chaque ouverture : le compte ou l'adresse ont pu changer.
+    @MainActor static func send(_ token: String) async {
+        guard !AppMode.solo, let app = Bundle.main.bundleIdentifier else { return }
+        for wait in [0, 5, 20] {   // au lancement, le moteur n'est pas encore prêt ou la personne pas encore connectée
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000) }
+            if (try? await Social.shared.call("/notifs/device", "POST", ["token": token, "app": app])) != nil { return }
+        }
     }
 }
 

@@ -169,6 +169,8 @@ window.SOCIAL = {
       ${others.length ? others.map(a => `<button class="arow" data-so="cmts" data-o="${esc(a.owner)}" data-id="${esc(a.id)}"><span class="a-ic" style="--c:${COL[a.kind]}">${ICO[a.kind]}</span><span class="a-t"><b>${esc(a.ownerName)} · ${esc(a.name)}</b><small>${ago(a.start)}${a.km ? ' · ' + fr(a.km, 1) + ' km' : a.nsets ? ' · ' + a.nsets + ' séries' : ''}${a.likes ? ' · ❤️ ' + a.likes : ''}</small></span><span class="mer-go">›</span></button>`).join('') : '<p class="small" style="margin:6px 0 0">Ajoute tes proches pour suivre leurs séances et les encourager.</p><button class="sm" style="margin-top:8px" data-so="sub" data-v="friends">Ajouter des amis</button>'}</section>`;
   },
   async pullNotifs() {
+    // Sur l'iPhone, c'est l'app qui les montre : les lire ici les marquait comme vues avant que la personne ne les voie.
+    if (window.NATIVE && window.NATIVE.on) return;
     try {
       const L = await (await SY().api('/notifs')).json(); const fresh = (L || []).filter(n => n.fresh).reverse();
       for (const n of fresh) window.notify && window.notify({ like: '❤️', comment: '💬', req: '👋', accept: '🤝' }[n.type] || '🔔', { like: `${n.fromName} aime ton activité`, comment: `${n.fromName} a commenté`, req: `${n.fromName} veut être ton ami`, accept: `${n.fromName} a accepté ta demande` }[n.type] || 'Nouveauté', n.type === 'comment' ? `« ${n.txt} » sur ${n.actName}` : n.actName || (n.type === 'req' ? 'Va dans Amis pour accepter.' : ''), { silent: true });

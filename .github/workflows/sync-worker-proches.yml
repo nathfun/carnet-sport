@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Tests
-        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1 && node tests/comptes.mjs | tail -1 && node tests/solo.mjs | tail -1 && node tests/achats.mjs | tail -1
+        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1 && node tests/comptes.mjs | tail -1 && node tests/solo.mjs | tail -1 && node tests/achats.mjs | tail -1 && D1=1 node tests/liens.mjs | tail -1
       - name: Installer wrangler
         run: npm i -g wrangler@3
       - name: Configuration
@@ -91,6 +91,12 @@ jobs:
             C=$(echo "$R" | jq -r '.cursor // ""'); [ -n "$C" ] || exit 1
           done
           echo "ADMIN $(curl -s -m 20 -H "Authorization: Bearer $SK" "$B/admin/accounts" | jq -c '{total, recent, found, page: (.users | length)}')"
+      # Notifications d'amis (APNs) : « ok » = Apple accepte la clé. Rien n'est envoyé à personne.
+      - name: La clé des notifications marche-t-elle ?
+        env: { SK: "${{ secrets.SYNC_KEY }}" }
+        run: |
+          SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
+          echo "NOTIFICATIONS $(curl -s -m 30 -H "Authorization: Bearer $SK" "https://carnet-sport-sync-proches.$SUB.workers.dev/admin/push-check" | jq -c '{push, error}')"
       # Aucune donnée personnelle dans le journal : seulement ce qui est présent ou non.
       - name: Le détail des sorties Strava arrive-t-il ?
         env: { SK: "${{ secrets.SYNC_KEY }}" }

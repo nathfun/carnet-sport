@@ -29,6 +29,8 @@ targets:
     entitlements:
       path: ProchesPlists/Phone/App.entitlements
       properties:
+        # Notifications d'amis. Xcode met « production » tout seul pour TestFlight et l'App Store.
+        aps-environment: development
         com.apple.security.application-groups: [group.com.nathfun.sport]
   CarnetWidget:
     settings:

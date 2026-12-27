@@ -7,7 +7,7 @@ enum Notifier {
     private static let center = UNUserNotificationCenter.current()
 
     static func requestPermission() {
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, ok in if ok { Task { await PushPhone.start() } } }
     }
 
     /// Demande l'autorisation si iOS ne l'a pas encore posée, et dit si les notifications passent.

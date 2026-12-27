@@ -62,6 +62,7 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
     @Published var end = false
     @Published var moreFailed = false
     private var loadingMore = false
+    private var pulsing = false
     private var feedTurn = 0
     static let page = 15
     @Published var error: String?
@@ -115,7 +116,8 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
         try JSONDecoder().decode(T.self, from: try await call(path, method, body))
     }
 
-    var fresh: Int { notifs.filter { $0.fresh == true }.count + (me?.incoming.count ?? 0) }
+    /// Les demandes en attente comptent déjà par elles-mêmes.
+    var fresh: Int { notifs.filter { $0.fresh == true && $0.type != "req" }.count + (me?.incoming.count ?? 0) }
 
     func refresh() async {
         // On recharge autant de séances qu'il y en a déjà, pour ne pas faire sauter la page.
@@ -149,6 +151,29 @@ struct SRel: Decodable { var ok: Bool?; var rel: String? }
         } catch { if turn == feedTurn { moreFailed = true } }
     }
     func reloadMe() async { if let m = try? await get(SMe.self, "/social/me") { me = m } }
+
+    /// Mon lien avec cette personne, d'après ma dernière liste. nil si elle n'est pas encore chargée.
+    func rel(_ u: String) -> String? {
+        guard let m = me else { return nil }
+        func has(_ l: [SPerson]) -> Bool { l.contains { $0.u == u } }
+        return has(m.friends) ? "friend" : has(m.out) ? "out" : has(m.incoming) ? "in" : has(m.following) ? "following" : "none"
+    }
+    /// Mise à jour discrète : amis, demandes et notifications. Le fil suit s'il y a un nouvel ami.
+    func pulse() async {
+        guard !AppMode.solo, loaded, me != nil, !pulsing else { return }
+        pulsing = true; defer { pulsing = false }
+        guard let m = try? await get(SMe.self, "/social/me"), let n = try? await get([SNotif].self, "/notifs") else { return }
+        let had = Set(me?.friends.map(\.u) ?? []), now = Set(m.friends.map(\.u))
+        withAnimation(V3Motion.pass) { me = m; notifs = n }
+        if had != now { await refresh() }
+    }
+    /// Tant qu'une demande attend une réponse et que la page est ouverte, on regarde toutes les 15 secondes.
+    func watch(_ waiting: @escaping () -> Bool) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            if !Task.isCancelled, waiting(), UIApplication.shared.applicationState == .active { await pulse() }
+        }
+    }
 
     /// Action d'amitié ou d'abonnement, puis mise à jour de la liste.
     @discardableResult func act(_ a: String, _ u: String) async -> String? {
@@ -249,10 +274,11 @@ struct SRelButton: View {
     let u: String
     var rel: String?
     var vis: String?
+    @ObservedObject private var s = Social.shared
     @State private var busy = false
     @State private var local: String?
     var body: some View {
-        let r = local ?? rel ?? "none"
+        let known = s.rel(u), r = local ?? known ?? rel ?? "none"
         Group {
             switch r {
             case "friend": Menu { Button("Retirer de mes amis", role: .destructive) { run("remove") } } label: { label("Amis", filled: false) }
@@ -264,6 +290,8 @@ struct SRelButton: View {
                 else { Button { run("request") } label: { label("Ajouter", filled: true) }.buttonStyle(.plain) }
             }
         }.disabled(busy).opacity(busy ? 0.5 : 1)
+        // Quand l'autre accepte, « Envoyée » laisse la place à « Amis ».
+        .onChange(of: known) { _, _ in local = nil }
     }
     func label(_ t: String, filled: Bool) -> some View {
         Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(height: 34)
@@ -1005,7 +1033,7 @@ struct SFriendsPage: View {
             let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
             results = (try? await s.get([SPerson].self, "/social/search?q=\(enc)")) ?? []
         }
-        .task { await s.refresh() }
+        .task { await s.refresh(); await s.watch { s.me?.out.isEmpty == false } }
         .refreshable { await s.refresh() }
         .sheet(isPresented: $scan) { SScanSheet() }
         .sheet(item: Binding(get: { invite.map { IDBox(id: $0) } }, set: { invite = $0?.id })) { ActivitySheet(text: $0.id) }
@@ -1026,6 +1054,7 @@ struct SFriendsPage: View {
 struct SPersonPage: View {
     let u: String
     @ObservedObject private var store = V3Store.shared
+    @ObservedObject private var soc = Social.shared
     @State private var p: SProfile?
     @State private var err: String?
     @State private var report: SReportTarget?
@@ -1096,10 +1125,17 @@ struct SPersonPage: View {
             Button("Bloquer", role: .destructive) { go("block") }
             Button("Annuler", role: .cancel) {}
         } message: { Text("Vous ne serez plus amis et vous ne verrez plus vos profils, séances et commentaires. Cette personne n'est pas prévenue.") }
-        .task { await load() }
+        .task { await load(); await soc.watch { p?.rel == "out" } }
         .refreshable { await load() }
+        // Le lien vient de changer (demande acceptée, par exemple) : la page suit, sans la rouvrir.
+        .onChange(of: soc.rel(u)) { _, r in if let r, let now = p?.rel, now != r, now != "self", now != "blocked" { Task { await load() } } }
     }
-    func load() async { do { p = try await Social.shared.get(SProfile.self, "/social/profile/\(u)") } catch { err = error.localizedDescription } }
+    func load() async {
+        do {
+            let new = try await Social.shared.get(SProfile.self, "/social/profile/\(u)")
+            withAnimation(p == nil ? nil : V3Motion.pass) { p = new }
+        } catch { err = error.localizedDescription }
+    }
     func total(_ n: Int, _ l: String) -> some View {
         VStack(spacing: 0) { Text("\(n)").v3Rounded(26, .bold); Text(l).font(.footnote).foregroundStyle(V3C.ink.opacity(0.75)) }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
     }
