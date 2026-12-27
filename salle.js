@@ -4,6 +4,7 @@
 const C = () => window.CARNET, S = () => C().S();
 const LIB = window.LIBRARY || [], MAP = new Map(LIB.map(e => [e.id, e])), IDX = new Map(LIB.map((e, i) => [e.id, i]));
 const KIT = [
+  ['À la maison', [['unica', 'Technogym Unica', '⚙️']]],
   ['Musculation guidée', [['machines', 'Machines guidées', '⚙️'], ['plaques', 'Machines à disques', '🛞'], ['smith', 'Smith (barre guidée)', '🏗️'], ['poulies', 'Poulies', '🪢'], ['hack', 'Hack squat ou V-squat', '🦵'], ['hipth', 'Machine à hip thrust', '🍑']]],
   ['Poids libres', [['halteres', 'Haltères et disques', '🏋️'], ['banc', 'Banc', '🛋️'], ['barre', 'Barre et rack', '💪'], ['kettlebell', 'Kettlebells', '🔔'], ['trap', 'Trap bar', '⬡'], ['landmine', 'Base landmine', '📐']]],
   ['Poids du corps', [['tractions', 'Barre de traction', '🙌'], ['dips', 'Barres à dips', '🤸'], ['banc45', 'Banc à lombaires', '📏'], ['ghd', 'Banc GHD', '🪑'], ['sangles', 'Sangles (type TRX)', '🪜']]],
@@ -27,6 +28,9 @@ const EXTRA = { 'On Air': 'sac battle' };
 /* ---------- ce que demande chaque exercice ---------- */
 const ID = { hack: 'hack', pendsq: 'hack', vsq: 'hack', beltsq: 'hack', mhip: 'hipth', rowt: 'plaques', rameur: 'rameur', rameurfrac: 'rameur', skierg: 'skierg', airbike: 'airbike', velosalle: 'cardio', tapisinc: 'cardio', elliptique: 'cardio', tapiscourse: 'cardio', tapisfrac: 'cardio', velofrac: 'cardio', spinning: 'cardio', stepper: 'stepper', stairmaster: 'stepper', sledpush: 'traineau', sledpull: 'traineau', tract: 'tractions', tractsup: 'tractions', tractneutre: 'tractions', leg: 'tractions', toes: 'tractions', windshield: 'tractions', hang: 'tractions', dips: 'dips', genoux: 'dips', lomb: 'banc45', obliquesbanc: 'banc45', ghr: 'ghd', legcurlballon: 'ballon', wallball: 'medball', platepinch: 'halteres', pompes: 'halteres', wristroller: 'petit', gripper: 'petit', corde: 'petit', roue: 'petit', landmine: 'landmine,barre', landpress: 'landmine,barre', landminerot: 'landmine,barre', squeezep: 'halteres,banc', bench: 'barre,banc' };
 const BASE = { M: 'machines', S: 'smith', P: 'poulies', H: 'halteres', B: 'barre', K: 'kettlebell', E: 'elastique', C: '' };
+/* Stations « tout-en-un » : une seule machine, mais une liste précise d'exercices. Aucune n'ajoute les presses ni les leg curls des vraies machines.
+   Unica : les exercices du manuel de Technogym (21, avec une pile de 90 kg) qui ont leur équivalent dans la bibliothèque. */
+const STATION = { unica: new Set('tirvert tirsupi mrowbas rowp upright mchest pecdeck mshoul tribarre kickpou mcurl curlpouliebarre legext crpoudeb abductpoulie adductpou kickfess pullo'.split(' ')) };
 const NEED = new Map();
 function need(id) {
   if (NEED.has(id)) return NEED.get(id); const e = MAP.get(id); let r = [];
@@ -38,14 +42,19 @@ function need(id) {
   NEED.set(id, r); return r;
 }
 /* Mouvements techniques ou avancés : jamais proposés d'office dans un programme. */
-const HARD = new Set('tractlest tractlarge muscleup handstand pistol snatch cleanjerk powerclean hangclean overheadsq zercher dragonflag kbsnatch turkish pompesclap pompesarcher tractneg soulevesumo souledeficit bradford copenhague benchpause squatpause boxsquat milbarreass rowbsupi rowkroc soulevetrap boxjump fentessaut lsit devilpress manmaker cubanpress'.split(' '));
+const HARD = new Set('tractlest tractlarge muscleup handstand pistol snatch cleanjerk powerclean hangclean overheadsq zercher dragonflag kbsnatch turkish pompesclap pompesarcher tractneg soulevesumo souledeficit bradford copenhague benchpause squatpause boxsquat milbarreass rowbsupi rowkroc soulevetrap boxjump fentessaut lsit devilpress manmaker cubanpress nordic jumpsq'.split(' '));
 
 /* ---------- état ---------- */
 const cfg = () => S().set.salle || null, kit = () => { const s = cfg(); return s && Array.isArray(s.kit) ? new Set(s.kit) : null; };
 let K = null, Kfrom = null; const cur = () => { const k = cfg()?.kit; if (k !== Kfrom) { Kfrom = k; K = kit(); } return K; };
-const ok = id => { const k = cur(); return !k || need(id).every(x => k.has(x)); };
-const lacks = id => { const k = cur(); return k ? need(id).filter(x => !k.has(x)).map(x => KEYS.get(x)?.[1] || x) : []; };
-const guided = () => { const k = cur(); return !k || k.has('machines') || k.has('smith') || k.has('poulies') || k.has('plaques'); };
+const can = (id, k) => !k || need(id).every(x => k.has(x)) || Object.keys(STATION).some(x => k.has(x) && STATION[x].has(id)), ok = id => can(id, cur());
+/* Le matériel en toutes lettres, pour le coach. null : la personne ne l'a pas encore indiqué. */
+const gear = (k = cur()) => k ? [...k].map(x => KEYS.get(x)?.[1]).filter(Boolean) : null;
+const lacks = id => { const k = cur(); return k && !can(id, k) ? need(id).filter(x => !k.has(x)).map(x => KEYS.get(x)?.[1] || x) : []; };
+const guided = () => { const k = cur(); return !k || k.has('unica') || k.has('machines') || k.has('smith') || k.has('poulies') || k.has('plaques'); };
+/* Une station à la maison ne fait pas tout : le générateur complète au poids du corps. */
+const home = () => { const k = cur(); return !!k && !k.has('machines') && Object.keys(STATION).some(x => k.has(x)); };
+const station = id => { const k = cur(); return !!k && Object.keys(STATION).some(x => k.has(x) && STATION[x].has(id)); };
 const name = () => { const s = cfg(); return s && s.kit ? (s.chain === 'Chez moi' ? 'ton matériel' : s.chain || '') : ''; };
 
 /* ---------- remplaçants ---------- */
@@ -66,10 +75,12 @@ function issues() {
 
 /* ---------- passerelle avec l'app ---------- */
 function view() {
-  const s = cfg() || {}, k = cur(), uses = new Map(); for (const e of LIB) for (const x of need(e.id)) uses.set(x, (uses.get(x) || 0) + 1);
+  const s = cfg() || {}, k = cur(), uses = new Map(Object.entries(STATION).map(([x, L]) => [x, L.size])); for (const e of LIB) for (const x of need(e.id)) uses.set(x, (uses.get(x) || 0) + 1);
   return { set: !!k, sure: !!s.sure, chain: String(s.chain || ''), club: String(s.club || ''), kind: T[CHAIN[s.chain] || 'club'][0], brands: BRANDS[s.chain] || '', can: LIB.filter(e => ok(e.id)).length, total: LIB.length,
     groups: KIT.map(([t, L]) => ({ t, items: L.map(([key, n, e]) => ({ k: key, n, e, on: !!k?.has(key), x: uses.get(key) || 0 })) })), issues: issues() };
 }
+/* Matériel décrit au coach, puis validé avec le programme : il remplace la liste, sans toucher au club choisi. */
+const setKit = L => { const k = L.filter(x => KEYS.has(x)), s = cfg() || { chain: 'Chez moi', club: '' }; if (k.length) write({ ...s, kit: k, sure: true }); };
 const write = o => { S().set.salle = o; C().save(); };
 function setChain(a) {
   const chain = String(a.chain || '').trim().slice(0, 60), club = String(a.club || '').trim().slice(0, 80), s = cfg(); if (!chain) throw new Error('Choisis ta salle');
@@ -90,5 +101,5 @@ function hint() {
   if (!cur()) return { w: 45, e: '📍', t: 'Dis-moi où tu t\'entraînes', s: 'Les exercices et tes programmes s\'adapteront à ton matériel.' };
   return null;
 }
-window.SALLE = { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => W.has(fn), ok, need, guided, name, hint, HARD, KEYS };
+window.SALLE = { call: (fn, a) => { if (!Object.hasOwn(API, fn)) throw new Error('fonction inconnue'); return API[fn](a || {}); }, writes: fn => W.has(fn), ok, can, gear, setKit, need, guided, home, station, name, hint, HARD, KEYS };
 }

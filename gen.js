@@ -34,7 +34,7 @@ const SCHEME = { muscle: { s: [4, '6-8', 150], c: [3, '8-10', 120], i: [3, '10-1
 const rk = (p, t) => { const i = p.indexOf(t); return i < 0 ? 9 : i; };
 function genGym(o) {
   const n = o.days.length, splits = n <= 2 ? ['FB', 'FB'] : n === 3 ? (o.level === 'debutant' ? ['FB', 'FB', 'FB'] : ['Push', 'Pull', 'Legs']) : n === 4 ? ['Haut', 'Bas', 'Haut', 'Bas'] : ['Push', 'Pull', 'Legs', 'Haut', 'Bas'];
-  const nex = { 45: 5, 60: 6, 75: 7, 90: 8 }[o.dur] || 6, SL = window.SALLE, guided = !SL || SL.guided(), EQ = !guided ? ['H', 'B', 'C', 'E', 'K', 'P'] : o.eq === 'machines' ? ['M', 'S', 'P'] : ['M', 'S', 'P', 'H', 'B', 'C', 'K'];
+  const nex = { 45: 5, 60: 6, 75: 7, 90: 8 }[o.dur] || 6, SL = window.SALLE, guided = !SL || SL.guided(), home = !!SL?.home?.(), EQ = home ? ['M', 'P', 'H', 'C', 'E', 'K', 'B', 'S'] : !guided ? ['H', 'B', 'C', 'E', 'K', 'P'] : o.eq === 'machines' ? ['M', 'S', 'P'] : ['M', 'S', 'P', 'H', 'B', 'C', 'K'];
   const lib = LIB().filter(e => EQ.includes(e.eq) && e.t !== 'd' && !(SL && (SL.HARD.has(e.id) || !SL.ok(e.id))) && !o.pain.some(p => PAIN[p] && PAIN[p].test(e.n)));
   const prioM = o.prio.flatMap(p => PRIO[p] || []), used = new Map(), letters = {};
   return splits.map((sp, si) => {
@@ -43,7 +43,7 @@ function genGym(o) {
     const taken = new Set(), ex = [];
     for (const [m, t] of slots) {
       const pref = { s: ['s', 'c'], c: ['c', 's', 'i'], i: ['i', 'c'], a: ['a'] }[t];
-      const cand = lib.filter(e => e.m === m && !taken.has(e.id)).sort((a, b) => rk(pref, a.t) - rk(pref, b.t) || (EQ.indexOf(a.eq) - EQ.indexOf(b.eq)) || ((used.get(a.id) || 0) - (used.get(b.id) || 0)));
+      const cand = lib.filter(e => e.m === m && !taken.has(e.id)).sort((a, b) => (home ? SL.station(b.id) - SL.station(a.id) : 0) || rk(pref, a.t) - rk(pref, b.t) || (EQ.indexOf(a.eq) - EQ.indexOf(b.eq)) || ((used.get(a.id) || 0) - (used.get(b.id) || 0)));
       const pool = cand.filter(e => pref.includes(e.t)); const pick = (pool.length ? pool : cand)[si % Math.max(1, Math.min(2, (pool.length ? pool : cand).length))];
       if (!pick) continue; taken.add(pick.id); used.set(pick.id, (used.get(pick.id) || 0) + 1);
       let [sets, reps, rest] = SCHEME[o.goal][t === 's' && o.level === 'debutant' ? 'c' : t];
