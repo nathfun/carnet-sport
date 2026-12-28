@@ -92,7 +92,11 @@ import CryptoKit
     // MARK: Google
 
     func withGoogle() {
-        guard !busy, let url = URL(string: AntaresServer.google) else { return }
+        guard !busy else { return }
+        // Le serveur ne reçoit que l'empreinte de ce secret. Sans le secret, le code rendu à la fin ne sert à rien à une autre app.
+        let secret = SymmetricKey(size: .bits256).withUnsafeBytes { $0.map { String(format: "%02x", $0) }.joined() }
+        let mark = SHA256.hash(data: Data(secret.utf8)).map { String(format: "%02x", $0) }.joined()
+        guard let url = URL(string: AntaresServer.google + "?app=" + mark) else { return }
         error = ""; busy = true
         let s = ASWebAuthenticationSession(url: url, callbackURLScheme: "antares") { [weak self] back, err in
             Task { @MainActor in
@@ -102,6 +106,7 @@ import CryptoKit
                 guard let back, let q = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems else { self.fail("Connexion avec Google interrompue."); return }
                 func v(_ n: String) -> String? { q.first { $0.name == n }?.value }
                 if let e = v("error") { self.fail(e); return }
+                if let code = v("c") { self.busy = false; self.run("/auth/web", ["c": code, "n": secret]); return }
                 self.handle(Reply(token: v("token"), ticket: v("ticket"), need: v("need"), name: v("name"), email: v("email")))
             }
         }

@@ -6,6 +6,8 @@ q() { dig +short +time=4 +tries=2 "$@" 2> /dev/null | grep -v '^;' | sort; }
 site() { [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://$D/api/me")" = 401 ]; }
 case "$1" in
   pret-site) site; exit ;;
+  # L'adresse des données de l'app (domaine ajouté à la main sur le serveur Proches).
+  pret-api) [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://api.$D/auth/status")" = 200 ]; exit ;;
   # Resend : un CNAME vers rmta.net (« Forge », 2026) ou, avant, un MX vers Amazon.
   pret-envoi) q TXT "resend._domainkey.$D" @1.1.1.1 | grep -q 'p=' && { q MX "send.$D" @1.1.1.1; q CNAME "send.$D" @1.1.1.1; } | grep -qiE "amazonses|rmta\.net"; exit ;;
   # Google accepte-t-il l'adresse de retour de braize.fr ? GID = identifiant du projet Google. Une adresse refusée mène à sa page d'erreur.
@@ -37,6 +39,7 @@ done
 echo "CERTIFICAT : $(echo | openssl s_client -connect "$D:443" -servername "$D" 2> /dev/null | openssl x509 -noout -issuer -startdate 2> /dev/null | tr '\n' ' ')"
 echo "ANCIEN SERVEUR OVH : http $(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$D:80:213.186.33.5" "http://$D/") https $(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$D:443:213.186.33.5" "https://$D/")"
 site && echo "SITE https://$D : ok" || echo "SITE https://$D : pas encore"
+"$0" pret-api && echo "API https://api.$D : ok" || echo "API https://api.$D : pas encore"
 "$0" pret-google && echo "GOOGLE retour par braize.fr : accepté" || echo "GOOGLE retour par braize.fr : pas encore"
 "$0" pret-google "https://$D/inventee" && echo "GOOGLE témoin : contrôle INUTILISABLE" || echo "GOOGLE témoin (adresse inventée) : bien refusée"
 [ -z "$ACTUEL" ] || { "$0" pret-google "$ACTUEL" && echo "GOOGLE témoin (adresse actuelle) : bien acceptée" || echo "GOOGLE témoin (adresse actuelle) : refusée"; }

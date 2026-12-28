@@ -120,11 +120,11 @@ export async function ask(env, model, kind, tone, messages, short, adult, ctx) {
 }
 
 /* ---------- routes ---------- */
-export async function coachRoute({ env, req, p, user, me, body, json, isPro, paid }) {
+export async function coachRoute({ env, req, p, user, me, body, json, isPro, paid, mail }) {
   const list = (await env.KV.get('meta:coach', 'json')) || [], co = await env.KV.get('co:' + me, 'json'), consent = co && co.v === CONSENT ? co : null;
   // Pendant les tests, seuls l'administrateur et les comptes qu'il a choisis passent, même avec un achat simulé.
   const allowed = !!user.admin || (env.COACH_OPEN === '1' ? isPro(user) : list.includes(me)), grow = paid && env.COACH_OPEN === '1', ready = !!(env.ANTHROPIC_API_KEY && env.COACH), P = period(user), mine = { p: 'p' + P.start, d: today() };
-  if (p === '/coach/status' && req.method === 'GET') { const m = ready && allowed ? await meter(env, 'u:' + me, { op: 'peek', ...mine }) : { tier: 0, left: -1 }; return json(req, { ready, allowed, consent: consent ? { health: !!consent.health, food: !!consent.food, profil: !!consent.profil, age: consent.age || '' } : null, tier: m.tier, left: m.left, resets: P.end }); }
+  if (p === '/coach/status' && req.method === 'GET') { const m = ready && allowed ? await meter(env, 'u:' + me, { op: 'peek', ...mine }) : { tier: 0, left: -1 }; return json(req, { ready, allowed, mail, consent: consent ? { health: !!consent.health, food: !!consent.food, profil: !!consent.profil, age: consent.age || '' } : null, tier: m.tier, left: m.left, resets: P.end }); }
   if (p === '/coach/consent' && req.method === 'POST') { if (body.on === true) { const age = ['15', '18'].includes(body.age) ? body.age : '', full = age !== '15'; await env.KV.put('co:' + me, JSON.stringify({ v: CONSENT, at: Date.now(), age, health: full && body.health === true, food: full && body.food === true, profil: full && body.profil === true })); } else await env.KV.delete('co:' + me); return json(req, { ok: true }); }
   if (p === '/coach/admin') {
     if (!user.admin) return json(req, { error: 'réservé à l\'administrateur' }, 403); let L = list;
@@ -133,7 +133,7 @@ export async function coachRoute({ env, req, p, user, me, body, json, isPro, pai
   }
   const kind = p === '/coach/day' ? 'day' : p === '/coach/week' ? 'week' : p === '/coach/chat' ? 'chat' : p === '/coach/prog' ? 'prog' : ''; if (!kind || req.method !== 'POST') return json(req, { error: 'introuvable' }, 404);
   const no = (why, error, code = 403) => json(req, { error, why, resets: P.end }, code);
-  if (!allowed) return no('closed', 'La discussion avec le coach n\'est pas encore ouverte pour ton compte.'); if (!ready) return no('key', 'Le coach n\'est pas encore branché. Réessaie plus tard.', 503); if (!consent) return no('consent', 'Il faut d\'abord ton accord.');
+  if (!allowed) return no('closed', 'La discussion avec le coach n\'est pas encore ouverte pour ton compte.'); if (!ready) return no('key', 'Le coach n\'est pas encore branché. Réessaie plus tard.', 503); if (!mail) return no('mail', 'Confirme d\'abord ton e-mail : ouvre le lien reçu à ton inscription, ou redemande-le dans Réglages, Compte.'); if (!consent) return no('consent', 'Il faut d\'abord ton accord.');
   if (!body.ctx || typeof body.ctx !== 'object') return no('bad', 'Demande invalide.', 400);
   const d = JSON.stringify(data(body.ctx, consent)); if (d.length > 24000) return no('bad', 'Demande trop longue.', 413);
   // un tour sur deux, du plus ancien au plus récent, et toujours la personne en premier et en dernier

@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Coach : discussion, accord et réglages de l'IA (moteur : coachia.js, serveur : worker/coach.js)
 
 struct CoachSt: Decodable, Equatable {
-    let ready, allowed, ok, health, food: Bool; let profil: Bool?; let age: String?; let tier, left: Int; let resets: Double
+    let ready, allowed, ok, health, food: Bool; let mail, profil: Bool?; let age: String?; let tier, left: Int; let resets: Double
     var usage: String {
         let d = CoachC.day(resets, "d MMMM")
         switch tier {
@@ -34,14 +34,14 @@ struct CoachLog: Decodable {
     private var at = Date.distantPast
     func reset() { st = nil; problem = ""; at = .distantPast }
     /// L'IA est branchée et ouverte à ce compte. Sinon l'app n'en parle pas du tout.
-    var open: Bool { st?.ready == true && st?.allowed == true }
+    var open: Bool { st?.ready == true && st?.allowed == true && st?.mail != false }
     func load(_ force: Bool = false) async {
         guard force || st == nil || Date().timeIntervalSince(at) > 600 else { return }
         at = Date()
         do {
             let v = try await Nut.shared.call(CoachSt.self, "coachiastatus", wait: 20); st = v
             let who = V3Store.shared.data?.user.handle ?? ""
-            problem = !v.ready ? "La discussion n'est pas encore branchée sur le serveur." : !v.allowed ? "La discussion n'est pas encore ouverte pour @\(who). Pendant les tests, l'administrateur autorise chaque compte dans Outils, Coach, Réglages." : ""
+            problem = !v.ready ? "La discussion n'est pas encore branchée sur le serveur." : !v.allowed ? "La discussion n'est pas encore ouverte pour @\(who). Pendant les tests, l'administrateur autorise chaque compte dans Outils, Coach, Réglages." : v.mail == false ? "Confirme ton e-mail pour discuter avec Braizy : ouvre le lien reçu, ou redemande-le dans Réglages, Compte." : ""
         } catch { at = .distantPast; if st == nil { problem = error.localizedDescription } }
     }
     func consent(_ on: Bool, health: Bool, food: Bool, profil: Bool, age: String) async throws { st = try await Nut.shared.call(CoachSt.self, "coachiaok", ["on": on, "health": health, "food": food, "profil": profil, "age": age], wait: 25) }

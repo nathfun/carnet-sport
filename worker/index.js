@@ -8,6 +8,7 @@ import { LEGAL } from './legal.js';
 import { readPurchase, readNotice, track } from './achats.js';
 import { getAccount as getUser, quickAccount, findAccount, saveAccount, dropAccount, startsWith, allAccounts, listAccounts, migrate } from './accounts.js';
 import { getLive, getLives, putLives, dropLives } from './live.js';
+import { Limiter, limited, clearLimit, netOf } from './limit.js';
 import { pushPhone, addPhone, dropPhones, checkKey } from './apns.js';
 const ORIGINS = ['https://nathfun.github.io', 'http://localhost:8765'];
 const APP_URL = 'https://nathfun.github.io/carnet-sport/';
@@ -98,14 +99,15 @@ async function fetchActivity(env, u, id) {
 }
 /* Serveurs de test et Proches : l'administrateur, et lui seul, y retrouve ses sorties Strava en LECTURE, à travers le serveur de son app solo.
    Le compte Strava, ses jetons et ses alertes restent sur le serveur solo : rien n'y est modifié. */
+const soloKey = env => env.SOLO_KEY || env.SYNC_KEY;
 async function solo(env, user, path) {
-  if (!env.SOLO || !env.SYNC_KEY || !user || !user.admin) return null;
-  try { const r = await env.SOLO.fetch('https://solo.internal' + path, { headers: { Authorization: 'Bearer ' + env.SYNC_KEY } }); return r.ok ? await r.json() : null; } catch (_) { return null; }
+  if (!env.SOLO || !soloKey(env) || !user || !user.admin) return null;
+  try { const r = await env.SOLO.fetch('https://solo.internal' + path, { headers: { Authorization: 'Bearer ' + soloKey(env) } }); return r.ok ? await r.json() : null; } catch (_) { return null; }
 }
 /* Envoyer une séance ou renouveler l'autorisation : même serveur solo, même réserve à l'administrateur. */
 async function soloPost(env, user, path, b) {
-  if (!env.SOLO || !env.SYNC_KEY || !user || !user.admin) return null;
-  try { const r = await env.SOLO.fetch('https://solo.internal' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + env.SYNC_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return { s: r.status, j: await r.json().catch(() => ({})) }; } catch (_) { return null; }
+  if (!env.SOLO || !soloKey(env) || !user || !user.admin) return null;
+  try { const r = await env.SOLO.fetch('https://solo.internal' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + soloKey(env), 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return { s: r.status, j: await r.json().catch(() => ({})) }; } catch (_) { return null; }
 }
 async function soloPull(env, user, me) {
   const s = await solo(env, user, '/state'), L = s && s.data && s.data.log; if (!Array.isArray(L)) return -1;
@@ -174,6 +176,7 @@ async function actDetail(env, u, id) {
   await env.KV.put(ck, JSON.stringify(out), { expirationTtl: 60 * 86400 });
   return out;
 }
+const mailForm = (t, email) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirmer ton adresse</title><body style="font:17px -apple-system,system-ui,sans-serif;background:#0e0c12;color:#f2f0f5;max-width:420px;margin:0 auto;padding:40px 22px"><h1 style="font-size:26px">Confirmer ton adresse</h1><p>${email.replace(/[<>&"]/g, '')}</p><form method="post" action="/auth/mail"><input type="hidden" name="t" value="${t}"><button style="width:100%;font-size:17px;font-weight:600;padding:15px;border:0;border-radius:26px;background:#ff6b35;color:#fff">Confirmer</button></form></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 const resetForm = (t, err) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nouveau mot de passe</title><body style="font:17px -apple-system,system-ui,sans-serif;background:#0e0c12;color:#f2f0f5;max-width:420px;margin:0 auto;padding:40px 22px"><h1 style="font-size:26px">Nouveau mot de passe</h1>${err ? `<p style="color:#ff6b6b">${err}</p>` : ''}<form method="post" action="/auth/reset"><input type="hidden" name="t" value="${t}"><p><input name="pass" type="password" minlength="8" required placeholder="Nouveau mot de passe (8 caractères min.)" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:0"></p><p><input name="pass2" type="password" minlength="8" required placeholder="Confirme le mot de passe" autocomplete="new-password" style="width:100%;box-sizing:border-box;font-size:17px;padding:14px;border-radius:14px;border:0"></p><button style="width:100%;font-size:17px;font-weight:600;padding:15px;border:0;border-radius:26px;background:#ff6b35;color:#fff">Enregistrer</button></form></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 const page = (title, msg) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:17px system-ui;padding:40px 24px;text-align:center;background:#111;color:#fff"><h1 style="font-size:26px">${title}</h1><p>${msg}</p><p><a style="display:inline-block;margin-top:16px;padding:14px 22px;background:#fc4c02;color:#fff;border-radius:12px;text-decoration:none;font-weight:700" href="${APP_URL}">Retour à l'app</a></p></body>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 
@@ -183,8 +186,6 @@ const same = (a, b) => {
   return d === 0;
 };
 
-/* Compteur anti-abus : vrai si la limite est dépassée. */
-async function limited(env, key, max, ttl) { const k = 'lim:' + key, n = +(await env.KV.get(k)) || 0; if (n >= max) return true; await env.KV.put(k, String(n + 1), { expirationTtl: ttl }); return false; }
 /* Filtre de base des propos haineux (demandé par Apple pour les apps avec du contenu publié). */
 const BAD = /(^|[^a-z])(putes?|salopes?|encules?|fdp|fils de pute|nique ta mere|ntm|pedes?|tapettes?|negres?|negros?|bougnoules?|bicots?|youpins?|gouines?|nazis?|heil hitler|suicide[ -]toi|niggers?|niggas?|faggots?|kys|kill yourself|whores?)(?![a-z])/;
 const bad = t => BAD.test(String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
@@ -214,7 +215,31 @@ async function hashPw(pass, salt) {
   return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256));
 }
 const UNAME = /^[a-z0-9][a-z0-9_.-]{2,19}$/;
-const pub = x => ({ u: x.u, name: x.name, admin: !!x.admin, sports: x.sports || null, email: x.email || (x.google && x.google.email) || '' });
+const pub = x => ({ u: x.u, name: x.name, admin: !!x.admin, sports: x.sports || null, email: x.email || (x.google && x.google.email) || '', mailok: mailOK(x) });
+/* L'adresse est-elle vraiment à cette personne ? Oui si elle a ouvert un lien reçu dessus, ou si Apple ou Google l'a confirmée. */
+const mailOK = x => !!x.email && (x.mailok === x.email || ['google', 'apple'].some(k => x[k] && x[k].email === x.email));
+/* Braizy demande une adresse confirmée, sauf aux comptes d'avant cette règle. */
+const coachMail = (env, x) => !!x.admin || mailOK(x) || (x.created || 0) < Date.parse(env.MAIL_DEPUIS || '2026-12-30');
+const appName = env => env.APP_NAME || 'Braize';
+async function sendMail(env, to, subject, lines, button, end) {
+  if (!env.RESEND_KEY) return false;
+  const html = `<div style="font-family:-apple-system,sans-serif;font-size:16px;line-height:1.5">${lines.map(l => `<p>${l}</p>`).join('')}${button ? `<p><a href="${button[1]}" style="background:#ff6b35;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none;font-weight:600">${button[0]}</a></p>` : ''}<p style="color:#888;font-size:13px">${end}</p></div>`;
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM || appName(env) + ' <onboarding@resend.dev>', to: [to], ...(env.CONTACT ? { reply_to: env.CONTACT } : {}), subject, html }) }).catch(() => null);
+  return !!(r && r.ok);
+}
+const hello = x => `Salut ${String(x.name).replace(/[<>&"]/g, '')},`;
+/* Les liens des e-mails passent par le site quand il existe. */
+const mailBase = (env, url) => env.PROCHES === '1' && env.SITE ? env.SITE + '/api' : url.origin;
+/* Lien de confirmation, valable 24 heures. from : l'adresse du compte au moment de la demande ; si elle a changé depuis, le lien ne vaut plus rien. */
+async function sendConfirm(env, url, x, email) {
+  const t = rnd(32), change = email !== x.email;
+  await env.KV.put('ml:' + t, JSON.stringify({ u: x.u, email, from: x.email || '', at: Date.now() }), { expirationTtl: 86400 });
+  return sendMail(env, email, change ? 'Confirme ta nouvelle adresse ' + appName(env) : 'Confirme ton adresse ' + appName(env),
+    [hello(x), `${change ? 'Tu as demandé à utiliser cette adresse pour ton compte Braize' : 'Ton compte Braize utilise cette adresse'}, avec le pseudo ${x.u}. Touche le bouton pour confirmer qu'elle est bien à toi. Le lien marche pendant 24 heures.`],
+    ['Confirmer mon adresse', mailBase(env, url) + '/auth/mail?t=' + t], 'Ce n\'est pas toi ? Ignore ce message : rien ne sera confirmé.');
+}
+const later = (ctx, p) => ctx && ctx.waitUntil ? ctx.waitUntil(p) : p;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i;
 const normEmail = e => String(e || '').trim().toLowerCase();
 async function newSession(env, u) {
@@ -272,11 +297,20 @@ async function createUser(env, { u, name, pass, admin = false, email = '', needE
 /* L'adresse que Google affiche à la personne. GOOGLE_RETOUR : celle de braize.fr, qui passe la réponse à /auth/google/callback. Vaut aussi pour les apps déjà installées. */
 const retourGoogle = (env, url) => env.GOOGLE_RETOUR || url.origin + '/auth/google/callback';
 const googleOn = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+/* L'état envoyé à Google est signé, pas enregistré.
+   how : « w » + empreinte (site), « a » + empreinte (app), vide (app installée avant le 29/12/2026). */
+const stateSig = async (env, x) => hex(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', new TextEncoder().encode('etat-google:' + env.GOOGLE_CLIENT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), new TextEncoder().encode(x)));
+async function newState(env, how) { const x = Date.now() + 600e3 + '.' + rnd(16) + '.' + how; return x + '.' + await stateSig(env, x); }
+async function readState(env, st) {
+  const m = String(st).match(/^((\d{13})\.[0-9a-f]{32}\.((?:[wa][0-9a-f]{64})?))\.([0-9a-f]{64})$/);
+  return m && +m[2] > Date.now() && same(m[4], await stateSig(env, m[1])) ? m[3] || 'x' : null;
+}
 const ticketKey = t => /^[0-9a-f]{64}$/.test(String(t || '')) ? 'tk:' + t : null;
 /* Déjà inscrit : on ouvre la session. Sinon un ticket de 15 minutes, le temps de choisir un pseudo ou de donner son mot de passe. */
 async function socialSignIn(env, x) {
   const known = await findAccount(env, x.prov, x.sub), user = known ? await getUser(env, known) : null;
   if (user) {
+    if (await limited(env, 'ses:' + user.u, 30, 86400)) return { error: 'Trop de connexions aujourd\'hui sur ce compte. Réessaie demain.' };
     if (x.rt && user.apple) await saveAccount(env, { ...user, apple: { ...user.apple, rt: x.rt, aud: x.aud } }, { was: user });
     return { token: await newSession(env, user.u), user: pub(user) };
   }
@@ -321,6 +355,26 @@ async function appleCall(env, path, aud, extra) {
 }
 async function appleRefresh(env, code, aud) { if (!code) return ''; const r = await appleCall(env, '/auth/token', aud, { code: String(code), grant_type: 'authorization_code' }); return r && r.ok ? (await r.json().catch(() => ({}))).refresh_token || '' : ''; }
 
+/* La clé des déploiements (DEPLOY_KEY, une par serveur) : seulement des contrôles, qui ne rendent que des nombres et des oui/non.
+   Elle n'ouvre aucun compte, pas même celui de l'administrateur. */
+async function deployRoute(env, req, p, body) {
+  const at = req.method + ' ' + p, no = json(req, { error: 'interdit avec cette clé' }, 403);
+  if (at === 'POST /admin/migrate') { const r = await migrate(env, body.cursor); return json(req, r, r.error ? 400 : 200); }
+  if (at === 'GET /admin/push-check') return json(req, { push: await checkKey(env, APPLE_APPS(env)[0]) });
+  if (at === 'GET /admin/accounts') { const r = await listAccounts(env, { since: Date.now() - 7 * 86400e3 }); return json(req, { total: r.total, recent: r.recent, found: r.found, page: r.users.length }); }
+  if (at === 'GET /admin/coach-check') return json(req, { ready: !!(env.ANTHROPIC_API_KEY && env.COACH), open: env.COACH_OPEN === '1' });
+  if (at === 'GET /admin/strava-check') {
+    const a = await env.KV.get('meta:admin'), x = a && await getUser(env, a), s = x && await solo(env, x, '/strava/status'), out = { connected: !!(s && s.connected) };
+    const L = ((x && await env.KV.get(stKey(a), 'json')) || {}).data?.log || [];
+    for (const k of ['run', 'bike']) {
+      const l = L.filter(l => l && l.src === 'strava' && l.kind === k).sort((m, n) => n.start - m.start)[0], id = l && String(l.id).replace('strava_', '');
+      const d = /^\d{1,20}$/.test(id || '') ? await actDetail(env, a, id) || await soloDetail(env, x, a, id) : null, has = v => (v || []).length > 1;
+      out[k] = !l ? 'aucune sortie' : !d ? 'erreur' : { carte: has(d.s.ll), cardio: has(d.s.hr), vitesse: has(d.s.v), altitude: has(d.s.alt), puissance: has(d.s.w), temps: !!(d.splits || []).length, efforts: !!(d.efforts || []).length };
+    }
+    return json(req, out);
+  }
+  return no;
+}
 async function whoAmI(env, req) {
   const key = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   if (!key) return null;
@@ -494,7 +548,7 @@ async function pushAll(env, u) {
   if (keep.length !== L.length) await env.KV.put('push:' + u, JSON.stringify(keep));
   return n;
 }
-export { CoachMeter };
+export { CoachMeter, Limiter };
 export class PushTimer {
   constructor(state, env) { this.state = state; this.env = env; }
   async fetch(req) {
@@ -516,7 +570,7 @@ export default {
 
     // ---- Strava : routes publiques (appelées par Strava, pas par l'app) ----
     if (p === '/strava/webhook' && req.method === 'GET') {
-      if (url.searchParams.get('hub.verify_token') !== await verifyToken(env)) return new Response('refusé', { status: 403 });
+      if (!env.SYNC_KEY || url.searchParams.get('hub.verify_token') !== await verifyToken(env)) return new Response('refusé', { status: 403 });
       return Response.json({ 'hub.challenge': url.searchParams.get('hub.challenge') });
     }
     if (p === '/strava/webhook' && req.method === 'POST') {
@@ -569,7 +623,7 @@ export default {
     if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c && !closed(env), open: c && env.DEV === '1', inviteOnly: false, google: googleOn(env), apple: true, site: env.SITE || '', appleWeb: env.APPLE_WEB || '' }); }
     if (p === '/auth/claim' && req.method === 'POST') {
       if (await env.KV.get('meta:admin')) return json(req, { error: 'Le compte administrateur existe déjà.' }, 409);
-      if (env.DEV !== '1' && (!env.SYNC_KEY || !same(String(body.key || ''), env.SYNC_KEY))) return json(req, { error: 'Clé de synchro incorrecte.' }, 403);
+      if (env.DEV !== '1' && !same(String(body.key || ''), env.DEPLOY_KEY || env.SYNC_KEY)) return json(req, { error: 'Clé de synchro incorrecte.' }, 403);
       const r = await createUser(env, { ...body, admin: true }); if (r.error) return json(req, r, 400);
       const n = await copyLegacy(env, r.user.u);
       await env.KV.put('meta:admin', r.user.u);
@@ -578,36 +632,37 @@ export default {
     if (p === '/auth/register' && req.method === 'POST') {
       /* Inscription libre ; un lien d'invitation reste possible pour relier à l'ami qui invite. */
       const code = String(body.invite || '').toLowerCase().replace(/[^a-z0-9]/g, ''), inv = /^[a-z0-9]{6,20}$/.test(code) ? await env.KV.get('inv:' + code, 'json') : null;
-      const ip = req.headers.get('CF-Connecting-IP') || 'x', rk = 'rr:' + ip, n = +(await env.KV.get(rk)) || 0;
-      if (n >= (closed(env) ? 10 : 5)) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
+      /* Chaque essai compte, réussi ou non. */
+      if (await limited(env, 'rr:' + netOf(req), 12, 3600)) return json(req, { error: 'Trop d\'essais depuis ce réseau. Réessaie dans une heure.' }, 429);
       const r = await createUser(env, { ...body, admin: false, needEmail: true, by: inv && inv.uses > 0 ? inv.by : '' }); if (r.error) return json(req, r, 400);
-      await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
+      later(ctx, sendConfirm(env, url, r.user, r.user.email));
       if (inv && inv.uses > 0) {
         inv.uses--; await env.KV.put('inv:' + code, JSON.stringify(inv), { expirationTtl: Math.max(60, Math.round((inv.exp - Date.now()) / 1000)) });
       }
       return json(req, { token: await newSession(env, r.user.u), user: pub(r.user) });
     }
     /* Connexion avec Google : l'app ouvre /auth/google/start, Google revient sur /auth/google/callback,
-       puis on renvoie vers antares://auth?token=… que l'app récupère.
+       puis on renvoie vers antares://auth?c=… : l'app échange ce code contre sa session (/auth/web).
        Depuis le site (env.SITE), on renvoie vers le site avec un code valable une minute et une seule fois. Il ne marche
        qu'avec le secret gardé par le navigateur qui a commencé (web = son empreinte) : le jeton ne passe jamais dans une adresse. */
     if (p === '/auth/google/start' && req.method === 'GET') {
       if (!googleOn(env)) return page('Connexion Google', 'La connexion avec Google n\'est pas encore activée sur ce serveur.');
-      const st = rnd(16); const web = url.searchParams.get('web') || '';
-      await env.KV.put('gst:' + st, env.SITE && /^[0-9a-f]{64}$/.test(web) ? web : '1', { expirationTtl: 600 });
+      const print = k => { const v = url.searchParams.get(k) || ''; return /^[0-9a-f]{64}$/.test(v) ? v : ''; };
+      const st = await newState(env, env.SITE && print('web') ? 'w' + print('web') : print('app') ? 'a' + print('app') : '');
       const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: retourGoogle(env, url), response_type: 'code', scope: 'openid email profile', state: st, prompt: 'select_account' });
       return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q, 302);
     }
     if (p === '/auth/google/callback' && req.method === 'GET' && googleOn(env)) {
-      const st = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '', from = st && await env.KV.get('gst:' + st);
+      const st = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '', from = await readState(env, st) || '', site = from[0] === 'w';
       const back = async o => {
-        if (!env.SITE || !from || from === '1') return new Response(null, { status: 302, headers: { Location: 'antares://auth?' + new URLSearchParams(o) } });
+        /* App : un code à usage unique, qui ne marche qu'avec le secret gardé par l'app. La clé de session ne passe plus dans une adresse. */
+        if (from[0] === 'a' && !o.error) { const c = rnd(32); await env.KV.put('web:' + c, JSON.stringify({ r: o, h: from.slice(1) }), { expirationTtl: 60 }); o = { c }; }
+        if (!env.SITE || !site) return new Response(null, { status: 302, headers: { Location: 'antares://auth?' + new URLSearchParams(o) } });
         let q = { e: o.need || 'refus' };
-        if (o.token) { const c = rnd(32); await env.KV.put('web:' + c, JSON.stringify({ token: o.token, h: from }), { expirationTtl: 60 }); q = { c }; }
+        if (o.token) { const c = rnd(32); await env.KV.put('web:' + c, JSON.stringify({ r: { token: o.token }, h: from.slice(1) }), { expirationTtl: 60 }); q = { c }; }
         return new Response(null, { status: 302, headers: { Location: env.SITE + '/api/entree?' + new URLSearchParams(q), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
       };
       if (!from) return back({ error: 'Session expirée, réessaie.' });
-      await env.KV.delete('gst:' + st);
       if (!code) return back({ error: 'Connexion annulée.' });
       const tr = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: retourGoogle(env, url), grant_type: 'authorization_code' }) });
@@ -622,11 +677,11 @@ export default {
       const c = String(body.c || ''), w = /^[0-9a-f]{64}$/.test(c) ? await env.KV.get('web:' + c, 'json') : null; if (!w) return json(req, { error: 'Lien expiré, recommence la connexion.' }, 410);
       await env.KV.delete('web:' + c);
       if (!same(await sha(String(body.n || '')), w.h)) return json(req, { error: 'Connexion commencée dans un autre navigateur.' }, 403);
-      return json(req, { token: w.token });
+      return json(req, w.r);
     }
     /* Connexion avec Apple : l'app envoie le jeton signé par Apple, vérifié ici (signature, app, date, usage unique). */
     if (p === '/auth/apple' && req.method === 'POST') {
-      if (await limited(env, 'ap:' + (req.headers.get('CF-Connecting-IP') || 'x'), 40, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans une heure.' }, 429);
+      if (await limited(env, 'ap:' + netOf(req), 40, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans une heure.' }, 429);
       const info = await appleIdentity(env, body.token, body.nonce); if (info.error) return json(req, { error: info.error }, 401);
       const rt = await appleRefresh(env, body.code, info.aud);
       return json(req, await socialSignIn(env, { prov: 'apple', sub: info.sub, email: info.verified ? info.email : '', name: body.name, rt, aud: info.aud }));
@@ -634,12 +689,10 @@ export default {
     /* Première connexion avec Apple ou Google : le compte n'est créé qu'une fois le pseudo choisi. */
     if (p === '/auth/finish' && req.method === 'POST') {
       const k = ticketKey(body.ticket), t = k && await env.KV.get(k, 'json'); if (!t || t.owner) return json(req, { error: 'C\'était trop long : recommence la connexion.' }, 410);
-      const rk = 'rr:' + (req.headers.get('CF-Connecting-IP') || 'x'), n = +(await env.KV.get(rk)) || 0;
-      if (n >= (closed(env) ? 10 : 5)) return json(req, { error: 'Trop de comptes créés depuis ce réseau. Réessaie dans une heure.' }, 429);
+      if (await limited(env, 'rr:' + netOf(req), 12, 3600)) return json(req, { error: 'Trop d\'essais depuis ce réseau. Réessaie dans une heure.' }, 429);
       const known = await findAccount(env, t.prov, t.sub); if (known && await getUser(env, known)) return json(req, { error: 'Ce compte existe déjà : recommence la connexion.' }, 409);
       const r = await createUser(env, { u: body.u, name: String(body.name || '').trim() || t.name, pass: rnd(24), email: t.email }); if (r.error) return json(req, r, 400);
       const usr = await linkSocial(env, r.user, t); await env.KV.delete(k); if (!usr) { await dropAccount(env, r.user); return json(req, { error: 'Ce compte existe déjà : recommence la connexion.' }, 409); }
-      await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
       return json(req, { token: await newSession(env, usr.u), user: pub(usr) });
     }
     /* L'adresse a déjà un compte : on ne le relie à Apple ou Google qu'avec son mot de passe, car cette adresse n'a jamais été vérifiée par e-mail. */
@@ -651,49 +704,73 @@ export default {
       return json(req, { token: await newSession(env, usr.u), user: pub(usr) });
     }
     if (p === '/auth/login' && req.method === 'POST') {
-      const u = String(body.u || '').trim().toLowerCase().slice(0, 260), ip = req.headers.get('CF-Connecting-IP') || 'x';
+      const u = String(body.u || '').trim().toLowerCase().slice(0, 260), ip = netOf(req);
       const uid = u.includes('@') ? await findAccount(env, 'email', u) : u;
       /* par compte ET réseau (on ne bloque pas facilement le compte d'un autre), plus un plafond par réseau et par compte */
-      const rk = 'rl:' + String(uid || u).slice(0, 30) + ':' + ip, tries = +(await env.KV.get(rk)) || 0;
-      if (tries >= 8 || await limited(env, 'ip:' + ip, 60, 900) || await limited(env, 'acc:' + String(uid || u).slice(0, 30), 100, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
+      const who = String(uid || u).slice(0, 30), rk = 'rl:' + who + ':' + ip;
+      if (await limited(env, rk, 8, 900) || await limited(env, 'ip:' + ip, 60, 900) || await limited(env, 'acc:' + who, 100, 3600)) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
       const user = uid && UNAME.test(uid) ? await getUser(env, uid) : null;
-      if (!user || !same(await hashPw(String(body.pass || ''), user.salt), user.hash)) { await env.KV.put(rk, String(tries + 1), { expirationTtl: 900 }); return json(req, { error: 'Identifiants incorrects.' }, 401); }
+      /* Même durée de réponse que le compte existe ou non. */
+      const h = await hashPw(String(body.pass || ''), user ? user.salt : 'personne'); if (!user || !same(h, user.hash)) return json(req, { error: 'Identifiants incorrects.' }, 401);
+      await clearLimit(env, rk);
+      if (await limited(env, 'ses:' + user.u, 30, 86400)) return json(req, { error: 'Trop de connexions aujourd\'hui sur ce compte. Réessaie demain.' }, 429);
       return json(req, { token: await newSession(env, user.u), user: pub(user) });
     }
     /* Mot de passe oublié : lien par e-mail, valable 1 heure. La réponse est la même que le compte existe ou non. */
     if (p === '/auth/forgot' && req.method === 'POST') {
       const email = normEmail(body.email); if (!EMAIL.test(email)) return json(req, { error: 'Adresse e-mail invalide.' }, 400);
-      if (await limited(env, 'fg:' + (req.headers.get('CF-Connecting-IP') || 'x'), 10, 3600)) return json(req, { ok: true });
-      const rk = 'rf:' + email, n = +(await env.KV.get(rk)) || 0; if (n >= 3) return json(req, { ok: true });
-      await env.KV.put(rk, String(n + 1), { expirationTtl: 3600 });
+      if (await limited(env, 'fg:' + netOf(req), 10, 3600)) return json(req, { ok: true });
+      if (await limited(env, 'rf:' + email, 3, 3600)) return json(req, { ok: true });
       const u = await findAccount(env, 'email', email), user = u ? await getUser(env, u) : null;
       if (user) {
-        const t = rnd(32); await env.KV.put('pr:' + t, user.u, { expirationTtl: 3600 });
-        const link = (env.PROCHES === '1' && env.SITE ? env.SITE + '/api' : url.origin) + '/auth/reset?t=' + t;
-        if (env.RESEND_KEY) await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ from: env.MAIL_FROM || (env.APP_NAME || 'Braize') + ' <onboarding@resend.dev>', to: [email], ...(env.CONTACT ? { reply_to: env.CONTACT } : {}), subject: 'Ton nouveau mot de passe ' + (env.APP_NAME || 'Braize'),
-            html: `<div style="font-family:-apple-system,sans-serif;font-size:16px;line-height:1.5"><p>Salut ${String(user.name).replace(/[<>&]/g, '')},</p><p>Tu as demandé à changer ton mot de passe Braize. Touche le bouton ci-dessous pour en choisir un nouveau. Le lien marche pendant une heure.</p><p><a href="${link}" style="background:#ff6b35;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none;font-weight:600">Choisir un nouveau mot de passe</a></p><p style="color:#888;font-size:13px">Ce n'est pas toi ? Ignore ce message : ton mot de passe ne change pas.</p></div>` }) }).catch(() => {});
+        later(ctx, (async () => {
+          const t = rnd(32); await env.KV.put('pr:' + t, JSON.stringify({ u: user.u, email }), { expirationTtl: 3600 });
+          await sendMail(env, email, 'Ton nouveau mot de passe ' + appName(env), [hello(user), 'Tu as demandé à changer ton mot de passe Braize. Touche le bouton ci-dessous pour en choisir un nouveau. Le lien marche pendant une heure.'],
+            ['Choisir un nouveau mot de passe', mailBase(env, url) + '/auth/reset?t=' + t], 'Ce n\'est pas toi ? Ignore ce message : ton mot de passe ne change pas.');
+        })());
       }
       return json(req, { ok: true });
     }
     if (p === '/auth/reset' && (req.method === 'GET' || req.method === 'POST')) {
       const form = req.method === 'POST' ? await req.formData().catch(() => null) : null;
-      const t = String((form && form.get('t')) || url.searchParams.get('t') || ''), u = /^[0-9a-f]{64}$/.test(t) ? await env.KV.get('pr:' + t) : null;
+      const t = String((form && form.get('t')) || url.searchParams.get('t') || ''), pr = /^[0-9a-f]{64}$/.test(t) ? await env.KV.get('pr:' + t).then(x => { try { return JSON.parse(x); } catch (_) { return null; } }) : null, u = pr && pr.u;
       if (!u) return page('Lien expiré', 'Ce lien n\'est plus valable. Redemande un e-mail depuis l\'app : « Mot de passe oublié ? ».');
       if (form) {
         const pw = String(form.get('pass') || ''), pw2 = String(form.get('pass2') || '');
         if (pw.length < MINPW || pw !== pw2) return resetForm(t, pw.length < MINPW ? MINPW + ' caractères minimum.' : 'Les deux mots de passe ne sont pas identiques.');
         const user = await getUser(env, u); if (!user) return page('Compte introuvable', 'Ce compte n\'existe plus.');
-        user.salt = rnd(16); user.hash = await hashPw(pw, user.salt); user.pwAt = Date.now(); await saveAccount(env, user, { was: user }); await env.KV.delete('pr:' + t);
+        if (user.email !== pr.email) return page('Lien expiré', 'L\'adresse de ce compte a changé depuis. Redemande un e-mail depuis l\'app.');
+        const was = { ...user };
+        /* Première confirmation de l'adresse : on ne garde que les connexions qui ont la même. */
+        if (!mailOK(user)) for (const k of ['google', 'apple']) if (user[k] && user[k].email !== user.email) delete user[k];
+        user.mailok = user.email; user.salt = rnd(16); user.hash = await hashPw(pw, user.salt); user.pwAt = Date.now(); await saveAccount(env, user, { was }); await env.KV.delete('pr:' + t);
         for (const s of (await env.KV.get('ss:' + u, 'json')) || []) await env.KV.delete('s:' + s);
         await env.KV.delete('ss:' + u);
         return page('Mot de passe changé ✓', 'Tu peux revenir dans l\'app et te connecter avec ton nouveau mot de passe.');
       }
       return resetForm(t, '');
     }
+    /* Confirmer une adresse : la page ne fait rien toute seule (certaines messageries ouvrent les liens), il faut toucher le bouton. */
+    if (p === '/auth/mail' && (req.method === 'GET' || req.method === 'POST')) {
+      const form = req.method === 'POST' ? await req.formData().catch(() => null) : null, t = String((form && form.get('t')) || url.searchParams.get('t') || '');
+      const m = /^[0-9a-f]{64}$/.test(t) ? await env.KV.get('ml:' + t, 'json') : null, x = m && await getUser(env, m.u);
+      if (!x || (x.email || '') !== m.from || m.at < Math.max(x.pwAt || 0, x.created || 0)) return page('Lien expiré', 'Ce lien n\'est plus valable. Redemande-le depuis l\'app : Réglages, Compte, « E-mail du compte ».');
+      if (!form) return mailForm(t, m.email);
+      if (!await saveAccount(env, { ...x, email: m.email, mailok: m.email }, { was: x })) return page('Adresse déjà utilisée', 'Un autre compte utilise cette adresse.');
+      await env.KV.delete('ml:' + t);
+      if (m.from && m.from !== m.email && mailOK(x)) later(ctx, sendMail(env, m.from, 'L\'adresse de ton compte ' + appName(env) + ' a changé', [hello(x), 'Ton compte Braize utilise maintenant une autre adresse e-mail. Celle-ci n\'y est plus reliée.'], null, 'Ce n\'est pas toi ? Réponds vite à ce message.'));
+      return page('Adresse confirmée ✓', 'C\'est bon, tu peux revenir dans l\'app.');
+    }
+    /* Mot de passe administrateur oublié : SECOURS n'existe sur le serveur que le temps du déploiement qui le demande, puis il est effacé. */
+    if (p === '/auth/secours' && req.method === 'POST') {
+      if (!env.SECOURS || env.SECOURS.length < 32 || !same(String(body.key || ''), env.SECOURS)) return json(req, { error: 'introuvable' }, 404);
+      const a = await env.KV.get('meta:admin'), x = a && await getUser(env, a); if (!x || String(body.pass || '').length < MINPW) return json(req, { error: 'refusé' }, 400);
+      const salt = rnd(16); await saveAccount(env, { ...x, salt, hash: await hashPw(String(body.pass), salt), pwAt: Date.now() }, { was: x }); return json(req, { ok: true });
+    }
     const im = p.match(/^\/invite\/([a-z0-9]{6,20})$/);
     if (im && req.method === 'GET') { const inv = await env.KV.get('inv:' + im[1], 'json'); return inv && inv.uses > 0 ? json(req, { ok: true, by: inv.byName }) : json(req, { ok: false }, 404); }
 
+    if (env.DEPLOY_KEY && env.DEPLOY_KEY.length >= 32 && same((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), env.DEPLOY_KEY)) return deployRoute(env, req, p, body);
     const who = await whoAmI(env, req);
     if (!who) return json(req, { error: 'connexion requise' }, 401);
     const me = who.u;
@@ -704,6 +781,9 @@ export default {
     /* Une personne qui se sert de l'app reste connectée : la session repart pour 90 jours, au plus une fois par mois. t ne change pas, donc changer de mot de passe déconnecte toujours les autres appareils. */
     if (who.key && Date.now() - Math.max(who.r, who.t) > 30 * 86400e3) await env.KV.put('s:' + who.key, JSON.stringify({ u: who.u, t: who.t, r: Date.now() }), { expirationTtl: 90 * 86400 });
 
+    /* Cloudflare gratuit : 1 000 enregistrements par jour pour tout le monde. Un seul compte ne doit pas pouvoir les prendre ; l'app garde tout et réessaie plus tard. */
+    if (env.LIMIT && !['GET', 'HEAD'].includes(req.method) && !user.admin && p !== '/me/delete' && !p.startsWith('/auth/') && await limited(env, 'ecr:' + me, 300, 86400)) return json(req, { error: 'Trop d\'enregistrements aujourd\'hui. Tout reste sur ton iPhone et partira demain.' }, 429);
+
     // ---- mon compte ----
     if (p === '/me' && req.method === 'GET') return json(req, pub(user));
     if (p === '/me' && req.method === 'POST') {
@@ -713,14 +793,29 @@ export default {
       if (body.name) user.name = String(body.name).trim().slice(0, 40) || user.name;
       if (typeof body.email === 'string') {
         const e = normEmail(body.email); if (!EMAIL.test(e)) return json(req, { error: 'Adresse e-mail invalide.' }, 400);
-        if (e !== user.email) { const o = await findAccount(env, 'email', e); if (o && o !== me) return json(req, { error: 'Cette adresse est déjà utilisée.' }, 409); user.email = e; }
+        if (e !== user.email) {
+          /* Mot de passe, puis lien reçu sur la nouvelle adresse. Rien ne change avant. */
+          if (!body.old) return json(req, { error: 'Mets l\'app à jour pour changer ton e-mail : ton mot de passe est maintenant demandé.' }, 403);
+          if (await limited(env, 'pw:' + me, 10, 900)) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429);
+          if (!same(await hashPw(String(body.old), user.salt), user.hash)) return json(req, { error: 'Mot de passe incorrect. Tu te connectes avec Apple ou Google ? Choisis d\'abord un mot de passe avec « Mot de passe oublié ? ».' }, 403);
+          if (await limited(env, 'ml:' + me, 5, 3600)) return json(req, { error: 'Trop de demandes. Réessaie dans une heure.' }, 429);
+          const o = await findAccount(env, 'email', e); if (o && o !== me) return json(req, { error: 'Cette adresse est déjà utilisée.' }, 409);
+          if (!await sendConfirm(env, url, was, e)) return json(req, { error: 'L\'e-mail de confirmation n\'est pas parti. Réessaie plus tard.' }, 502);
+          return json(req, { ...pub(was), sent: e });
+        }
       }
       if (Array.isArray(body.sports)) user.sports = body.sports.filter(x => ['gym', 'run', 'bike'].includes(x));
-      if (body.pass) { if (!same(await hashPw(String(body.old || ''), user.salt), user.hash)) return json(req, { error: 'Ancien mot de passe incorrect.' }, 403); if (String(body.pass).length < MINPW) return json(req, { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' }, 400); user.salt = rnd(16); user.hash = await hashPw(String(body.pass), user.salt);
+      if (body.pass) { if (await limited(env, 'pw:' + me, 10, 900)) return json(req, { error: 'Trop d\'essais. Réessaie dans 15 minutes.' }, 429); if (!same(await hashPw(String(body.old || ''), user.salt), user.hash)) return json(req, { error: 'Ancien mot de passe incorrect.' }, 403); if (String(body.pass).length < MINPW) return json(req, { error: 'Mot de passe : ' + MINPW + ' caractères minimum.' }, 400); user.salt = rnd(16); user.hash = await hashPw(String(body.pass), user.salt);
         user.pwAt = Date.now(); /* déconnecte les autres appareils, garde celui-ci */
         if (who.key) await env.KV.put('s:' + who.key, JSON.stringify({ u: me, t: user.pwAt }), { expirationTtl: 90 * 86400 }); }
       if (!await saveAccount(env, user, { was })) return json(req, { error: 'Cette adresse est déjà utilisée.' }, 409);
       return json(req, pub(user));
+    }
+    /* Renvoyer le lien de confirmation de l'adresse du compte. */
+    if (p === '/me/mail' && req.method === 'POST') {
+      if (me === LEG || !user.email) return json(req, { error: 'Ajoute d\'abord ton e-mail.' }, 400); if (mailOK(user)) return json(req, { ok: true, mailok: true });
+      if (await limited(env, 'ml:' + me, 5, 3600)) return json(req, { error: 'Trop de demandes. Réessaie dans une heure.' }, 429);
+      return await sendConfirm(env, url, user, user.email) ? json(req, { ok: true, sent: user.email }) : json(req, { error: 'L\'e-mail n\'est pas parti. Réessaie plus tard.' }, 502);
     }
     if (p === '/me/premium' && req.method === 'POST') {
       if (me === LEG) return json(req, { pro: false });
@@ -733,7 +828,7 @@ export default {
       if (!r.premium) { await losePremium(env, r.u, tx); return json(req, { error: 'Aucun abonnement actif.' }, 400); }
       await setPremium(env, user, r.premium); return state();
     }
-    if (p.startsWith('/coach/')) return me === LEG ? json(req, { error: 'Crée d\'abord ton compte.' }, 400) : coachRoute({ env, req, p, user, me, body, json, isPro, paid: !FREE });
+    if (p.startsWith('/coach/')) return me === LEG ? json(req, { error: 'Crée d\'abord ton compte.' }, 400) : coachRoute({ env, req, p, user, me, body, json, isPro, paid: !FREE, mail: coachMail(env, user) });
     if (p === '/me/export' && req.method === 'GET') {
       const st = await env.KV.get(stKey(me), 'json'), F = await getF(env, me), media = await listMedia(env, me);
       return json(req, { format: 'antares-export-1', exported: new Date().toISOString(),
@@ -1127,7 +1222,7 @@ export default {
       if (!user.admin) return json(req, { error: 'Tes sorties arrivent par Apple Santé.' }, 403);
       if (!env.STRAVA_CLIENT_ID) {
         const s = await solo(env, user, '/strava/status'); if (s && s.write === undefined) return json(req, { error: 'Le serveur Strava doit d\'abord être mis à jour.' }, 503);
-        const r = await soloPost(env, user, '/strava/link', { write: !!body.write, origin: url.origin.replace(/\/\/carnet-sport-sync-(proches|dev)\./, '//carnet-sport-sync.') }); if (r && r.j.url) return json(req, r.j);
+        const r = await soloPost(env, user, '/strava/link', { write: !!body.write, origin: env.SOLO_URL || url.origin.replace(/\/\/carnet-sport-sync-(proches|dev)\./, '//carnet-sport-sync.') }); if (r && r.j.url) return json(req, r.j);
         return json(req, { error: 'Strava pas configuré sur le serveur' }, 400);
       }
       // Appelé par le serveur Proches, l'adresse vue ici n'est pas la vraie : il la donne, et seule celle de ce serveur est acceptée.
@@ -1184,7 +1279,7 @@ export default {
         if (!buf.byteLength || buf.byteLength > MAX_MEDIA) return json(req, { error: 'fichier trop lourd' }, 413);
         const ct = (req.headers.get('Content-Type') || '').toLowerCase();
         if (!/^(image\/(jpeg|png|gif|webp|heic|heif|avif)|video\/(mp4|quicktime|webm)|application\/octet-stream)/.test(ct)) return json(req, { error: 'Format non pris en charge.' }, 415);
-        if (!user.admin) { const L = (await listMedia(env, me)).filter(x => x.uid !== m[1]); if (L.length >= 400 || L.reduce((a, x) => a + (x.size || 0), buf.byteLength) > 600e6) return json(req, { error: 'Espace photos plein.' }, 413); }
+        if (!user.admin) { const L = (await listMedia(env, me)).filter(x => x.uid !== m[1]); if (L.length >= 400 || L.reduce((a, x) => a + (x.size || 0), buf.byteLength) > 150e6) return json(req, { error: 'Espace photos plein.' }, 413); }
         const meta = { ex: decodeURIComponent(req.headers.get('X-Ex') || '').slice(0, 80), type: (req.headers.get('Content-Type') || '').slice(0, 60), t: +req.headers.get('X-T') || Date.now(), size: buf.byteLength };
         await env.KV.put(k, buf, { metadata: meta });
         return json(req, { ok: true });

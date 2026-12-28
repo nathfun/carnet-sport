@@ -15,6 +15,10 @@ class_name = "PushTimer"
 name = "COACH"
 class_name = "CoachMeter"
 
+[[durable_objects.bindings]]
+name = "LIMIT"
+class_name = "Limiter"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PushTimer"]
@@ -22,3 +26,7 @@ new_sqlite_classes = ["PushTimer"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["CoachMeter"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Limiter"]

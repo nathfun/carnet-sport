@@ -4,7 +4,7 @@
 (() => {
 const C = () => window.CARNET;
 const CFG_KEY = 'carnet-sync';
-const SERVER = 'https://carnet-sport-sync.nathanbouvier45.workers.dev';
+const SERVER = 'https://api.braize.fr'; // dans l'app, c'est AntaresServer.base (V3Account.swift) qui décide
 const SOLO = !!window.CARNET_APP?.solo;
 // Braize Solo garde pour elle la séance en cours : deux apps sur le même iPhone ne doivent pas piloter la même. Une fois finie, elle se synchronise comme les autres.
 const LOCAL = new Set(['_mt', '_ldel', '_mdel', '_owner', 'inbox', 'seen', ...(SOLO ? ['draft'] : [])]);
@@ -30,7 +30,8 @@ function track(S) {
   if (lastIds) for (const id of lastIds) if (!ids.has(id) && !S._ldel.includes(id)) S._ldel.push(id);
   const logged = lastIds && (ids.size !== lastIds.size || [...ids].some(id => !lastIds.has(id)));
   lastIds = ids; if (S._ldel.length > 800) S._ldel = S._ldel.slice(-800);
-  if (dirty && on()) { clearTimeout(timer); timer = setTimeout(() => run(), logged ? 1500 : 20000); } // séance ajoutée ou retirée : l'autre app doit vite la voir
+  // Séance ajoutée ou retirée : l'autre app doit vite la voir. Séance en cours : toutes les 2 minutes au plus, car chaque envoi compte dans le quota gratuit du serveur.
+  if (dirty && on() && (logged || !S.draft || !timer)) { clearTimeout(timer); timer = setTimeout(() => { timer = null; run(); }, logged ? 1500 : S.draft ? 120000 : 20000); }
 }
 const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 
@@ -144,7 +145,7 @@ async function syncMedia(S) {
 /* ---------- synchro complète ---------- */
 async function run(opts = {}) {
   if (!on() || busy || !navigator.onLine || !C()) return;
-  busy = true; clearTimeout(timer); setStatus('Synchro…');
+  busy = true; clearTimeout(timer); timer = null; setStatus('Synchro…');
   try {
     const S = C().S(); track(S);
     if (cfg.strava || (cfg.user && cfg.user.admin)) { try { const q = await api('/strava/pull' + (opts.loud ? '?force=1' : ''), { method: 'POST' }); if (q.ok) { const j = await q.json(); if (j.added > 0) cfg.stravaNew = j.added; } } catch (_) { } }
@@ -160,7 +161,7 @@ async function run(opts = {}) {
       if (!needPush) { cfg.rev = r.rev; break; }
       const p = await api('/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base: r.rev || 0, data: payload(S, r.data) }) });
       if (p.status === 409) { r = await (await api('/state')).json(); continue; }
-      if (!p.ok) throw new Error('serveur');
+      if (!p.ok) throw new Error(p.status === 429 ? 'plein' : 'serveur');
       cfg.rev = (await p.json()).rev; dirty = false; break;
     }
     const m = await syncMedia(S);
@@ -171,7 +172,7 @@ async function run(opts = {}) {
     if (cfg.stravaNew) { C().toast(cfg.stravaNew + ' sortie(s) Strava ajoutée(s)'); cfg.stravaNew = 0; saveCfg(); }
     else if (opts.loud) C().toast('Synchronisé ✓');
   } catch (e) {
-    setStatus(e.message === 'cle' ? '✕ Session expirée : reconnecte-toi' : '✕ Pas de connexion au serveur');
+    setStatus(e.message === 'cle' ? '✕ Session expirée : reconnecte-toi' : e.message === 'plein' ? 'Limite du jour atteinte : tout est gardé ici et partira demain' : '✕ Pas de connexion au serveur');
     if (opts.loud) C().toast(e.message === 'cle' ? 'Session expirée : reconnecte-toi' : 'Serveur injoignable');
   }
   busy = false;

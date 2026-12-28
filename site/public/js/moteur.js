@@ -499,8 +499,8 @@ async function net(path, body) {
   if (state.v && 'tier' in j) state.v = { ...state.v, tier: j.tier, left: j.left, resets: j.resets }; return j;
 }
 async function status() { const j = await net('/coach/status'); state.v = j; return view(); }
-const view = () => { const v = state.v; return { ready: !!v?.ready, allowed: !!v?.allowed, ok: !!v?.consent, health: !!v?.consent?.health, food: !!v?.consent?.food, profil: !!v?.consent?.profil, age: String(v?.consent?.age || ''), tier: +v?.tier || 0, left: v?.left ?? -1, resets: +v?.resets || 0 }; };
-const live = async () => { if (!state.v) await status(); return state.v?.ready && state.v.allowed && state.v.consent; };
+const view = () => { const v = state.v; return { ready: !!v?.ready, allowed: !!v?.allowed, mail: v?.mail !== false, ok: !!v?.consent, health: !!v?.consent?.health, food: !!v?.consent?.food, profil: !!v?.consent?.profil, age: String(v?.consent?.age || ''), tier: +v?.tier || 0, left: v?.left ?? -1, resets: +v?.resets || 0 }; };
+const live = async () => { if (!state.v) await status(); return state.v?.ready && state.v.allowed && state.v.mail !== false && state.v.consent; };
 const tone = () => window.COACH.call('coachme').tone, trim = (o, n) => { const K = Object.keys(o).sort((a, b) => (o[b].at || 0) - (o[a].at || 0)); for (const k of K.slice(n)) delete o[k]; };
 const busy = new Set(); async function once(k, f) { if (busy.has(k)) throw new Error('Ton coach écrit déjà.'); busy.add(k); try { return await f(); } finally { busy.delete(k); } }
 async function day(a) {
@@ -516,7 +516,7 @@ async function week(a) {
 }
 const log = () => ({ list: (S().coachIA?.chat || []).map((m, i) => ({ i, me: m.r === 'u', t: String(m.t), at: +m.at || 0, done: !!m.done, acts: (m.acts || []).map(a => ({ t: String(a.t), s: String(a.s), r: String(a.r), ...(a.k === 'prog' ? { prog: true, sess: (a.sess || []).map(x => ({ name: x.name, day: x.day, min: mins(x.ex), ex: x.ex.map(e => ({ n: e.n, sets: e.sets, reps: e.reps, rest: e.rest })) })) } : {}) })) })), st: view() });
 async function chat(a) {
-  const t = cut(a.txt, 1000); if (!t) throw new Error('Écris ta question.'); if (!await live()) throw new Error(state.v?.ready ? 'Il faut d\'abord ton accord.' : 'Le coach n\'est pas encore branché.');
+  const t = cut(a.txt, 1000); if (!t) throw new Error('Écris ta question.'); if (!await live()) throw new Error(state.v?.mail === false ? 'Confirme d\'abord ton e-mail : ouvre le lien reçu, ou redemande-le dans ton compte.' : state.v?.ready ? 'Il faut d\'abord ton accord.' : 'Le coach n\'est pas encore branché.');
   return once('chat', async () => {
     // on ne reprend que la discussion récente : une vieille douleur ne doit pas revenir comme si elle datait d'aujourd'hui
     const old = (S().coachIA?.chat || []).filter(m => m.at > Date.now() - 2 * DAY).slice(-11).map(m => ({ r: m.r, t: m.t + (m.acts?.length ? `\n(Proposé : ${m.acts.map(x => x.k === 'prog' ? recap(x) : `${x.t} ${x.s} ${x.r}`).join(' ; ')}. ${m.done ? 'Appliqué.' : 'Pas appliqué.'})` : '') })), j = await net('/coach/chat', { ctx: { ...context(String(a.on || '')), materiel_cles: [...window.SALLE.KEYS].map(([k, x]) => `${k} = ${x[1]}`).join(' ; ') }, messages: [...old, { r: 'u', t }], tone: tone() }), now = Date.now(), L = box().chat;

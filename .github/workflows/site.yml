@@ -33,6 +33,7 @@ jobs:
           set -o pipefail
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
           [ -n "$SUB" ] && [ "$SUB" != null ] || { echo "::error::Adresse Cloudflare introuvable"; exit 1; }
+          echo "::add-mask::$SUB"
           sed -i "s/__SUB__/$SUB/" wrangler.toml
           echo "PROVISOIRE=https://braize.$SUB.workers.dev" >> $GITHUB_ENV
           if ../tools/domaine.sh pret-site; then SITE=https://braize.fr; sed -i 's/^OFFICIEL = "0"/OFFICIEL = "1"/' wrangler.toml; else SITE="https://braize.$SUB.workers.dev"; fi

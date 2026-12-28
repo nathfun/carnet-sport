@@ -5,8 +5,8 @@ const { default: W } = await import('../worker/index.js'), store = new Map();
 /* list rend la suite par morceaux, comme Cloudflare. */
 const KV = { async get(k, t) { const v = store.get(k); return v == null ? null : t === 'json' ? JSON.parse(v) : v; }, async getWithMetadata(k) { return { value: store.get(k) ?? null }; }, async put(k, v) { store.set(k, v); }, async delete(k) { store.delete(k); },
   async list({ prefix, limit = 1000, cursor }) { const L = [...store.keys()].filter(k => k.startsWith(prefix)).sort(), i = +cursor || 0; return { keys: L.slice(i, i + limit).map(name => ({ name })), list_complete: i + limit >= L.length, cursor: String(i + limit) }; } };
-globalThis.fetch = async () => new Response('{}');
-const env = { KV, PROCHES: '1', SYNC_KEY: 'k'.repeat(24) }; let ip = 0;
+let mail = ''; globalThis.fetch = async (u, o) => { if (String(u).includes('api.resend.com')) mail = o.body; return new Response('{}'); };
+const env = { KV, PROCHES: '1', RESEND_KEY: 'x', SYNC_KEY: 'k'.repeat(24) }; let ip = 0;
 const call = async (p, m = 'GET', b, t) => { const r = await W.fetch(new Request('https://x.dev' + p, { method: m, headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '3.3.3.' + (ip = (ip + 1) % 250), ...(t ? { Authorization: 'Bearer ' + t } : {}) }, body: b ? JSON.stringify(b) : undefined }), env, { waitUntil() { } }); return { s: r.status, j: await r.json().catch(() => null) }; };
 const reg = (u, email = u + '@ex.com') => call('/auth/register', 'POST', { u, name: 'Prénom ' + u, pass: 'secret12', email }), one = u => env.DB.sql.prepare('SELECT * FROM accounts WHERE u = ?').get(u);
 /* d'abord sans base, comme aujourd'hui */
@@ -28,7 +28,8 @@ ok('rien d\'effacé dans KV', [...before.keys()].every(k => store.has(k))); ok('
 ok('session d\'avant toujours valable', (await call('/me', 'GET', null, L)).j.name === 'Changé'); ok('connexion par pseudo et par e-mail', (await call('/auth/login', 'POST', { u: 'ami02', pass: 'secret12' })).s === 200 && (await call('/auth/login', 'POST', { u: 'AMI03@ex.com', pass: 'secret12' })).s === 200);
 r = await Promise.all([reg('jumeau', 'a1@ex.com'), reg('jumeau', 'a2@ex.com'), reg('jumeau', 'a3@ex.com')]); ok('même pseudo demandé trois fois au même instant : un seul compte', r.filter(x => x.s === 200).length === 1, r.map(x => x.s));
 r = await Promise.all([reg('duo1', 'duo@ex.com'), reg('duo2', 'duo@ex.com')]); ok('même e-mail au même instant : un seul compte', r.filter(x => x.s === 200).length === 1, r.map(x => x.s));
-r = await call('/me', 'POST', { email: 'ami02@ex.com' }, L); ok('adresse d\'un autre refusée', r.s === 409); r = await call('/me', 'POST', { email: 'neuf@ex.com' }, L);
+r = await call('/me', 'POST', { email: 'ami02@ex.com', old: 'secret12' }, L); ok('adresse d\'un autre refusée', r.s === 409); r = await call('/me', 'POST', { email: 'neuf@ex.com', old: 'secret12' }, L);
+ok('rien ne change avant le lien', r.j.sent === 'neuf@ex.com' && one('ami01').email === 'ami01@ex.com', r); await W.fetch(new Request('https://x.dev/auth/mail', { method: 'POST', body: new URLSearchParams({ t: mail.match(/auth\/mail\?t=([0-9a-f]{64})/)[1] }) }), env, { waitUntil() { } });
 ok('changer d\'adresse libère l\'ancienne', r.s === 200 && one('ami01').email === 'neuf@ex.com' && !store.has('em:ami01@ex.com') && store.get('em:neuf@ex.com') === 'ami01' && (await reg('autre', 'ami01@ex.com')).s === 200, r);
 /* page administrateur */
 r = await call('/admin/accounts', 'GET', null, A); ok('total et nouveaux', r.j.total === env.DB.sql.prepare('SELECT COUNT(*) n FROM accounts').get().n && r.j.recent === r.j.total, r.j);

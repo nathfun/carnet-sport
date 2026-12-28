@@ -138,7 +138,7 @@ targets:
         # Domaines où l'app web tourne : obligatoire pour que le mode hors ligne (service worker) marche dans l'app.
         WKAppBoundDomains:
           - nathfun.github.io
-          - carnet-sport-sync.nathanbouvier45.workers.dev
+          - api.braize.fr
           - www.strava.com
           - strava.com
     entitlements:

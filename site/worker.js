@@ -2,7 +2,7 @@
 // La clé de session reste dans un cookie que JavaScript ne peut pas lire. Seules les routes utiles au site sont ouvertes.
 const ROUTES = {
   'POST /auth/login': 1, 'POST /auth/forgot': 1, 'POST /auth/logout': 1,
-  'GET /me': 1, 'GET /me/export': 1, 'GET /state': 1, 'PUT /state': 1, 'GET /social/me': 1, 'POST /social/privacy': 1,
+  'GET /me': 1, 'GET /me/export': 1, 'POST /me/mail': 1, 'GET /state': 1, 'PUT /state': 1, 'GET /social/me': 1, 'POST /social/privacy': 1,
   // Braizy : le serveur vérifie Premium, l'accord et le quota, commun à l'app et au site
   'GET /coach/status': 1, 'POST /coach/consent': 1, 'POST /coach/chat': 1, 'POST /coach/prog': 1, 'POST /coach/day': 1, 'POST /coach/week': 1, 'POST /social/feedback': 1,
 };
@@ -45,7 +45,7 @@ export default {
     }
     // L'app passe aussi par ici, pour que la personne voie braize.fr. La réponse repart vers l'app ou vers /entree, jamais ailleurs.
     if ((p === '/google/app' || p === '/google/retour') && req.method === 'GET') {
-      const l = (await appel(p === '/google/app' ? '/auth/google/start' : '/auth/google/callback' + url.search)).headers.get('Location') || '';
+      const l = (await appel(p === '/google/app' ? '/auth/google/start' + (/^[0-9a-f]{64}$/.test(url.searchParams.get('app') || '') ? '?app=' + url.searchParams.get('app') : '') : '/auth/google/callback' + url.search)).headers.get('Location') || '';
       const bon = p === '/google/app' ? l.startsWith('https://accounts.google.com/') : l.startsWith('antares://auth?') || l.startsWith(url.origin + '/api/entree?');
       return bon ? aller(l) : aller('/?e=google#connexion');
     }
@@ -70,11 +70,11 @@ export default {
       return /^[0-9a-f]{64}$/.test(j.token || '') ? aller('/?co=1#espace', [fini, poser(SES, j.token, 7776000)]) : aller('/?e=' + (['pass', 'pseudo'].includes(j.need) ? j.need : 'apple') + '#connexion', [fini]);
     }
 
-    // Nouveau mot de passe : la page du serveur des comptes, montrée à l'adresse du site.
-    if (p === '/auth/reset' && (req.method === 'GET' || req.method === 'POST')) {
+    // Nouveau mot de passe, adresse à confirmer : les pages du serveur des comptes, montrées à l'adresse du site.
+    if ((p === '/auth/reset' || p === '/auth/mail') && (req.method === 'GET' || req.method === 'POST')) {
       if (req.method === 'POST' && req.headers.get('Origin') !== url.origin) return dire({ error: 'Demande refusée.' }, 403);
-      const r = await appel('/auth/reset' + url.search, req.method === 'POST' ? { method: 'POST', headers: { 'Content-Type': req.headers.get('Content-Type') || '' }, body: await req.arrayBuffer() } : {});
-      const t = (await r.text()).replace('action="/auth/reset"', 'action="/api/auth/reset"').replace(/href="[^"]*">Retour à l'app</, 'href="/#connexion">Aller sur le site<');
+      const r = await appel(p + url.search, req.method === 'POST' ? { method: 'POST', headers: { 'Content-Type': req.headers.get('Content-Type') || '' }, body: await req.arrayBuffer() } : {});
+      const t = (await r.text()).replace('action="/auth/', 'action="/api/auth/').replace(/href="[^"]*">Retour à l'app</, 'href="/#connexion">Aller sur le site<');
       return new Response(t, { status: r.status, headers: { ...sur, 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" } });
     }
 
