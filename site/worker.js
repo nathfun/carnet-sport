@@ -22,6 +22,7 @@ const empreinte = async t => hex(await crypto.subtle.digest('SHA-256', new TextE
 async function accueil(req, env, url) {
   const vrai = env.DOMAINE && url.hostname === env.DOMAINE;
   if (env.DOMAINE && !vrai && (url.hostname === 'www.' + env.DOMAINE || env.OFFICIEL === '1')) return new Response(null, { status: 301, headers: { Location: 'https://' + env.DOMAINE + '/' + url.search, 'Cache-Control': 'max-age=3600' } });
+  if (vrai && url.protocol === 'http:') return new Response(null, { status: 301, headers: { Location: 'https://' + env.DOMAINE + '/' + url.search } });
   const r = await env.ASSETS.fetch(req), h = new Headers(r.headers);
   if (!vrai) h.set('X-Robots-Tag', 'noindex, nofollow');
   return new Response(r.body, { status: r.status, headers: h });
@@ -31,6 +32,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname.replace(/^\/api/, ''), jeton = lire(req, SES);
     if (['/', '/index.html'].includes(url.pathname) && env.ASSETS) return accueil(req, env, url);
+    if (env.DOMAINE && url.protocol === 'http:' && url.hostname.endsWith(env.DOMAINE)) return dire({ error: 'Passe par https.' }, 403);
     if (!url.pathname.startsWith('/api/')) return new Response('Page introuvable', { status: 404, headers: { ...sur, 'Content-Type': 'text/plain; charset=utf-8' } });
     const appel = (chemin, opt = {}) => env.API.fetch(new Request(env.API_URL + chemin, { redirect: 'manual', ...opt, headers: { 'CF-Connecting-IP': req.headers.get('CF-Connecting-IP') || 'x', ...(opt.headers || {}) } }));
 

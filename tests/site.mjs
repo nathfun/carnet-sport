@@ -57,6 +57,7 @@ if (!PORT) {
   const ae = { ...senv, DOMAINE: 'braize.fr', ASSETS: { fetch: async () => new Response('page', { headers: { 'X-Frame-Options': 'DENY' } }) } }, va = (u, e = {}) => SITE.fetch(new Request(u, { redirect: 'manual' }), { ...ae, ...e }), rob = x => x.headers.get('X-Robots-Tag');
   r = await va('https://braize.fr/'); ok('braize.fr : visible des moteurs', r.status === 200 && !rob(r) && r.headers.get('X-Frame-Options') === 'DENY'); r = await va('https://braize.x.workers.dev/'); ok('adresse provisoire : cachée', r.status === 200 && /noindex/.test(rob(r)));
   r = await va('https://braize.x.workers.dev/?a=1', { OFFICIEL: '1' }); ok('puis elle renvoie vers braize.fr', r.status === 301 && r.headers.get('Location') === 'https://braize.fr/?a=1'); ok('www renvoie vers braize.fr', (await va('https://www.braize.fr/')).headers.get('Location') === 'https://braize.fr/'); ok('braize.fr ne tourne pas en rond', (await va('https://braize.fr/', { OFFICIEL: '1' })).status === 200);
+  ok('http : renvoyé en https', (await va('http://braize.fr/')).headers.get('Location') === 'https://braize.fr/' && (await va('http://braize.fr/api/me')).status === 403);
   /* mot de passe oublié : l'e-mail mène au site */
   let mail = null; const fr = globalThis.fetch; globalThis.fetch = async (a, b) => String(a).includes('resend.com') ? (mail = JSON.parse(b.body), Response.json({})) : fr(a, b);
   Object.assign(env, { SITE: O, PROCHES: '1', RESEND_KEY: 'x', MAIL_FROM: 'Braize <ne-pas-repondre@braize.fr>', CONTACT: 'contact@braize.fr' });
