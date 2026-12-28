@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Tests
-        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1 && node tests/comptes.mjs | tail -1 && node tests/solo.mjs | tail -1 && node tests/achats.mjs | tail -1 && D1=1 node tests/liens.mjs | tail -1 && { [ ! -f tests/securite.mjs ] || node tests/securite.mjs | tail -1; }
+        run: cd .. && node tests/serveur.mjs | tail -1 && node tests/fil.mjs | tail -1 && node tests/sante.mjs | tail -1 && node tests/coachia.mjs | tail -1 && node tests/proches.mjs | tail -1 && node tests/connexion.mjs | tail -1 && node tests/comptes.mjs | tail -1 && node tests/solo.mjs | tail -1 && node tests/achats.mjs | tail -1 && D1=1 node tests/liens.mjs | tail -1 && { [ ! -f tests/securite.mjs ] || node tests/securite.mjs | tail -1; } && node tests/etats.mjs | tail -1 && D1=1 node tests/connexion.mjs | tail -1
       # Le journal est public : ni l'adresse du compte Cloudflare, ni la clé n'y apparaissent.
       # DEPLOY_KEY est propre à ce serveur et n'ouvre aucun compte : seulement les contrôles plus bas.
       - name: Adresse et clé de ce serveur
@@ -65,6 +65,17 @@ jobs:
           printf '\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "carnet-comptes-proches"\ndatabase_id = "%s"\n' "$DB" >> wrangler.toml
           # Les tables d'abord : sans elles, le serveur ne doit pas utiliser la base.
           if wrangler d1 execute carnet-comptes-proches --remote --yes --file=schema.sql 2>&1 | mask; then echo "COMPTES=D1"; else mv avant.toml wrangler.toml; echo "::warning::Tables non créées"; echo "COMPTES=KV"; fi
+      # Revenir à KV : commit marqué [retour-kv]. Les séances et sessions y sont recopiées juste avant. Le déploiement suivant sans cette marque repasse sur la base.
+      - name: Retour à KV (seulement si demandé)
+        if: contains(github.event.head_commit.message, '[retour-kv]')
+        run: |
+          C=""; N=0
+          for I in $(seq 1 5000); do
+            R=$(jq -n --arg c "$C" '{cursor: $c, back: true}' | curl -s -m 60 -X POST -H "Authorization: Bearer $DK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/etats")
+            [ "$(echo "$R" | jq -r '.done')" = true ] && break
+            C=$(echo "$R" | jq -r '.cursor // ""'); [ -n "$C" ] || { echo "::error::Copie vers KV interrompue"; exit 1; }; N=$((N + 1))
+          done
+          echo "RETOUR KV : $N comptes recopiés"; sed -i 's/^\[vars\]$/[vars]\nETATS = "kv"/' wrangler.toml; grep -q '^ETATS' wrangler.toml
       - name: Déployer
         run: wrangler deploy
       - name: Clés
@@ -123,6 +134,20 @@ jobs:
             C=$(echo "$R" | jq -r '.cursor // ""'); [ -n "$C" ] || exit 1
           done
           echo "ADMIN $(curl -s -m 20 -H "Authorization: Bearer $DK" "$B/admin/accounts" | jq -c '{total, recent, found, page}')"
+      # Séances, sessions et photos : copie de KV vers la base, un compte à la fois, puis contrôle. Seulement des nombres dans le journal.
+      - name: Séances dans la base, sans perte ?
+        run: |
+          grep -q d1_databases wrangler.toml || { echo "Pas de base"; exit 0; }
+          C=""; : > /tmp/etats; T=0
+          for I in $(seq 1 5000); do
+            R=$(jq -n --arg c "$C" '{cursor: $c}' | curl -s -m 60 -X POST -H "Authorization: Bearer $DK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/etats")
+            if ! echo "$R" | jq -e 'has("done")' > /dev/null 2>&1; then T=$((T + 1)); [ $T -lt 12 ] || { echo "::error::Le serveur ne répond pas au contrôle des séances"; exit 1; }; sleep 5; continue; fi
+            echo "$R" | jq -c 'del(.cursor)' >> /tmp/etats
+            [ "$(echo "$R" | jq -r .done)" = true ] && break
+            C=$(echo "$R" | jq -r '.cursor')
+          done
+          echo "SÉANCES $(jq -sc '{comptes: (map(.accounts // 0) | add), copies: (map(.copied // 0) | add), dans_kv: (map(.before // 0) | add), dans_la_base: (map(.after // 0) | add), problemes: (map(.bad // 0) | add)}' /tmp/etats)"
+          [ "$(jq -s 'map(.bad // 0) | add' /tmp/etats)" = 0 ] || { echo "::error::Des séances manquent dans la base"; exit 1; }
       # Notifications d'amis (APNs) : « ok » = Apple accepte la clé. Rien n'est envoyé à personne.
       - name: La clé des notifications marche-t-elle ?
         run: |

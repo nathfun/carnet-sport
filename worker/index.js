@@ -8,6 +8,7 @@ import { LEGAL } from './legal.js';
 import { readPurchase, readNotice, track } from './achats.js';
 import { getAccount as getUser, quickAccount, findAccount, saveAccount, dropAccount, startsWith, allAccounts, listAccounts, migrate } from './accounts.js';
 import { getLive, getLives, putLives, dropLives } from './live.js';
+import { withStore, getState, putState, toText, take, once, moveState } from './store.js';
 import { Limiter, limited, clearLimit, netOf } from './limit.js';
 import { pushPhone, addPhone, dropPhones, checkKey } from './apns.js';
 const ORIGINS = ['https://nathfun.github.io', 'http://localhost:8765'];
@@ -81,7 +82,7 @@ function toEntry(a) {
   if (kind === 'run') e.pace = Math.round(sec / km); else e.kmh = Math.round(km / (sec / 3600) * 10) / 10;
   return e;
 }
-async function addToState(env, u, entries, removeIds = []) {
+async function addToState(env, u, entries, removeIds = [], again = 4) {
   const cur = await env.KV.get(stKey(u), 'json') || { rev: 0, data: {} };
   const d = cur.data || {}; d.log = d.log || []; d._ldel = d._ldel || []; d._mt = d._mt || {};
   const del = new Set(d._ldel); let n = 0;
@@ -89,7 +90,9 @@ async function addToState(env, u, entries, removeIds = []) {
   for (const e of entries) { if (!e || del.has(e.id) || d.log.some(l=>l.health && l.kind===e.kind && Math.abs(l.start-e.start)<120000)) continue; const i = d.log.findIndex(l => l.id === e.id); if (i >= 0) d.log[i] = { ...d.log[i], ...e }; else d.log.push(e); n++; }
   if (!n) return 0;
   d.log.sort((a, b) => a.start - b.start); d._mt.log = Date.now();
-  await env.KV.put(stKey(u), JSON.stringify({ rev: cur.rev + 1, at: Date.now(), data: d }));
+  /* L'app a enregistré entre-temps : on repart de sa version. */
+  if (u === LEG) await env.KV.put(stKey(u), JSON.stringify({ rev: cur.rev + 1, at: Date.now(), data: d }));
+  else if (!await putState(env, u, cur.rev, JSON.stringify(d))) { if (again) return addToState(env, u, entries, removeIds, again - 1); throw new Error('séances occupées'); }
   return n;
 }
 async function fetchActivity(env, u, id) {
@@ -339,7 +342,7 @@ async function appleIdentity(env, token, nonce) {
     if (!await crypto.subtle.verify(alg, key, unb64(sig), new TextEncoder().encode(h + '.' + c))) return no;
     const want = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(nonce || ''))));
     if (info.iss !== 'https://appleid.apple.com' || !(APPLE_APPS(env).includes(info.aud) || (env.APPLE_WEB && info.aud === env.APPLE_WEB)) || !(+info.exp * 1000 > Date.now()) || !info.sub || String(nonce || '').length < 16 || info.nonce !== want) return no;
-    if (await env.KV.get('an:' + want)) return no; await env.KV.put('an:' + want, '1', { expirationTtl: 86400 });
+    if (!await once(env, 'an:' + want, 86400)) return no;
     return { sub: String(info.sub), aud: info.aud, email: info.email || '', verified: info.email_verified === true || info.email_verified === 'true' };
   } catch (_) { return no; }
 }
@@ -358,6 +361,7 @@ async function appleRefresh(env, code, aud) { if (!code) return ''; const r = aw
 /* La clé des déploiements (DEPLOY_KEY, une par serveur) : seulement des contrôles, qui ne rendent que des nombres et des oui/non.
    Elle n'ouvre aucun compte, pas même celui de l'administrateur. */
 async function deployRoute(env, req, p, body) {
+  if (req.method === 'POST' && p === '/admin/etats') return json(req, await moveState(env, body.cursor, body.back === true));
   const at = req.method + ' ' + p, no = json(req, { error: 'interdit avec cette clé' }, 403);
   if (at === 'POST /admin/migrate') { const r = await migrate(env, body.cursor); return json(req, r, r.error ? 400 : 200); }
   if (at === 'GET /admin/push-check') return json(req, { push: await checkKey(env, APPLE_APPS(env)[0]) });
@@ -561,6 +565,7 @@ export class PushTimer {
 
 export default {
   async fetch(req, env, ctx) {
+    env = withStore(env);
     FREE = closed(env) && env.PREMIUM !== 'payant'; SINCE = closed(env) && !FREE ? Date.parse(env.PREMIUM_DEPUIS || '') || 0 : 0;
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
     const url = new URL(req.url), p = url.pathname.replace(/\/+$/, '') || '/';
@@ -619,7 +624,7 @@ export default {
     }
 
     // ---- comptes : routes publiques ----
-    const body = ['POST', 'PUT'].includes(req.method) && !p.startsWith('/media') ? await req.clone().json().catch(() => ({})) : {};
+    const saving = p === '/state' && req.method === 'PUT', body = !saving && ['POST', 'PUT'].includes(req.method) && !p.startsWith('/media') ? await req.clone().json().catch(() => ({})) : {};
     if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c && !closed(env), open: c && env.DEV === '1', inviteOnly: false, google: googleOn(env), apple: true, site: env.SITE || '', appleWeb: env.APPLE_WEB || '' }); }
     if (p === '/auth/claim' && req.method === 'POST') {
       if (await env.KV.get('meta:admin')) return json(req, { error: 'Le compte administrateur existe déjà.' }, 409);
@@ -674,8 +679,7 @@ export default {
       return back(r.token ? { token: r.token } : r);
     }
     if (p === '/auth/web' && req.method === 'POST') {
-      const c = String(body.c || ''), w = /^[0-9a-f]{64}$/.test(c) ? await env.KV.get('web:' + c, 'json') : null; if (!w) return json(req, { error: 'Lien expiré, recommence la connexion.' }, 410);
-      await env.KV.delete('web:' + c);
+      const c = String(body.c || ''), w = /^[0-9a-f]{64}$/.test(c) ? await take(env, 'web:' + c) : null; if (!w) return json(req, { error: 'Lien expiré, recommence la connexion.' }, 410);
       if (!same(await sha(String(body.n || '')), w.h)) return json(req, { error: 'Connexion commencée dans un autre navigateur.' }, 403);
       return json(req, w.r);
     }
@@ -1191,16 +1195,17 @@ export default {
 
     // ---- état ----
     if (p === '/state' && req.method === 'GET') {
-      const s = await env.KV.get(stKey(me), 'json');
-      return json(req, s || { rev: 0, data: null });
+      if (me === LEG) return json(req, (await env.KV.get(stKey(me), 'json')) || { rev: 0, data: null });
+      const s = await getState(env, me); return s ? new Response(toText(s), { headers: json(req, 0).headers }) : json(req, { rev: 0, data: null }); // envoyé tel quel, sans le relire
     }
     if (p === '/state' && req.method === 'PUT') {
-      if (!body || typeof body.data !== 'object' || !body.data) return json(req, { error: 'données invalides' }, 400);
-      const cur = await env.KV.get(stKey(me), 'json'), rev = cur ? cur.rev : 0;
-      if (+body.base !== rev) return json(req, { error: 'conflit', rev }, 409);
-      const next = { rev: rev + 1, at: Date.now(), data: body.data };
-      const txt = JSON.stringify(next); if (txt.length > 15e6) return json(req, { error: 'Données trop volumineuses.' }, 413);
-      await env.KV.put(stKey(me), txt);
+      /* L'app envoie {"base":…,"data":…} : les données sont vérifiées une fois, puis gardées telles quelles. */
+      const raw = await req.text(), h = /^\{"base":(\d+),"data":(?=\{)/.exec(raw); let base = h ? +h[1] : NaN, data = h ? raw.slice(h[0].length, -1) : '';
+      try { if (!h || !raw.endsWith('}')) throw 0; JSON.parse(data); } catch (_) { try { const b = JSON.parse(raw); if (!b.data || typeof b.data !== 'object') throw 0; base = +b.base; data = JSON.stringify(b.data); } catch (_) { return json(req, { error: 'données invalides' }, 400); } }
+      if (data.length > 15e6) return json(req, { error: 'Données trop volumineuses.' }, 413);
+      if (me === LEG) { const c = await env.KV.get(stKey(me), 'json'), rev = c ? c.rev : 0; if (base !== rev) return json(req, { error: 'conflit', rev }, 409); const at = Date.now(); await env.KV.put(stKey(me), toText({ rev: rev + 1, at, data })); return json(req, { rev: rev + 1, at }); }
+      const next = await putState(env, me, base, data, p => later(ctx, p));
+      if (!next) { const c = await getState(env, me); return json(req, { error: 'conflit', rev: c ? c.rev : 0 }, 409); }
       return json(req, { rev: next.rev, at: next.at });
     }
 
