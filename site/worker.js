@@ -8,7 +8,7 @@ const ROUTES = {
 };
 // Plan IGN v2, Géoplateforme (licence ouverte, sans clé).
 const IGN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM';
-const SES = '__Host-braize', NON = '__Host-braize-g';
+const SES = '__Host-braize', NON = '__Host-braize-g', NAP = '__Host-braize-a';
 const poser = (n, v, age, site = 'Strict') => `${n}=${v}; Path=/; Secure; HttpOnly; SameSite=${site}; Max-Age=${age}`;
 const lire = (req, n) => (req.headers.get('Cookie') || '').split(/;\s*/).find(c => c.startsWith(n + '='))?.slice(n.length + 1) || '';
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -16,16 +16,28 @@ const sur = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 
 const dire = (o, status = 200, cookies = []) => { const h = new Headers({ ...sur, 'Content-Type': 'application/json' }); for (const c of cookies) h.append('Set-Cookie', c); return new Response(JSON.stringify(o), { status, headers: h }); };
 const aller = (vers, cookies = []) => { const h = new Headers({ ...sur, Location: vers }); for (const c of cookies) h.append('Set-Cookie', c); return new Response(null, { status: 302, headers: h }); };
 
+const empreinte = async t => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)));
+/* La page d'accueil. Seule la vraie adresse (DOMAINE) est ouverte aux moteurs de recherche. www y renvoie toujours,
+   l'adresse provisoire aussi dès que le domaine marche (OFFICIEL, posé par site.yml). */
+async function accueil(req, env, url) {
+  const vrai = env.DOMAINE && url.hostname === env.DOMAINE;
+  if (env.DOMAINE && !vrai && (url.hostname === 'www.' + env.DOMAINE || env.OFFICIEL === '1')) return new Response(null, { status: 301, headers: { Location: 'https://' + env.DOMAINE + '/' + url.search, 'Cache-Control': 'max-age=3600' } });
+  const r = await env.ASSETS.fetch(req), h = new Headers(r.headers);
+  if (!vrai) h.set('X-Robots-Tag', 'noindex, nofollow');
+  return new Response(r.body, { status: r.status, headers: h });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname.replace(/^\/api/, ''), jeton = lire(req, SES);
+    if (['/', '/index.html'].includes(url.pathname) && env.ASSETS) return accueil(req, env, url);
     if (!url.pathname.startsWith('/api/')) return new Response('Page introuvable', { status: 404, headers: { ...sur, 'Content-Type': 'text/plain; charset=utf-8' } });
     const appel = (chemin, opt = {}) => env.API.fetch(new Request(env.API_URL + chemin, { redirect: 'manual', ...opt, headers: { 'CF-Connecting-IP': req.headers.get('CF-Connecting-IP') || 'x', ...(opt.headers || {}) } }));
 
     // ---- Google : le retour ne vaut que dans le navigateur qui a commencé ----
     if (p === '/google' && req.method === 'GET') {
       if (env.GOOGLE !== '1') return aller('/?e=google#connexion');
-      const n = hex(crypto.getRandomValues(new Uint8Array(32))), h = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(n)));
+      const n = hex(crypto.getRandomValues(new Uint8Array(32))), h = await empreinte(n);
       const r = await appel('/auth/google/start?web=' + h), l = r.headers.get('Location') || '';
       return l.startsWith('https://accounts.google.com/') ? aller(l, [poser(NON, n, 600, 'Lax')]) : aller('/?e=google#connexion');
     }
@@ -34,6 +46,28 @@ export default {
       if (!c || !n) return aller('/?e=' + (['pass', 'pseudo'].includes(e) ? e : 'google') + '#connexion', [fini]);
       const j = await (await appel('/auth/web', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ c, n }) })).json().catch(() => ({}));
       return /^[0-9a-f]{64}$/.test(j.token || '') ? aller('/?co=1#espace', [fini, poser(SES, j.token, 7776000)]) : aller('/?e=google#connexion', [fini]);
+    }
+
+    /* ---- Apple : son retour est un envoi de formulaire depuis appleid.apple.com, d'où le cookie de dix minutes ouvert aux autres sites.
+       Le jeton d'Apple porte l'empreinte du secret gardé par ce navigateur : volé, il ne sert à rien ailleurs. ---- */
+    if (p === '/apple' && req.method === 'GET') {
+      if (env.APPLE !== '1') return aller('/?e=apple#connexion');
+      const n = hex(crypto.getRandomValues(new Uint8Array(32))), h = await empreinte(n);
+      return aller('https://appleid.apple.com/auth/authorize?' + new URLSearchParams({ client_id: env.APPLE_ID, redirect_uri: url.origin + '/api/apple/retour', response_type: 'code id_token', response_mode: 'form_post', scope: 'name email', state: h, nonce: h }), [poser(NAP, n, 600, 'None')]);
+    }
+    if (p === '/apple/retour' && req.method === 'POST') {
+      const fini = poser(NAP, '', 0, 'None'), n = lire(req, NAP), f = await req.formData().catch(() => null), t = f && f.get('id_token');
+      if (env.APPLE !== '1' || !t || !/^[0-9a-f]{64}$/.test(n) || f.get('state') !== await empreinte(n)) return aller('/?e=apple#connexion', [fini]);
+      const j = await (await appel('/auth/apple', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, nonce: n }) })).json().catch(() => ({}));
+      return /^[0-9a-f]{64}$/.test(j.token || '') ? aller('/?co=1#espace', [fini, poser(SES, j.token, 7776000)]) : aller('/?e=' + (['pass', 'pseudo'].includes(j.need) ? j.need : 'apple') + '#connexion', [fini]);
+    }
+
+    // Nouveau mot de passe : la page du serveur des comptes, montrée à l'adresse du site.
+    if (p === '/auth/reset' && (req.method === 'GET' || req.method === 'POST')) {
+      if (req.method === 'POST' && req.headers.get('Origin') !== url.origin) return dire({ error: 'Demande refusée.' }, 403);
+      const r = await appel('/auth/reset' + url.search, req.method === 'POST' ? { method: 'POST', headers: { 'Content-Type': req.headers.get('Content-Type') || '' }, body: await req.arrayBuffer() } : {});
+      const t = (await r.text()).replace('action="/auth/reset"', 'action="/api/auth/reset"').replace(/href="[^"]*">Retour à l'app</, 'href="/#connexion">Aller sur le site<');
+      return new Response(t, { status: r.status, headers: { ...sur, 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" } });
     }
 
     // Le fond de carte (Plan IGN) passe par ici : l'IGN ne voit ni la personne, ni son adresse IP, seulement un carré de carte.

@@ -302,7 +302,7 @@ async function appleIdentity(env, token, nonce) {
     const alg = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e }, alg, false, ['verify']);
     if (!await crypto.subtle.verify(alg, key, unb64(sig), new TextEncoder().encode(h + '.' + c))) return no;
     const want = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(nonce || ''))));
-    if (info.iss !== 'https://appleid.apple.com' || !APPLE_APPS(env).includes(info.aud) || !(+info.exp * 1000 > Date.now()) || !info.sub || String(nonce || '').length < 16 || info.nonce !== want) return no;
+    if (info.iss !== 'https://appleid.apple.com' || !(APPLE_APPS(env).includes(info.aud) || (env.APPLE_WEB && info.aud === env.APPLE_WEB)) || !(+info.exp * 1000 > Date.now()) || !info.sub || String(nonce || '').length < 16 || info.nonce !== want) return no;
     if (await env.KV.get('an:' + want)) return no; await env.KV.put('an:' + want, '1', { expirationTtl: 86400 });
     return { sub: String(info.sub), aud: info.aud, email: info.email || '', verified: info.email_verified === true || info.email_verified === 'true' };
   } catch (_) { return no; }
@@ -564,7 +564,7 @@ export default {
 
     // ---- comptes : routes publiques ----
     const body = ['POST', 'PUT'].includes(req.method) && !p.startsWith('/media') ? await req.clone().json().catch(() => ({})) : {};
-    if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c && !closed(env), open: c && env.DEV === '1', inviteOnly: false, google: googleOn(env), apple: true }); }
+    if (p === '/auth/status' && req.method === 'GET') { const c = !(await env.KV.get('meta:admin')); return json(req, { claimable: c && !closed(env), open: c && env.DEV === '1', inviteOnly: false, google: googleOn(env), apple: true, site: env.SITE || '', appleWeb: env.APPLE_WEB || '' }); }
     if (p === '/auth/claim' && req.method === 'POST') {
       if (await env.KV.get('meta:admin')) return json(req, { error: 'Le compte administrateur existe déjà.' }, 409);
       if (env.DEV !== '1' && (!env.SYNC_KEY || !same(String(body.key || ''), env.SYNC_KEY))) return json(req, { error: 'Clé de synchro incorrecte.' }, 403);
@@ -667,9 +667,9 @@ export default {
       const u = await findAccount(env, 'email', email), user = u ? await getUser(env, u) : null;
       if (user) {
         const t = rnd(32); await env.KV.put('pr:' + t, user.u, { expirationTtl: 3600 });
-        const link = url.origin + '/auth/reset?t=' + t;
+        const link = (env.PROCHES === '1' && env.SITE ? env.SITE + '/api' : url.origin) + '/auth/reset?t=' + t;
         if (env.RESEND_KEY) await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ from: env.MAIL_FROM || (env.APP_NAME || 'Braize') + ' <onboarding@resend.dev>', to: [email], subject: 'Ton nouveau mot de passe ' + (env.APP_NAME || 'Braize'),
+          body: JSON.stringify({ from: env.MAIL_FROM || (env.APP_NAME || 'Braize') + ' <onboarding@resend.dev>', to: [email], ...(env.CONTACT ? { reply_to: env.CONTACT } : {}), subject: 'Ton nouveau mot de passe ' + (env.APP_NAME || 'Braize'),
             html: `<div style="font-family:-apple-system,sans-serif;font-size:16px;line-height:1.5"><p>Salut ${String(user.name).replace(/[<>&]/g, '')},</p><p>Tu as demandé à changer ton mot de passe Braize. Touche le bouton ci-dessous pour en choisir un nouveau. Le lien marche pendant une heure.</p><p><a href="${link}" style="background:#ff6b35;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none;font-weight:600">Choisir un nouveau mot de passe</a></p><p style="color:#888;font-size:13px">Ce n'est pas toi ? Ignore ce message : ton mot de passe ne change pas.</p></div>` }) }).catch(() => {});
       }
       return json(req, { ok: true });

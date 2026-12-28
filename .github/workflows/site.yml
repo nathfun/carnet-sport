@@ -1,5 +1,5 @@
-name: Mettre le site en ligne (adresse provisoire)
-# Site de Braize sur Cloudflare, caché des moteurs de recherche, relié aux vrais comptes (serveur Proches).
+name: Mettre le site en ligne
+# Site de Braize sur Cloudflare : braize.fr dès que le domaine répond, sinon l'adresse provisoire, cachée des moteurs de recherche. Relié aux vrais comptes (serveur Proches).
 # Ne touche ni à GitHub Pages, ni au code ou aux réglages du serveur Proches.
 on:
   workflow_dispatch:
@@ -34,15 +34,24 @@ jobs:
           SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')
           [ -n "$SUB" ] && [ "$SUB" != null ] || { echo "::error::Adresse Cloudflare introuvable"; exit 1; }
           sed -i "s/__SUB__/$SUB/" wrangler.toml
+          echo "PROVISOIRE=https://braize.$SUB.workers.dev" >> $GITHUB_ENV
+          if ../tools/domaine.sh pret-site; then SITE=https://braize.fr; sed -i 's/^OFFICIEL = "0"/OFFICIEL = "1"/' wrangler.toml; else SITE="https://braize.$SUB.workers.dev"; fi
+          echo "SITE=$SITE" >> $GITHUB_ENV; echo "SITE adresse officielle : $SITE"
+          # Google et Apple seulement si le serveur des comptes renvoie vers cette même adresse.
+          S=$(curl -s -m 20 "https://carnet-sport-sync-proches.$SUB.workers.dev/auth/status")
+          if [ "$(jq -r '.site // ""' <<< "$S")" = "$SITE" ]; then
+            [ "$(jq -r .google <<< "$S")" != true ] || { sed -i 's/^GOOGLE = "0"/GOOGLE = "1"/' wrangler.toml; sed -i 's/data-google="0"/data-google="1"/' public/index.html; echo "SITE connexion Google ouverte"; }
+            [ "$SITE" != https://braize.fr ] || [ -z "$(jq -r '.appleWeb // ""' <<< "$S")" ] || { sed -i 's/^APPLE = "0"/APPLE = "1"/' wrangler.toml; sed -i 's/data-apple="0"/data-apple="1"/' public/index.html; echo "SITE connexion Apple ouverte"; }
+          fi
           # Le journal est public : aucune adresse e-mail dedans.
           wrangler deploy 2>&1 | sed -E "s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+('s Account)?/***/g"
-          echo "SITE=https://braize.$SUB.workers.dev" >> $GITHUB_ENV
       - name: Le site répond-il ?
         run: |
           sleep 12; R=0
           voir() { local C; C=$(curl -s -m 20 -o /tmp/r -D /tmp/h -w '%{http_code}' "${@:3}"); if [ "$C" = "$2" ]; then echo "SITE ok   $1 ($C)"; else echo "SITE NON  $1 : $C au lieu de $2"; R=1; fi; }
           voir "accueil" 200 "$SITE/"
-          grep -qi '^x-robots-tag:.*noindex' /tmp/h && echo "SITE ok   caché des moteurs de recherche" || { echo "SITE NON  noindex absent"; R=1; }
+          if grep -qi '^x-robots-tag:.*noindex' /tmp/h; then C=caché; else C=visible; fi
+          if [ "$SITE" = https://braize.fr ]; then [ $C = visible ]; else [ $C = caché ]; fi && echo "SITE ok   $C des moteurs de recherche" || { echo "SITE NON  $C des moteurs de recherche"; R=1; }
           grep -qi '^content-security-policy:' /tmp/h && echo "SITE ok   règles de sécurité" || { echo "SITE NON  CSP absente"; R=1; }
           voir "script" 200 "$SITE/js/compte.js"
           voir "page inconnue" 404 "$SITE/rien"
@@ -55,4 +64,8 @@ jobs:
           voir "mauvais mot de passe, lu par le serveur des comptes" 401 -X POST -H "Origin: $SITE" -H 'Content-Type: application/json' -d '{"u":"personne-ici","pass":"mauvais-essai"}' "$SITE/api/auth/login"
           voir "pages légales" 200 "$SITE/"
           grep -q 'data-editeur' /tmp/r && { echo "SITE NON  nom de l'éditeur absent"; R=1; } || echo "SITE ok   nom de l'éditeur affiché"
+          if [ "$SITE" = https://braize.fr ]; then
+            voir "l'ancienne adresse renvoie vers braize.fr" 301 "$PROVISOIRE/"
+            voir "www renvoie vers braize.fr" 301 "https://www.braize.fr/"
+          fi
           exit $R

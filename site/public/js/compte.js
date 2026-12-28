@@ -1,7 +1,7 @@
 // Le vrai compte, seulement sur le site en ligne (data-site="1"). Dans la maquette, ce fichier ne fait rien.
 // Le serveur garde les données de l'app telles quelles. Ici on en montre une partie, et on ne renvoie que ce qui a changé :
 // séances (program), semaine (plans) et réglages (set). Tout le reste repart sans être touché.
-B.ligne=document.documentElement.dataset.site=='1';B.google=document.documentElement.dataset.google=='1';
+B.ligne=document.documentElement.dataset.site=='1';B.google=document.documentElement.dataset.google=='1';B.apple=document.documentElement.dataset.apple=='1';
 if(B.ligne){
 const {$,parId,LIB,S,dis}=B,exemple=B.garde,DRAP='braize-co',copie=x=>JSON.parse(JSON.stringify(x)),pareil=(a,b)=>JSON.stringify(a)==JSON.stringify(b),num=v=>parseFloat(String(v??'').replace(',','.'))||0;
 let R=null,rev=0,dep={},sale=new Set,t=0,envoi=null,priv=null;
@@ -71,7 +71,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(sale.si
 setInterval(()=>{if(!document.hidden&&document.body.dataset.p=='espace')B.compte.frais()},60000);
 addEventListener('beforeunload',e=>{if(sale.size||envoi)e.preventDefault()});
 // ---- au chargement ----
-const u=new URLSearchParams(location.search);B.souci={google:'Google n’a pas abouti. Réessaie.',pass:'Cette adresse Google a déjà un compte Braize avec un mot de passe. Connecte-toi avec lui.',pseudo:'Aucun compte Braize ne correspond à cette adresse Google. Crée-le d’abord dans l’app.'}[u.get('e')]||'';
+const u=new URLSearchParams(location.search);B.souci={google:'Google n’a pas abouti. Réessaie.',apple:'Apple n’a pas abouti. Réessaie.',pass:'Cette adresse e-mail a déjà un compte Braize avec un mot de passe. Connecte-toi avec lui.',pseudo:'Aucun compte Braize n’est relié à cette connexion. Crée-le d’abord dans l’app.'}[u.get('e')]||'';
 let drap=u.get('co');try{drap=drap||localStorage.getItem(DRAP)}catch(e){}if(location.search)history.replaceState(null,'','/'+location.hash);
 if(S.co==2)S.co=0;
 B.arrive=drap?ouvre().catch(()=>'panne').then(r=>{B.arrive=null;if(r=='non')sortir();else if(r=='panne')B.souci='Le serveur ne répond pas. Réessaie dans un instant.';B.nav?.();B.encore?.();return r}):null;

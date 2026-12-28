@@ -30,6 +30,11 @@ jobs:
           sed -i "s/__KV_ID__/$ID/" wrangler.toml
           # Sortie publique : ajouter PREMIUM = "payant" et PREMIUM_DEPUIS = "2027-01-31" (la date du jour J). Les comptes créés avant gardent Premium offert.
           printf '\n[vars]\nPROCHES = "1"\nCOACH_OPEN = "1"\nCOACH_CAP = "5"\nAPP_NAME = "Braize"\n' >> wrangler.toml
+          # braize.fr : chaque morceau ne s'allume que s'il marche déjà. Avant, rien ne change.
+          command -v dig > /dev/null || sudo apt-get install -y -q dnsutils > /dev/null
+          if ../tools/domaine.sh pret-site; then printf 'SITE = "https://braize.fr"\nAPPLE_WEB = "com.nathfun.sport.web"\n' >> wrangler.toml; echo "BRAIZE.FR site relié"; fi
+          if grep -q "^CONTACT='contact@" ../site/source/build.py && ../tools/domaine.sh pret-boite; then printf 'CONTACT = "contact@braize.fr"\n' >> wrangler.toml; echo "BRAIZE.FR contact affiché"; fi
+          if ../tools/domaine.sh pret-envoi; then echo "MF_BRAIZE=Braize <ne-pas-repondre@braize.fr>" >> $GITHUB_ENV; echo "BRAIZE.FR envoi des e-mails"; fi
       # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo. Personne d'autre n'y a accès (worker/index.js, solo).
       - name: Lien Strava en lecture (administrateur)
         run: printf '\n[[services]]\nbinding = "SOLO"\nservice = "carnet-sport-sync"\n' >> wrangler.toml
@@ -62,7 +67,7 @@ jobs:
           PT: ${{ secrets.APPLE_TEAM }}
         run: |
           put() { [ -z "$2" ] || printf '%s' "$2" | wrangler secret put "$1"; }
-          put SYNC_KEY "$SK"; put ANTHROPIC_API_KEY "$(printf '%s' "$AK" | tr -d '[:space:]')"; put RESEND_KEY "$RK"; put MAIL_FROM "$MF"
+          put SYNC_KEY "$SK"; put ANTHROPIC_API_KEY "$(printf '%s' "$AK" | tr -d '[:space:]')"; put RESEND_KEY "$RK"; put MAIL_FROM "${MF:-$MF_BRAIZE}"
           put GOOGLE_CLIENT_ID "$GID"; put GOOGLE_CLIENT_SECRET "$GSEC"; put APPLE_KEY "$PK"; put APPLE_KEY_ID "$PKI"; put APPLE_TEAM "$PT"
       - name: Compte administrateur (la première fois)
         env: { SK: "${{ secrets.SYNC_KEY }}", NP: "${{ secrets.PROCHES_ADMIN_PASS }}" }

@@ -1,0 +1,15 @@
+name: Où en est braize.fr ?
+# Lecture seule : DNS, site et e-mails. Relancer cette vérification suffit pour refaire le point.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['v2/**']
+    paths: ['tools/domaine.sh', '.github/workflows/domaine.yml']
+jobs:
+  etat:
+    runs-on: ubuntu-latest
+    env: { CF_NS: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v dig > /dev/null || sudo apt-get install -y -q dnsutils > /dev/null
+      - run: tools/domaine.sh
