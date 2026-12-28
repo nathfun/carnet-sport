@@ -8,7 +8,7 @@ on:
 jobs:
   etat:
     runs-on: ubuntu-latest
-    env: { CF_NS: "" }
+    env: { CF_NS: "", GID: "${{ secrets.GOOGLE_CLIENT_ID }}", ACTUEL: "https://carnet-sport-sync-proches.nathanbouvier45.workers.dev/auth/google/callback" }
     steps:
       - uses: actions/checkout@v4
       - run: command -v dig > /dev/null || sudo apt-get install -y -q dnsutils > /dev/null

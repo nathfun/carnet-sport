@@ -92,7 +92,7 @@ import CryptoKit
     // MARK: Google
 
     func withGoogle() {
-        guard !busy, let url = URL(string: AntaresServer.base + "/auth/google/start") else { return }
+        guard !busy, let url = URL(string: AntaresServer.google) else { return }
         error = ""; busy = true
         let s = ASWebAuthenticationSession(url: url, callbackURLScheme: "antares") { [weak self] back, err in
             Task { @MainActor in

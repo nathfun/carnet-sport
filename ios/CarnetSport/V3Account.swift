@@ -36,6 +36,12 @@ enum AntaresServer {
     #else
     static let base = "https://carnet-sport-sync.nathanbouvier45.workers.dev"
     #endif
+    /// Début de la connexion Google : iOS et Google montrent cette adresse à la personne, d'où braize.fr.
+    #if CARNET_PROCHES
+    static let google = "https://braize.fr/api/google/app"
+    #else
+    static let google = base + "/auth/google/start"
+    #endif
 }
 
 // MARK: - Mes données : télécharger, supprimer le compte

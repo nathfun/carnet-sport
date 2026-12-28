@@ -269,6 +269,8 @@ async function createUser(env, { u, name, pass, admin = false, email = '', needE
   return { user };
 }
 /* ---------- Apple et Google ---------- */
+/* L'adresse que Google affiche à la personne. GOOGLE_RETOUR : celle de braize.fr, qui passe la réponse à /auth/google/callback. Vaut aussi pour les apps déjà installées. */
+const retourGoogle = (env, url) => env.GOOGLE_RETOUR || url.origin + '/auth/google/callback';
 const googleOn = env => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 const ticketKey = t => /^[0-9a-f]{64}$/.test(String(t || '')) ? 'tk:' + t : null;
 /* Déjà inscrit : on ouvre la session. Sinon un ticket de 15 minutes, le temps de choisir un pseudo ou de donner son mot de passe. */
@@ -593,7 +595,7 @@ export default {
       if (!googleOn(env)) return page('Connexion Google', 'La connexion avec Google n\'est pas encore activée sur ce serveur.');
       const st = rnd(16); const web = url.searchParams.get('web') || '';
       await env.KV.put('gst:' + st, env.SITE && /^[0-9a-f]{64}$/.test(web) ? web : '1', { expirationTtl: 600 });
-      const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + '/auth/google/callback', response_type: 'code', scope: 'openid email profile', state: st, prompt: 'select_account' });
+      const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: retourGoogle(env, url), response_type: 'code', scope: 'openid email profile', state: st, prompt: 'select_account' });
       return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q, 302);
     }
     if (p === '/auth/google/callback' && req.method === 'GET' && googleOn(env)) {
@@ -608,7 +610,7 @@ export default {
       await env.KV.delete('gst:' + st);
       if (!code) return back({ error: 'Connexion annulée.' });
       const tr = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: url.origin + '/auth/google/callback', grant_type: 'authorization_code' }) });
+        body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: retourGoogle(env, url), grant_type: 'authorization_code' }) });
       const tj = await tr.json().catch(() => ({})); if (!tj.id_token) return back({ error: 'Google a refusé la connexion.' });
       let info; try { const b = tj.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); info = JSON.parse(decodeURIComponent(escape(atob(b + '='.repeat((4 - b.length % 4) % 4))))); } catch (_) { return back({ error: 'Réponse de Google illisible.' }); }
       if (info.aud !== env.GOOGLE_CLIENT_ID || !info.sub || !String(info.iss || '').includes('accounts.google.com')) return back({ error: 'Réponse de Google invalide.' });

@@ -8,6 +8,8 @@ case "$1" in
   pret-site) site; exit ;;
   # Resend : un CNAME vers rmta.net (« Forge », 2026) ou, avant, un MX vers Amazon.
   pret-envoi) q TXT "resend._domainkey.$D" @1.1.1.1 | grep -q 'p=' && { q MX "send.$D" @1.1.1.1; q CNAME "send.$D" @1.1.1.1; } | grep -qiE "amazonses|rmta\.net"; exit ;;
+  # Google accepte-t-il l'adresse de retour de braize.fr ? GID = identifiant du projet Google. Une adresse refusée mène à sa page d'erreur.
+  pret-google) [ -n "$GID" ] && L=$(curl -s -m 20 -o /dev/null -w '%{redirect_url}' -G https://accounts.google.com/o/oauth2/v2/auth --data-urlencode "client_id=$GID" --data-urlencode "redirect_uri=${2:-https://$D/api/google/retour}" -d response_type=code -d scope=openid -d state=essai) && [ -n "$L" ] && ! grep -q '/error' <<< "$L"; exit ;;
   pret-boite) q MX "$D" @1.1.1.1 | grep -qi 'mail.ovh.net'; exit ;;
 esac
 NS=$(q NS "$D" @1.1.1.1 | tr '\n' ' ')
@@ -31,6 +33,9 @@ curl -s -m 20 -o /tmp/ap -w 'APPLE témoin (identifiant inventé) : %{http_code}
 echo "CERTIFICAT : $(echo | openssl s_client -connect "$D:443" -servername "$D" 2> /dev/null | openssl x509 -noout -issuer -startdate 2> /dev/null | tr '\n' ' ')"
 echo "ANCIEN SERVEUR OVH : http $(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$D:80:213.186.33.5" "http://$D/") https $(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$D:443:213.186.33.5" "https://$D/")"
 site && echo "SITE https://$D : ok" || echo "SITE https://$D : pas encore"
+"$0" pret-google && echo "GOOGLE retour par braize.fr : accepté" || echo "GOOGLE retour par braize.fr : pas encore"
+"$0" pret-google "https://$D/inventee" && echo "GOOGLE témoin : contrôle INUTILISABLE" || echo "GOOGLE témoin (adresse inventée) : bien refusée"
+[ -z "$ACTUEL" ] || { "$0" pret-google "$ACTUEL" && echo "GOOGLE témoin (adresse actuelle) : bien acceptée" || echo "GOOGLE témoin (adresse actuelle) : refusée"; }
 "$0" pret-boite && echo "BOÎTE réception OVH : ok" || echo "BOÎTE réception OVH : pas encore"
 "$0" pret-envoi && echo "ENVOI Resend : enregistrements ok" || echo "ENVOI Resend : pas encore"
 exit 0

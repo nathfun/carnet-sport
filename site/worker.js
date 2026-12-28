@@ -43,6 +43,12 @@ export default {
       const r = await appel('/auth/google/start?web=' + h), l = r.headers.get('Location') || '';
       return l.startsWith('https://accounts.google.com/') ? aller(l, [poser(NON, n, 600, 'Lax')]) : aller('/?e=google#connexion');
     }
+    // L'app passe aussi par ici, pour que la personne voie braize.fr. La réponse repart vers l'app ou vers /entree, jamais ailleurs.
+    if ((p === '/google/app' || p === '/google/retour') && req.method === 'GET') {
+      const l = (await appel(p === '/google/app' ? '/auth/google/start' : '/auth/google/callback' + url.search)).headers.get('Location') || '';
+      const bon = p === '/google/app' ? l.startsWith('https://accounts.google.com/') : l.startsWith('antares://auth?') || l.startsWith(url.origin + '/api/entree?');
+      return bon ? aller(l) : aller('/?e=google#connexion');
+    }
     if (p === '/entree' && req.method === 'GET') {
       const fini = poser(NON, '', 0, 'Lax'), c = url.searchParams.get('c'), n = lire(req, NON), e = url.searchParams.get('e');
       if (!c || !n) return aller('/?e=' + (['pass', 'pseudo'].includes(e) ? e : 'google') + '#connexion', [fini]);

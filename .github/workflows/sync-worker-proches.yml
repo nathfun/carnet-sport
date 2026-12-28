@@ -21,6 +21,7 @@ jobs:
       - name: Installer wrangler
         run: npm i -g wrangler@3
       - name: Configuration
+        env: { GID: "${{ secrets.GOOGLE_CLIENT_ID }}" }
         run: |
           sed -i 's/^name = "carnet-sport-sync"/name = "carnet-sport-sync-proches"/' wrangler.toml
           find_id() { wrangler kv namespace list | jq -r '.[] | select(.title | endswith("carnet-sync-proches")) | .id' | head -1; }
@@ -33,6 +34,7 @@ jobs:
           # braize.fr : chaque morceau ne s'allume que s'il marche déjà. Avant, rien ne change.
           command -v dig > /dev/null || sudo apt-get install -y -q dnsutils > /dev/null
           if ../tools/domaine.sh pret-site; then printf 'SITE = "https://braize.fr"\nAPPLE_WEB = "com.nathfun.sport.web"\n' >> wrangler.toml; echo "BRAIZE.FR site relié"; fi
+          if ../tools/domaine.sh pret-site && ../tools/domaine.sh pret-google; then printf 'GOOGLE_RETOUR = "https://braize.fr/api/google/retour"\n' >> wrangler.toml; echo "BRAIZE.FR Google affiche braize.fr"; fi
           if grep -q "^CONTACT='contact@" ../site/source/build.py && ../tools/domaine.sh pret-boite; then printf 'CONTACT = "contact@braize.fr"\n' >> wrangler.toml; echo "BRAIZE.FR contact affiché"; fi
           if ../tools/domaine.sh pret-envoi; then echo "MF_BRAIZE=Braize <ne-pas-repondre@braize.fr>" >> $GITHUB_ENV; echo "BRAIZE.FR envoi des e-mails"; fi
       # Lecture seule des sorties Strava de l'administrateur, à travers le serveur de son app solo. Personne d'autre n'y a accès (worker/index.js, solo).
