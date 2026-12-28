@@ -67,5 +67,9 @@ jobs:
           if [ "$SITE" = https://braize.fr ]; then
             voir "l'ancienne adresse renvoie vers braize.fr" 301 "$PROVISOIRE/"
             voir "www renvoie vers braize.fr" 301 "https://www.braize.fr/"
+            for U in "$SITE/api/google/app" "$SITE/api/google" "https://carnet-sport-sync-proches.${PROVISOIRE#https://braize.}/auth/google/start"; do
+              curl -s -m 20 -o /dev/null -w '%{redirect_url}' "$U" | grep -q '^https://accounts.google.com/.*redirect_uri=https%3A%2F%2Fbraize.fr%2F' && echo "SITE ok   Google affiche braize.fr (${U##*/})" || { echo "SITE NON  Google n'affiche pas braize.fr (${U##*/})"; R=1; }
+            done
+            voir "lien de mot de passe périmé, page à l'adresse du site" 200 "$SITE/api/auth/reset?t=x"
           fi
           exit $R
