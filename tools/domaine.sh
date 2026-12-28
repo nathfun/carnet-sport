@@ -28,8 +28,10 @@ for R in 1.1.1.1 8.8.8.8 9.9.9.9 208.67.222.222; do echo "VU PAR $R : $(q A "$D"
 echo "ANCIENNE ZONE OVH : $(q A "$D" @dns17.ovh.net | tr '\n' ' ') | durée $(dig +noall +answer A "$D" @dns17.ovh.net | awk '{print $2; exit}') s"
 echo "IPV6 : $(q AAAA "$D" @1.1.1.1 | tr '\n' ' ')"
 for U in "http://$D/" "https://$D/" "https://www.$D/"; do echo "PAGE $U : $(curl -s -m 20 -o /dev/null -w '%{http_code} %{redirect_url} tls=%{ssl_verify_result}' "$U")"; done
-curl -s -m 20 -o /tmp/ap -w 'APPLE identifiant du site : %{http_code} ' "https://appleid.apple.com/auth/authorize?client_id=com.nathfun.sport.web&redirect_uri=https%3A%2F%2F$D%2Fapi%2Fapple%2Fretour&response_type=code%20id_token&response_mode=form_post&scope=name%20email&state=essai&nonce=essai"; grep -oiE 'invalid[_ a-z-]{0,60}|<title>[^<]*' /tmp/ap | sort -u | head -4 | tr '\n' ' '; echo
-curl -s -m 20 -o /tmp/ap -w 'APPLE témoin (identifiant inventé) : %{http_code} ' "https://appleid.apple.com/auth/authorize?client_id=com.exemple.nexiste.pas&redirect_uri=https%3A%2F%2F$D%2Fapi%2Fapple%2Fretour&response_type=code%20id_token&response_mode=form_post&scope=name%20email&state=essai&nonce=essai"; grep -oiE 'invalid[_ a-z-]{0,60}|<title>[^<]*' /tmp/ap | sort -u | head -4 | tr '\n' ' '; echo
+for I in com.nathfun.sport.web com.exemple.nexiste.pas; do
+  curl -s -L -m 20 -o /tmp/ap -w "APPLE $I : %{http_code} %{size_download} octets " "https://appleid.apple.com/auth/authorize?client_id=$I&redirect_uri=https%3A%2F%2F$D%2Fapi%2Fapple%2Fretour&response_type=code%20id_token&response_mode=form_post&scope=name%20email&state=essai&nonce=essai"
+  grep -oE '"[A-Za-z]*([eE]rror|[cC]lient|rpName|appName|serviceName)[A-Za-z]*" *: *("[^"]{0,80}"|[a-z0-9]+)' /tmp/ap | sort -u | head -20 | tr '\n' ' '; echo; grep -c Braize /tmp/ap | sed "s/^/APPLE $I : lignes avec Braize /"
+done
 echo "CERTIFICAT : $(echo | openssl s_client -connect "$D:443" -servername "$D" 2> /dev/null | openssl x509 -noout -issuer -startdate 2> /dev/null | tr '\n' ' ')"
 echo "ANCIEN SERVEUR OVH : http $(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$D:80:213.186.33.5" "http://$D/") https $(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$D:443:213.186.33.5" "https://$D/")"
 site && echo "SITE https://$D : ok" || echo "SITE https://$D : pas encore"
