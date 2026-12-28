@@ -83,10 +83,11 @@ jobs:
           API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/carnet-sport-sync-dev/secrets"
           a() { curl -s -m 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"; }
           if a "$API" | jq -e '.result[]? | select(.name == "SYNC_KEY")' > /dev/null; then echo "CLÉ commune retirée : $(a -X DELETE "$API/SYNC_KEY" | jq -c '.success')"; fi
-          for I in $(seq 1 12); do
+          for I in $(seq 1 24); do
             sleep 5
             V=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $SK" "$B/me"); N=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DK" "$B/admin/coach-check"); C=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DK" "$B/me")
-            [ "$V/$N/$C" = 401/200/403 ] && break
+            # Une clé neuve met un moment à arriver partout chez Cloudflare : quatre bonnes réponses de suite.
+            if [ "$V/$N/$C" = 401/200/403 ]; then OK=$((${OK:-0} + 1)); else OK=0; fi; [ $OK -lt 4 ] || break
           done
           echo "CLÉS ancienne : $V (401 attendu), nouvelle : $N (200 attendu), nouvelle sur un compte : $C (403 attendu)"
           [ "$V/$N/$C" = 401/200/403 ] || { echo "::error::Les clés de ce serveur ne sont pas en place"; exit 1; }
@@ -98,6 +99,7 @@ jobs:
           C=""
           for I in $(seq 1 400); do
             R=$(jq -n --arg c "$C" 'if $c == "" then {} else {cursor: $c} end' | curl -s -m 60 -X POST -H "Authorization: Bearer $DK" -H 'Content-Type: application/json' --data-binary @- "$B/admin/migrate")
+            if [ "$(echo "$R" | jq -r '.error // ""')" = "connexion requise" ] && [ "$I" -lt 12 ]; then sleep 5; continue; fi
             echo "COPIE $(echo "$R" | jq -c '{done, already, copied, fixed, total, error}')"
             [ "$(echo "$R" | jq -r '.error // ""')" = "" ] || exit 1
             [ "$(echo "$R" | jq -r .done)" = true ] && break
