@@ -6,7 +6,8 @@ q() { dig +short +time=4 +tries=2 "$@" 2> /dev/null | grep -v '^;' | sort; }
 site() { [ "$(curl -s -m 20 -o /dev/null -w '%{http_code}' "https://$D/api/me")" = 401 ]; }
 case "$1" in
   pret-site) site; exit ;;
-  pret-envoi) q TXT "resend._domainkey.$D" @1.1.1.1 | grep -q 'p=' && q MX "send.$D" @1.1.1.1 | grep -qi amazonses; exit ;;
+  # Resend : un CNAME vers rmta.net (« Forge », 2026) ou, avant, un MX vers Amazon.
+  pret-envoi) q TXT "resend._domainkey.$D" @1.1.1.1 | grep -q 'p=' && { q MX "send.$D" @1.1.1.1; q CNAME "send.$D" @1.1.1.1; } | grep -qiE "amazonses|rmta\.net"; exit ;;
   pret-boite) q MX "$D" @1.1.1.1 | grep -qi 'mail.ovh.net'; exit ;;
 esac
 NS=$(q NS "$D" @1.1.1.1 | tr '\n' ' ')
