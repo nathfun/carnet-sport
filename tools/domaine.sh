@@ -11,11 +11,12 @@ case "$1" in
 esac
 NS=$(q NS "$D" @1.1.1.1 | tr '\n' ' ')
 echo "DOMAINE serveurs DNS : ${NS:-aucun}"
-echo "DOMAINE chez le registre : $(dig +norecurse +time=4 NS "$D" @d.nic.fr 2> /dev/null | awk '$4 == "NS" {print $5}' | sort | tr '\n' ' ')"
+REG=$(dig +norecurse +time=4 NS "$D" @d.nic.fr 2> /dev/null | awk '$4 == "NS" {print $5}' | sort | tr '\n' ' ')
+echo "DOMAINE chez le registre : $REG"
 echo "DOMAINE DNSSEC : $(q DS "$D" @1.1.1.1 | grep -q . && echo "ACTIVÉ (à couper avant de changer de serveurs DNS)" || echo coupé)"
 # Les deux zones, l'ancienne (OVH) et la nouvelle (Cloudflare, CF_NS="nom1 nom2"), doivent donner les mêmes e-mails.
-for S in ${NS%% *} ${CF_NS%% *}; do
-  for N in "MX $D" "TXT $D" "TXT _dmarc.$D" "A $D" "A www.$D" "CNAME www.$D" "MX send.$D" "TXT send.$D" "TXT resend._domainkey.$D" "CNAME autodiscover.$D" "SRV _autodiscover._tcp.$D"; do
+for S in $(printf '%s\n' ${NS%% *} ${REG%% *} ${CF_NS%% *} | sort -u); do
+  for N in "MX $D" "TXT $D" "TXT _dmarc.$D" "A $D" "A www.$D" "CNAME www.$D" "MX send.$D" "TXT send.$D" "TXT resend._domainkey.$D" "CNAME ovhmo-selector-1._domainkey.$D" "CNAME ovhmo-selector-2._domainkey.$D" "TXT ovhmo-selector-1._domainkey.$D" "SRV _autodiscover._tcp.$D"; do
     echo "ZONE ${S%.} | $N : $(q $N "@$S" | cut -c1-90 | tr '\n' ' ')"
   done
 done
