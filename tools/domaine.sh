@@ -21,6 +21,13 @@ for S in $(printf '%s\n' ${NS%% *} ${REG%% *} ${CF_NS%% *} | sort -u); do
     echo "ZONE ${S%.} | $N : $(q $N "@$S" | cut -c1-90 | tr '\n' ' ')"
   done
 done
+# Ce que voient les autres : certains réseaux gardent l'ancienne adresse d'OVH (213.186.33.5) jusqu'à 48 h.
+for R in 1.1.1.1 8.8.8.8 9.9.9.9 208.67.222.222; do echo "VU PAR $R : $(q A "$D" @$R | tr '\n' ' ') | NS $(q NS "$D" @$R | tr '\n' ' ') | durée $(dig +noall +answer +time=4 A "$D" @$R | awk '{print $2; exit}') s"; done
+echo "ANCIENNE ZONE OVH : $(q A "$D" @dns17.ovh.net | tr '\n' ' ') | durée $(dig +noall +answer A "$D" @dns17.ovh.net | awk '{print $2; exit}') s"
+echo "IPV6 : $(q AAAA "$D" @1.1.1.1 | tr '\n' ' ')"
+for U in "http://$D/" "https://$D/" "https://www.$D/"; do echo "PAGE $U : $(curl -s -m 20 -o /dev/null -w '%{http_code} %{redirect_url} tls=%{ssl_verify_result}' "$U")"; done
+echo "CERTIFICAT : $(echo | openssl s_client -connect "$D:443" -servername "$D" 2> /dev/null | openssl x509 -noout -issuer -startdate 2> /dev/null | tr '\n' ' ')"
+echo "ANCIEN SERVEUR OVH : http $(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$D:80:213.186.33.5" "http://$D/") https $(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "$D:443:213.186.33.5" "https://$D/")"
 site && echo "SITE https://$D : ok" || echo "SITE https://$D : pas encore"
 "$0" pret-boite && echo "BOÎTE réception OVH : ok" || echo "BOÎTE réception OVH : pas encore"
 "$0" pret-envoi && echo "ENVOI Resend : enregistrements ok" || echo "ENVOI Resend : pas encore"

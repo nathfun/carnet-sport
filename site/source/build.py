@@ -2,7 +2,7 @@
 # Résultat dans site/public (en ligne, vrais comptes). Avec un dossier en plus : la maquette, compte d'exemple seulement.
 import json,re,os,sys,shutil
 D=os.path.dirname(os.path.abspath(__file__))+'/';T=D+'../../';O=D+'../public/'
-CONTACT='' # 'contact@braize.fr' une fois la boîte essayée : page Contact et textes légaux
+CONTACT='contact@braize.fr' # boîte essayée par Nathan le 28/12/2026 : page Contact et textes légaux
 lire=lambda f:open(f,encoding='utf8').read()
 def ecrit(f,s): open(f,'w',encoding='utf8').write(s)
 mas=lire(D+'mascotte.js')
