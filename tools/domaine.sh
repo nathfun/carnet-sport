@@ -10,6 +10,8 @@ case "$1" in
   pret-envoi) q TXT "resend._domainkey.$D" @1.1.1.1 | grep -q 'p=' && { q MX "send.$D" @1.1.1.1; q CNAME "send.$D" @1.1.1.1; } | grep -qiE "amazonses|rmta\.net"; exit ;;
   # Google accepte-t-il l'adresse de retour de braize.fr ? GID = identifiant du projet Google. Une adresse refusée mène à sa page d'erreur.
   pret-google) [ -n "$GID" ] && L=$(curl -s -m 20 -o /dev/null -w '%{redirect_url}' -G https://accounts.google.com/o/oauth2/v2/auth --data-urlencode "client_id=$GID" --data-urlencode "redirect_uri=${2:-https://$D/api/google/retour}" -d response_type=code -d scope=openid -d state=essai) && [ -n "$L" ] && ! grep -q '/error' <<< "$L"; exit ;;
+  # Apple reconnaît-il l'identifiant du site (Services ID) ? Sinon sa page contient « invalid_client » : le bouton reste caché.
+  pret-apple) curl -s -m 20 "https://appleid.apple.com/auth/authorize?client_id=com.nathfun.sport.web&redirect_uri=https%3A%2F%2F$D%2Fapi%2Fapple%2Fretour&response_type=code%20id_token&response_mode=form_post&scope=name%20email&state=essai&nonce=essai" > /tmp/apple.html; [ -s /tmp/apple.html ] && ! grep -q '"errorCode"' /tmp/apple.html; exit ;;
   pret-boite) q MX "$D" @1.1.1.1 | grep -qi 'mail.ovh.net'; exit ;;
 esac
 NS=$(q NS "$D" @1.1.1.1 | tr '\n' ' ')

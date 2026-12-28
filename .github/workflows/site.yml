@@ -41,7 +41,7 @@ jobs:
           S=$(curl -s -m 20 "https://carnet-sport-sync-proches.$SUB.workers.dev/auth/status")
           if [ "$(jq -r '.site // ""' <<< "$S")" = "$SITE" ]; then
             [ "$(jq -r .google <<< "$S")" != true ] || { sed -i 's/^GOOGLE = "0"/GOOGLE = "1"/' wrangler.toml; sed -i 's/data-google="0"/data-google="1"/' public/index.html; echo "SITE connexion Google ouverte"; }
-            [ "$SITE" != https://braize.fr ] || [ -z "$(jq -r '.appleWeb // ""' <<< "$S")" ] || { sed -i 's/^APPLE = "0"/APPLE = "1"/' wrangler.toml; sed -i 's/data-apple="0"/data-apple="1"/' public/index.html; echo "SITE connexion Apple ouverte"; }
+            [ "$SITE" != https://braize.fr ] || [ -z "$(jq -r '.appleWeb // ""' <<< "$S")" ] || ! ../tools/domaine.sh pret-apple || { sed -i 's/^APPLE = "0"/APPLE = "1"/' wrangler.toml; sed -i 's/data-apple="0"/data-apple="1"/' public/index.html; echo "SITE connexion Apple ouverte"; }
           fi
           # Le journal est public : aucune adresse e-mail dedans.
           wrangler deploy 2>&1 | sed -E "s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+('s Account)?/***/g"
